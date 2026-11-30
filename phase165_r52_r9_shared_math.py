@@ -833,6 +833,17 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
                     if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
                                for old in merged):
                         merged += (option,)
+        # Phase 179 R6: append the verified earlier-zero-domain image rule.
+        # Retain every existing candidate and its relative priority.
+        from phase179_r5_zero_domain_image_isolated.rule import (
+            expand_zero_domain_image,
+        )
+        for option in expand_zero_domain_image(
+            goal, proof_target=proof_target, bridge=bridge,
+        ):
+            if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
+                       for old in merged):
+                merged += (option,)
         return retain_ordered_root_expansions(proof_target, goal, merged)
     return expand
 
