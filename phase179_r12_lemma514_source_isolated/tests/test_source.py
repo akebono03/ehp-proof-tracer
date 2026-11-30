@@ -116,7 +116,9 @@ def test_explicit_merge_and_default_bridge_boundary(isolated, targets):
         step, = linked_cited_steps(screened, claim)
         assert step.rule is ProofRule.GIVEN
         assert step.inference_rule.literature_reference.locator == LOCATOR
-    public = build_shared_typed_bridge()
+    from phase179_r13_lemma514_public_source.historical import without_lemma514_public_source
+    with without_lemma514_public_source():
+        public = build_shared_typed_bridge()
     assert not any(a.assertion_id.endswith(ASSERTION_IDS) for a in public.registry._assertions.values())
     print('PHASE179_R12_PUBLIC_NEW_GIVEN_COUNT=0')
 

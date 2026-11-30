@@ -1,0 +1,10 @@
+def test_explicit_merge_and_default_bridge_boundary(isolated, targets):
+    merged = build_shared_typed_bridge(sources=(isolated,))
+    screened = screen_independent_sources_for_derived_goal(merged, goal=targets[1])
+    for claim in canonical_lemma514():
+        step, = linked_cited_steps(screened, claim)
+        assert step.rule is ProofRule.GIVEN
+        assert step.inference_rule.literature_reference.locator == LOCATOR
+    public = build_shared_typed_bridge()
+    assert not any(a.assertion_id.endswith(ASSERTION_IDS) for a in public.registry._assertions.values())
+    print('PHASE179_R12_PUBLIC_NEW_GIVEN_COUNT=0')
