@@ -15,6 +15,7 @@ def semantic_completed_lines(steps, root, target, statement_math, label, citatio
     from map_property_rules import ImageWholeStatement, SurjectiveMapStatement
     from phase165_r14_r6_generic_iso import MapSurjective
     from toda_rules import TodaProp42ExactnessStatement
+    from toda_conclusion_latex_renderer import render_generated_subgroup_latex
 
     output = []
     mentioned = set()
@@ -68,11 +69,11 @@ def semantic_completed_lines(steps, root, target, statement_math, label, citatio
             continue
         if isinstance(statement, KernelMultipleStatement):
             expression = _element(statement.source_generator)
-            output.extend([r"完全性より, $\ker E=\langle "+str(statement.multiple)+expression+r"\rangle$ である。", ""])
+            output.extend([r"完全性より, $\ker E="+render_generated_subgroup_latex(str(statement.multiple)+expression)+"$ である。", ""])
             continue
         if isinstance(statement, QuotientIsomorphismStatement):
             output.extend(["全射性と核の決定から、準同型定理より " +
-                "$"+_group(statement.codomain)+r"\cong "+_group(statement.domain)+r"/\langle "+str(statement.multiple)+_element(statement.source_generator)+r"\rangle$ を得る。", ""])
+                "$"+_group(statement.codomain)+r"\cong "+_group(statement.domain)+"/"+render_generated_subgroup_latex(str(statement.multiple)+_element(statement.source_generator))+"$ を得る。", ""])
             continue
         if isinstance(statement, CyclicStructureStatement):
             if statement.group == target:

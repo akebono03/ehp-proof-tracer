@@ -1,0 +1,7 @@
+def test_suspension_kernel_uses_same_shared_renderer():
+    domain = TodaPrimaryGroup(8,4)
+    generator = HomotopyElement('a',4,8,4,GeneratorSymbol('ν',4))
+    goal = KernelMultipleStatement(TodaSuspensionMap(domain,TodaPrimaryGroup(9,5)),domain,generator,2)
+    direct = render_repository_conclusion_latex(goal)
+    assert r'\ker(E:' in direct and r'\{2' in direct and direct.endswith(r'\}')
+    assert typed_sentence(goal, rendering_fixture(goal)) == '$' + direct + '$.'

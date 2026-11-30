@@ -1,0 +1,20 @@
+def planned_changes():
+    changes = {}
+    for path in PINS:
+        raw = (ROOT / path).read_bytes()
+        changes[path] = (raw, updated_source(path, raw))
+    applied = {raw == new for raw, new in changes.values()}
+    if len(applied) != 1:
+        raise RuntimeError('PARTIALLY_APPLIED_R58R1')
+    if any(raw != new for raw, new in r57_stage_changes().values()):
+        raise RuntimeError('R57R1_NOT_APPLIED')
+    raw = (ROOT / PROJECTION).read_bytes()
+    source, _ = normalize(raw)
+    pin = '408e517adb9af0053b7bee84dd4297254eb35d2b'
+    if not pinned(source, pin):
+        # Only an exact R11R1 successor may be inverse-verified here.
+        from phase179_r11r1_generator_notation.apply import historical_source
+        source, _ = normalize(historical_source(PROJECTION, raw))
+        if not pinned(source, pin):
+            raise RuntimeError('R58_PROJECTION_CHANGED')
+    return changes

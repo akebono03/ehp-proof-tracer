@@ -134,9 +134,11 @@ def project_finite_cyclic_lift(markdown, model):
     m, q, order = codomain.conclusion.rhs.order, kernel.conclusion.multiple, lift.conclusion.order
     if order != m // gcd(m, q):
         return markdown, {}
+    from toda_conclusion_latex_renderer import render_generated_subgroup_latex
     multiple = terms[1]
+    subgroup = render_generated_subgroup_latex(multiple)
     reasons = (
-        rf'完全性より, $\operatorname{{Im}} H=\ker\Delta=\langle {multiple}\rangle$.',
+        rf'完全性より, $\operatorname{{Im}} H=\ker\Delta={subgroup}$.',
         rf'この部分群の位数は $\operatorname{{ord}}({multiple})=\frac{{{m}}}{{\gcd({m},{q})}}={order}$.',
         rf'$H$ は単射であり, 直前に求めた像がこの部分群を生成するので, その原像が位数 ${order}$ の生成元となる.',
     )

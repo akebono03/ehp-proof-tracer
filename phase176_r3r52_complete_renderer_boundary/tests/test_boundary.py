@@ -15,8 +15,11 @@ def test_kernel_common_renderer_is_subgroup_and_projection_is_classifiable(q,n,m
     goal, _, _ = kernel_fixture(q,n,m)
     # This is only a rendering fixture, not a proof accepted by search.
     step = ProofStep(goal, (), ProofRule.INFERENCE)
-    assert kernel_style(render_repository_conclusion_latex(goal)) == 'subgroup'
-    assert kernel_style(typed_sentence(goal, step)) in ('integer_braces', 'subgroup')
+    direct = render_repository_conclusion_latex(goal)
+    rhs = direct.split('=', 1)[1]
+    assert rhs.startswith(rf'\{{{m}') and rhs.endswith(r'\}')
+    assert r'\mathbb{Z}' not in rhs and r'\langle' not in rhs
+    assert typed_sentence(goal, step) == '$' + direct + '$.'
 
 
 def test_kernel_style_does_not_classify_unrelated_group_equation():

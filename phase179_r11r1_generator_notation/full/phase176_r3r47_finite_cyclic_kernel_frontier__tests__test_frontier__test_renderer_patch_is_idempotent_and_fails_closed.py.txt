@@ -1,0 +1,9 @@
+def test_renderer_patch_is_idempotent_and_fails_closed():
+    from phase179_r11r1_generator_notation.apply import historical_source
+    current = TARGET.read_bytes()
+    historical = historical_source(TARGET.name, current)
+    assert updated_source(historical) == historical
+    with pytest.raises(ValueError,match='UNREVIEWED_RENDERER_BASELINE'):
+        updated_source(historical.replace(b'\r\n', b'\n') + b'\n# unreviewed\n')
+    with pytest.raises(ValueError):
+        historical_source(TARGET.name, current + b'\n# unreviewed\n')

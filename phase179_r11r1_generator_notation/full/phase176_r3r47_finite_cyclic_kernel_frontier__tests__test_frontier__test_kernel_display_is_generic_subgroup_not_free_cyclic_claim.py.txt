@@ -1,0 +1,12 @@
+@pytest.mark.parametrize('q,n,m', [(6,2,4),(9,5,2),(13,6,8)])
+def test_kernel_display_is_generic_subgroup_not_free_cyclic_claim(q,n,m):
+    kernel, _, _ = kernel_fixture(q,n,m)
+    direct = render_repository_conclusion_latex(kernel)
+    latex, fallback = _group_proof_statement_latex(kernel)
+    assert fallback is None and latex == direct
+    assert r'\ker(\Delta:' in latex
+    assert rf'\pi_{{{q+2}}}^{{{2*n+1}}}' in latex
+    assert rf'\pi_{{{q}}}^{{{n}}}' in latex
+    assert rf'\{{{m}' in latex and latex.endswith(r'\}')
+    assert r'\langle' not in latex and r'\rangle' not in latex
+    assert r'\mathbb{Z}' not in latex
