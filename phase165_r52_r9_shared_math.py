@@ -844,6 +844,17 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
             if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
                        for old in merged):
                 merged += (option,)
+        # Phase 179 R9: reuse the isolated signed-multiple kernel inference.
+        # Existing proposals keep their relative order; all premises stay open.
+        from phase179_r9_signed_multiple_kernel_public.provider import (
+            expand_public_signed_multiple_kernel,
+        )
+        for option in expand_public_signed_multiple_kernel(
+            goal, proof_target=proof_target, bridge=bridge,
+        ):
+            if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
+                       for old in merged):
+                merged += (option,)
         return retain_ordered_root_expansions(proof_target, goal, merged)
     return expand
 

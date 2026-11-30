@@ -176,7 +176,8 @@ def actual():
     return root,bridge,goal,(a,b,cited)
 
 
-def test_actual_isolated_proof_and_no_public_connection(actual):
+def test_actual_isolated_proof_and_no_public_connection(actual, monkeypatch):
+    from phase179_r9_signed_multiple_kernel_public import provider as r9
     root,bridge,goal,parents = actual
     before = (tuple(bridge.proof_links),tuple(bridge.registry._assertions.items()))
     values = tuple(p.conclusion for p in parents)
@@ -192,7 +193,10 @@ def test_actual_isolated_proof_and_no_public_connection(actual):
         assert not find_inference_matches_for_rule(option.rule,parents[:i]+(fake,)+parents[i+1:])
     reduced = replace(bridge,proof_links=tuple(l for l in bridge.proof_links if l.step != parents[2]))
     assert not expand_signed_multiple_kernel(goal,*values,proof_target=root,bridge=reduced)
-    assert not shared_expansion_provider(bridge,proof_target=root)(goal)
+    # Replay the isolated R8 boundary without changing live provider behavior.
+    with monkeypatch.context() as m:
+        m.setattr(r9, 'expand_public_signed_multiple_kernel', lambda *args, **kwargs: ())
+        assert not shared_expansion_provider(bridge,proof_target=root)(goal)
     assert before == (tuple(bridge.proof_links),tuple(bridge.registry._assertions.items()))
     print('PHASE179_R8_ISOLATED_KERNEL=VERIFIED')
     print('PHASE179_R8_KERNEL_MULTIPLE=4')

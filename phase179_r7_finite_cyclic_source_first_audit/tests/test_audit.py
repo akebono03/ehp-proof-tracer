@@ -1,9 +1,13 @@
-"""The actual public search remains partial at the reviewed typed kernel."""
+"""Replay the historical R7 kernel frontier with only the R9 addition disabled."""
 from phase179_r7_finite_cyclic_source_first_audit.audit import observe
 
 
-def test_public_signed_multiple_kernel_frontier():
-    result = observe()
+def test_public_signed_multiple_kernel_frontier(monkeypatch):
+    from phase179_r9_signed_multiple_kernel_public import provider as r9
+    # R7 recorded the pre-connection frontier; this is not the live R9 gate.
+    with monkeypatch.context() as m:
+        m.setattr(r9, 'expand_public_signed_multiple_kernel', lambda *args, **kwargs: ())
+        result = observe()
     assert result['status'] == 'partial'
     assert result['web_key'] == 'generic-partial-proof'
     assert result['target_given_count'] == 0
