@@ -152,7 +152,9 @@ def test_actual_complete_web_math_and_citations(completed):
 
 
 def test_historical_partial_shows_math_without_claiming_pending_goals():
-    with without_r16_public_connection():
+    from phase179_r24_finite_cyclic_full_order_public.historical import without_r24_public_connection
+
+    with without_r24_public_connection(), without_r16_public_connection():
         row, context, result, model, view = capture_model(6, 7)
     assert row['status'] == 'partial' and row['open_goal_count'] == 5
     assert row['proven_step_count'] == 4 and not row['trust_verified']

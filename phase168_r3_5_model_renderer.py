@@ -870,4 +870,8 @@ def render_model_backed_narrative_markdown(
             project_concise_nonzero_chain,
         )
         lines = project_concise_nonzero_chain(lines, model)
+        from phase179_r25_concise_full_order_renderer.projection import (
+            project_concise_full_order_chain,
+        )
+        lines = project_concise_full_order_chain(lines, model)
     return "\n".join(lines).rstrip() + "\n"
