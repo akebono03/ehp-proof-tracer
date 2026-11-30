@@ -428,6 +428,12 @@ def _group_proof_statement_latex(
 
   from map_property_rules import ImageZeroStatement
 
+  # Phase 179 R18: common finite-order statement display, including open goals.
+  from phase179_r18_common_finite_order_renderer.projection import finite_statement_latex
+  finite_latex = finite_statement_latex(statement)
+  if finite_latex is not None:
+    return finite_latex, None
+
   if isinstance(statement, ImageZeroStatement):
     mapping = statement.map
     if isinstance(mapping, (TodaDeltaMap, TodaSuspensionMap, TodaHopfInvariantMap)):

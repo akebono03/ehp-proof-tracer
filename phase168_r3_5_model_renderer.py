@@ -367,6 +367,10 @@ def render_model_backed_narrative_markdown(
         suppress_exact_duplicate_body_lines,
     )
     order_summary = verified_order_four_summary(model) if not incomplete else None
+    from phase179_r18_common_finite_order_renderer.projection import (
+        legacy_summary_covered_ids, finite_statement_sentence,
+    )
+    covered_order_steps = legacy_summary_covered_ids(model, order_summary)
     # A certified composite GeneratorImage incorporates its two verified
     # generator-suspension premises. Suppress their separate prose only when
     # they are uncited, used by that image alone, and its eta-square image
@@ -532,6 +536,9 @@ def render_model_backed_narrative_markdown(
             continue
         step = model.steps[index]
         statement = step.conclusion
+        # The existing verified Phase 171 summary covers these exact nodes.
+        if id(step) in covered_order_steps:
+            continue
         if not incomplete:
             from phase169_r3k_narrative_projection import duplicate_group_relation_notice
             notice = duplicate_group_relation_notice(model, index, displayed_cyclic_math)
@@ -551,8 +558,13 @@ def render_model_backed_narrative_markdown(
                     displayed_cyclic_math.add(latex)
         if incomplete:
             body_line = body_by_step.get(index)
+            # R18R1: prefer the checked finite-order sentence for accepted
+            # steps. Other statements retain the existing display priority.
+            finite_sentence = finite_statement_sentence(statement, step)
             if isinstance(statement, str):
                 statement_text = statement
+            elif finite_sentence is not None:
+                statement_text = finite_sentence
             elif body_line is not None:
                 statement_text = f"${body_line.statement_latex}$"
             else:
