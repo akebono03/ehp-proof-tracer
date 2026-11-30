@@ -142,6 +142,12 @@ def build_shared_typed_bridge(*, sources: tuple[RegistryBridgeResult, ...] | Non
     if default_sources:
         from phase179_r12_lemma514_source_isolated.source import build_cited_lemma514_source
         sources = sources + (build_cited_lemma514_source(),)
+    # Phase 179 R15: append the two reviewed Toda (5.14) short exact sequences.
+    if default_sources:
+        from phase179_r14_cited_short_exact_cardinality_isolated.source import (
+            build_cited_514_source,
+        )
+        sources = sources + (build_cited_514_source(),)
     registry = UnifiedStatementRegistry()
     links = []
     records = []
@@ -863,8 +869,25 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
             if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
                        for old in merged):
                 merged += (option,)
+        # Phase 179 R15: reuse R14 with the already screened source context.
+        # All three premises remain ordinary subgoals; keep existing priority.
+        from phase179_r14_cited_short_exact_cardinality_isolated.rule import (
+            expand_cited_short_exact_cardinality,
+        )
+        for option in expand_cited_short_exact_cardinality(
+            goal, bridge=bridge, proof_target=proof_target,
+        ):
+            if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
+                       for old in merged):
+                merged += (option,)
         return retain_ordered_root_expansions(proof_target, goal, merged)
-    return expand
+    # Phase 179 R17: prefer the source-linked R16 chain, preserving old candidates.
+    from phase179_r17_cited_short_exact_nonzero_public.provider import (
+        build_public_cited_nonzero_provider,
+    )
+    return build_public_cited_nonzero_provider(
+        expand, bridge=bridge, proof_target=proof_target,
+    )
 
 
 def search_shared_group_goal(*, n: int, k: int, group_structure: object,

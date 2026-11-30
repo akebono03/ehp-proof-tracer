@@ -352,6 +352,10 @@ def map_property_sentence(statement, step):
     return result
 
 def typed_sentence(statement, step):
+    from phase179_r18_common_finite_order_renderer.projection import finite_statement_sentence
+    finite_sentence = finite_statement_sentence(statement, step)
+    if finite_sentence is not None:
+        return finite_sentence
     from phase178_r17r3_common_renderer.projection import finite_cyclic_quotient_reason
     cyclic_quotient_reason = finite_cyclic_quotient_reason(statement, step)
     if cyclic_quotient_reason is not None:
