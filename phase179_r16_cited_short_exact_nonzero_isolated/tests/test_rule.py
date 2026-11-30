@@ -168,8 +168,13 @@ def test_wrong_geometry_generator_and_coefficient_rejected(case):
 
 
 def test_default_provider_remains_unconnected(case):
+    from phase179_r17_cited_short_exact_nonzero_public.historical import (
+        without_r16_public_connection,
+    )
+
     active, target, prior, seq, eq, goal, image, injection = case
-    provider = shared_expansion_provider(active, proof_target=target)
-    assert not any(o.rule.name in RULE_NAMES for o in provider(goal))
-    assert not any(o.rule.name in RULE_NAMES for o in provider(injection))
-    assert not any(o.rule.name in RULE_NAMES for o in provider(image))
+    with without_r16_public_connection():
+        provider = shared_expansion_provider(active, proof_target=target)
+        assert not any(o.rule.name in RULE_NAMES for o in provider(goal))
+        assert not any(o.rule.name in RULE_NAMES for o in provider(injection))
+        assert not any(o.rule.name in RULE_NAMES for o in provider(image))

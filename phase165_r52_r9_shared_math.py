@@ -881,7 +881,13 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
                        for old in merged):
                 merged += (option,)
         return retain_ordered_root_expansions(proof_target, goal, merged)
-    return expand
+    # Phase 179 R17: prefer the source-linked R16 chain, preserving old candidates.
+    from phase179_r17_cited_short_exact_nonzero_public.provider import (
+        build_public_cited_nonzero_provider,
+    )
+    return build_public_cited_nonzero_provider(
+        expand, bridge=bridge, proof_target=proof_target,
+    )
 
 
 def search_shared_group_goal(*, n: int, k: int, group_structure: object,
