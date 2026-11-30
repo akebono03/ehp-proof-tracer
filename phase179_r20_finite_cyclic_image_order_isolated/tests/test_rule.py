@@ -101,7 +101,10 @@ def test_geometry_generator_order_and_conditional_generality(actual):
 
 
 def test_public_provider_remains_unconnected(actual):
+    from phase179_r24_finite_cyclic_full_order_public.historical import without_r24_public_connection
+
     active, target, seq, eq, goal, option, parents, step = actual
-    provider = shared_expansion_provider(active, proof_target=target)
-    assert not any(candidate.rule.name == RULE_NAME for candidate in provider(goal))
-    assert not any(candidate.rule.name == RULE_NAME for candidate in provider(target))
+    with without_r24_public_connection():
+        provider = shared_expansion_provider(active, proof_target=target)
+        assert not any(candidate.rule.name == RULE_NAME for candidate in provider(goal))
+        assert not any(candidate.rule.name == RULE_NAME for candidate in provider(target))
