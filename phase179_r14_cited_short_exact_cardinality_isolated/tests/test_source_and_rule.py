@@ -143,10 +143,17 @@ def test_wrong_cardinality_and_geometry_rejected(isolated):
 
 
 def test_isolated_merge_and_default_boundary(isolated):
+    from unittest.mock import patch
+    from phase179_r14_cited_short_exact_cardinality_isolated import source
+
     merged = build_shared_typed_bridge(sources=(isolated,))
     for seq in canonical_514():
         assert len(linked_cited_steps(merged,seq)) == 1
-    public = build_shared_typed_bridge()
+    # Replay the R14 default-source boundary, before R15's append.
+    # The empty bridge preserves all earlier shared source indices.
+    with patch.object(source, 'build_cited_514_source',
+                      side_effect=lambda *a, **k: RegistryBridgeResult(UnifiedStatementRegistry(), (), ())):
+        public = build_shared_typed_bridge()
     assert not any(a.assertion_id.endswith(ASSERTION_IDS) for a in public.registry._assertions.values())
     # A pre-existing exact typed source would require a duplicate-source review.
     for seq in canonical_514():
@@ -154,7 +161,7 @@ def test_isolated_merge_and_default_boundary(isolated):
     for i in (0,1):
         bridge,target,goal,_ = case(merged,i)
         assert len(expand_cited_short_exact_cardinality(goal,bridge=bridge,proof_target=target)) == 1
-    print('PHASE179_R14_PUBLIC_NEW_GIVEN_COUNT=0')
+    print('PHASE179_R14_HISTORICAL_PUBLIC_NEW_GIVEN_COUNT=0')
 
 
 def test_real_source_blob_drift_rejected(tmp_path):
