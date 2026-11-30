@@ -1,5 +1,6 @@
 """Replay the historical R7 kernel frontier with only the R9 addition disabled."""
 from phase179_r7_finite_cyclic_source_first_audit.audit import observe
+from phase179_r11_lemma513_public_completion.tests.historical import without_lemma513_public_source
 
 
 def test_public_signed_multiple_kernel_frontier(monkeypatch):
@@ -7,7 +8,8 @@ def test_public_signed_multiple_kernel_frontier(monkeypatch):
     # R7 recorded the pre-connection frontier; this is not the live R9 gate.
     with monkeypatch.context() as m:
         m.setattr(r9, 'expand_public_signed_multiple_kernel', lambda *args, **kwargs: ())
-        result = observe()
+        with without_lemma513_public_source():
+            result = observe()
     assert result['status'] == 'partial'
     assert result['web_key'] == 'generic-partial-proof'
     assert result['target_given_count'] == 0

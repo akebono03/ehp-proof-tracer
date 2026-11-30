@@ -134,6 +134,10 @@ def build_shared_typed_bridge(*, sources: tuple[RegistryBridgeResult, ...] | Non
     if default_sources:
         from phase178_r16_toda513_isolated.source import build_cited_513_source
         sources = sources + (build_cited_513_source(),)
+    # Phase 179 R11: append only the reviewed Lemma 5.13 Hopf image.
+    if default_sources:
+        from phase179_r10_lemma513_hopf_image_isolated.source import build_cited_lemma513_source
+        sources = sources + (build_cited_lemma513_source(),)
     registry = UnifiedStatementRegistry()
     links = []
     records = []

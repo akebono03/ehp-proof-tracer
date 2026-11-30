@@ -12,7 +12,9 @@ from phase165_r12_r12_ehp_consequences import EHPImageEqualsKernelStatement
 from phase165_r14_r6_generic_iso import MapInjective
 from phase165_r3_recursive_search import GoalExpansion
 from phase171_r2j_r2_cyclic_hopf_surjective.source import _coordinates
-from phase169_r10e4_ordered_db_prior.db_prior import verified_db_step
+from phase169_r10e4_ordered_db_prior.db_prior import group_coordinates, verified_db_step
+from phase163_r4_registry_bridge import RegistryBridgeResult
+from phase176_r3r48_cited_finite_delta_kernel.rule import linked_cited_steps
 from proof import InferenceRule, PremisePattern, ProofRule, Relation, RelationType
 from toda_rules import TodaProp42ExactnessStatement
 
@@ -79,9 +81,21 @@ def finite_cyclic_subgroup_lift_rule(
     if required is None:
         raise ValueError("not a typed finite cyclic subgroup lift")
 
+    cited_context = (isinstance(bridge, RegistryBridgeResult)
+                     and group_coordinates(proof_target) is not None)
+
+    def image_verified(step):
+        if step.rule is ProofRule.INFERENCE:
+            return True
+        if not cited_context or step.rule is not ProofRule.GIVEN:
+            return False
+        linked = linked_cited_steps(bridge, image)
+        return len(linked) == 1 and step == linked[0]
+
     def guard(premises, bindings):
         return (len(premises) == 5
-                and all(premises[j].rule is ProofRule.INFERENCE for j in (0, 1, 3, 4))
+                and all(premises[j].rule is ProofRule.INFERENCE for j in (0, 1, 3))
+                and image_verified(premises[4])
                 and (premises[2].rule is ProofRule.INFERENCE
                      or (bridge is not None and proof_target is not None
                          and verified_db_step(premises[2], proof_target=proof_target, bridge=bridge)))
@@ -96,8 +110,9 @@ def finite_cyclic_subgroup_lift_rule(
                      "and H(a)=qb imply that a generates the source and has "
                      "order m/gcd(m,q). All five premises are independent."),
         premise_patterns=tuple(
-            PremisePattern(proof_rule=(None if j == 2 and bridge is not None
-                                       and proof_target is not None else ProofRule.INFERENCE),
+            PremisePattern(proof_rule=(None if (j == 2 and bridge is not None
+                                       and proof_target is not None) or (j == 4 and cited_context)
+                                       else ProofRule.INFERENCE),
                            statement_type=type(item), statement_pattern=item)
             for j, item in enumerate(required)
         ),

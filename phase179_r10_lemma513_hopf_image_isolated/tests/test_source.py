@@ -26,6 +26,7 @@ from phase179_r10_lemma513_hopf_image_isolated.source_contract import (
     LABEL, NEXT, PREVIOUS, END, BRACKET, NAME, CLAUSE, MEMBERSHIP, PROOF_IMAGE,
     REFERENCE_ID, verify_clause, verify_positions,
 )
+from phase179_r11_lemma513_public_completion.tests.historical import without_lemma513_public_source
 from proof import InferenceRule, ProofRule, ProofStep, Relation, RelationType, find_inference_matches_for_rule
 from unified_statement_registry import AssertionEntry, AssertionKind, AssertionOrigin, LiteratureEntry, ReferenceKind
 
@@ -83,7 +84,8 @@ def test_explicit_publication_order(isolated,target,position,count):
 
 
 def test_public_registry_still_unconnected(target):
-    public = build_shared_typed_bridge()
+    with without_lemma513_public_source():
+        public = build_shared_typed_bridge()
     claim = canonical_hopf_image()
     assert not any(type(a.content) is Relation and a.content == claim for a in public.registry._assertions.values())
     screened = screen_independent_sources_for_derived_goal(public,goal=target)
@@ -108,8 +110,13 @@ def test_existing_subgroup_lift_given_boundary(isolated,target):
     rule = finite_cyclic_subgroup_lift_rule(*args,bridge=isolated,proof_target=target)
     synthetic = tuple(ProofStep(v,(),ProofRule.INFERENCE,inference_rule=InferenceRule('synthetic hypothesis only')) for v in required)
     assert find_inference_matches_for_rule(rule,synthetic)
-    assert not find_inference_matches_for_rule(rule,synthetic[:-1]+(isolated.proof_links[0].step,))
-    print('PHASE179_R10_EXISTING_LIFT_CITED_GIVEN=REJECTED_AS_EXPECTED')
+    parents = synthetic[:-1]+(isolated.proof_links[0].step,)
+    # R11 admits the exact cited leaf only in an authenticated context.
+    assert find_inference_matches_for_rule(rule,parents)
+    assert not find_inference_matches_for_rule(finite_cyclic_subgroup_lift_rule(*args),parents)
+    unlinked = replace(isolated,proof_links=())
+    assert not find_inference_matches_for_rule(finite_cyclic_subgroup_lift_rule(*args,bridge=unlinked,proof_target=target),parents)
+    print('PHASE179_R10_UNLINKED_LIFT_CITED_GIVEN=REJECTED_AS_EXPECTED')
 
 
 def source_fixture():

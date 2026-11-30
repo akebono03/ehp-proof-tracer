@@ -18,6 +18,7 @@ from phase179_r1_source_first_audit import audit as r1
 from phase179_r8_signed_multiple_kernel_isolated.rule import RULE_NAME, expand_signed_multiple_kernel
 from phase179_r8_signed_multiple_kernel_isolated.tests.test_rule import cited_fixture, fixture, target_for
 from phase179_r9_signed_multiple_kernel_public.provider import expand_public_signed_multiple_kernel
+from phase179_r11_lemma513_public_completion.tests.historical import without_lemma513_public_source
 from proof import ProofRule, ProofStep, Relation, RelationType, apply_inference_match, find_inference_matches_for_rule
 
 
@@ -89,7 +90,8 @@ def test_actual_public_search_proves_kernel_only():
 
     with patch.object(shared,'search_registered_partial_proof',capture(shared.search_registered_partial_proof)), \
          patch.object(adapter,'search_registered_partial_proof',capture(adapter.search_registered_partial_proof)):
-        data = r1.observe(5,7)
+        with without_lemma513_public_source():
+            data = r1.observe(5,7)
     assert len(captures) == 1
     active,result = captures[0]
     target,bridge = active['goal'],active['bridge']
