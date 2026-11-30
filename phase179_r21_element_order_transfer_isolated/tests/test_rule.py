@@ -122,7 +122,10 @@ def test_forged_steps_and_missing_premises(transfer):
 
 
 def test_public_provider_remains_unconnected(transfer):
+    from phase179_r24_finite_cyclic_full_order_public.historical import without_r24_public_connection
+
     active, target, seq, eq, image, goal, option, parents, step = transfer
-    provider = shared_expansion_provider(active, proof_target=target)
-    for claim in (goal, image, target):
-        assert not any(o.rule.name == RULE_NAME for o in provider(claim))
+    with without_r24_public_connection():
+        provider = shared_expansion_provider(active, proof_target=target)
+        for claim in (goal, image, target):
+            assert not any(o.rule.name == RULE_NAME for o in provider(claim))

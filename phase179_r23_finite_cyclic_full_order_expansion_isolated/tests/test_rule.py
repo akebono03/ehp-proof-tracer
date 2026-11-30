@@ -122,8 +122,9 @@ def test_root_cannot_be_given_or_missing_ancestor(cyclic):
 
 
 def test_historical_order_four_boundary_and_public_provider(cyclic):
+    from phase179_r24_finite_cyclic_full_order_public.historical import without_r24_public_connection
+
     active, target, seq, eq, structure, parents, routes = cyclic
-    provider = shared_expansion_provider(active, proof_target=target)
     old_root = expand_cited_double_cyclic_root(target, (eq.conclusion,))
     old_structure = expand_cited_full_order_cyclic_structure(structure, (eq.conclusion,))
     if target.rhs.order == 4:
@@ -131,6 +132,8 @@ def test_historical_order_four_boundary_and_public_provider(cyclic):
         assert old_root[0].subgoals == old_structure[0].subgoals == routes[0][0].subgoals
     else:
         assert not old_root and not old_structure
-        for option, step in routes:
-            assert not any(o.rule.name == option.rule.name and o.subgoals == option.subgoals
-                           for o in provider(step.conclusion))
+        with without_r24_public_connection():
+            provider = shared_expansion_provider(active, proof_target=target)
+            for option, step in routes:
+                assert not any(o.rule.name == option.rule.name and o.subgoals == option.subgoals
+                               for o in provider(step.conclusion))

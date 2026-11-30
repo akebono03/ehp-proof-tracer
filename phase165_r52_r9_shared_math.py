@@ -885,8 +885,15 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
     from phase179_r17_cited_short_exact_nonzero_public.provider import (
         build_public_cited_nonzero_provider,
     )
-    return build_public_cited_nonzero_provider(
+    previous = build_public_cited_nonzero_provider(
         expand, bridge=bridge, proof_target=proof_target,
+    )
+    # Phase 179 R24: append verified full-order obligations; preserve old priority.
+    from phase179_r24_finite_cyclic_full_order_public.provider import (
+        build_public_full_order_provider,
+    )
+    return build_public_full_order_provider(
+        previous, bridge=bridge, proof_target=proof_target,
     )
 
 
