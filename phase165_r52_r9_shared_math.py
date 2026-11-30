@@ -134,6 +134,10 @@ def build_shared_typed_bridge(*, sources: tuple[RegistryBridgeResult, ...] | Non
     if default_sources:
         from phase178_r16_toda513_isolated.source import build_cited_513_source
         sources = sources + (build_cited_513_source(),)
+    # Phase 179 R11: append only the reviewed Lemma 5.13 Hopf image.
+    if default_sources:
+        from phase179_r10_lemma513_hopf_image_isolated.source import build_cited_lemma513_source
+        sources = sources + (build_cited_lemma513_source(),)
     registry = UnifiedStatementRegistry()
     links = []
     records = []
@@ -833,6 +837,28 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
                     if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
                                for old in merged):
                         merged += (option,)
+        # Phase 179 R6: append the verified earlier-zero-domain image rule.
+        # Retain every existing candidate and its relative priority.
+        from phase179_r5_zero_domain_image_isolated.rule import (
+            expand_zero_domain_image,
+        )
+        for option in expand_zero_domain_image(
+            goal, proof_target=proof_target, bridge=bridge,
+        ):
+            if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
+                       for old in merged):
+                merged += (option,)
+        # Phase 179 R9: reuse the isolated signed-multiple kernel inference.
+        # Existing proposals keep their relative order; all premises stay open.
+        from phase179_r9_signed_multiple_kernel_public.provider import (
+            expand_public_signed_multiple_kernel,
+        )
+        for option in expand_public_signed_multiple_kernel(
+            goal, proof_target=proof_target, bridge=bridge,
+        ):
+            if not any(old.rule.name == option.rule.name and old.subgoals == option.subgoals
+                       for old in merged):
+                merged += (option,)
         return retain_ordered_root_expansions(proof_target, goal, merged)
     return expand
 

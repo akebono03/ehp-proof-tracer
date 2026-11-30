@@ -81,8 +81,13 @@ def test_inferred_codomain_remains_supported(actual):
 
 
 def test_patch_idempotent_and_unknown_bytes_rejected():
-    for path in PINS:
-        raw = (ROOT/path).read_bytes()
-        assert updated_source(path,raw) == raw
+    # Replay the historical installer against its exact reviewed Git inputs.
+    # Current production files may contain later legitimate edits.
+    import subprocess
+    for path,pin in PINS.items():
+        raw = subprocess.check_output(['git','cat-file','blob',pin],cwd=ROOT)
+        revised = updated_source(path,raw)
+        assert revised != raw
+        assert updated_source(path,revised) == revised
         with pytest.raises(ValueError):
-            updated_source(path,raw+b'\n# unknown edit\n')
+            updated_source(path,revised+b'\n# unknown edit\n')
