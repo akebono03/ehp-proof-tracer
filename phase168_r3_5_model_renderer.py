@@ -852,4 +852,6 @@ def render_model_backed_narrative_markdown(
         lines = project_zero_suspension_composition(lines, model, protected_equalities)
         from phase178_r12r2_zero_composition_elision.projection import project_zero_composition_elision
         lines, _ = project_zero_composition_elision(before_zero_composition, lines, model, protected_equalities)
+        from phase179_r6r1_common_renderer_refinement.projection import project_zero_reason_lines
+        lines = project_zero_reason_lines(lines, model, protected_equalities)
     return "\n".join(lines).rstrip() + "\n"
