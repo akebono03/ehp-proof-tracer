@@ -140,7 +140,10 @@ def test_actual_complete_web_math_and_citations(completed):
     output = render_model_backed_narrative_markdown(result, model)
     assert output.rstrip().endswith('□')
     assert '数式表示未対応' not in output
-    assert '短完全列より' in output and '二倍元が非零' in output
+    assert '短完全列より' in output
+    assert f'よって, ${expected[3]}$.' in output
+    assert any(' は単射なので, $'+expected[1]+'$.' in line for line in output.splitlines())
+    assert '生成元は非零であり' not in output and '二倍元が非零なので' not in output
     assert (model.steps, model.citations, model.step_citation_numbers) == (steps, citations, numbers)
     assert all(a is b for a,b in zip(model.steps, steps))
     print('PHASE179_R18_SHORT_EXACT_REFERENCE_AND_BODY=VERIFIED')
