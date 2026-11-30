@@ -1,0 +1,12 @@
+{
+  "path": "phase176_r3r58r1_public_finite_cyclic_lift_display/tests/test_connection.py",
+  "spec": {
+    "sha": "64d4a9a7964a6d9731c2ceb7e33b4de291cd1366",
+    "replacements": [
+      {
+        "old": "def test_prior_stage_is_preserved():\n    from phase176_r3r59r4_public_definitional_suspension_elision.apply import previous_stage\n    with previous_stage():\n        assert all(raw == new for raw, new in planned_changes().values())\n        assert all(raw == new for raw, new in r57_stage_changes().values())",
+        "new": "def test_prior_stage_is_preserved():\n    from pathlib import Path\n    from unittest.mock import patch\n    from phase176_r3r58r1_public_finite_cyclic_lift_display.apply import PROJECTION\n    from phase176_r3r59r4_public_definitional_suspension_elision.apply import previous_stage\n    from phase179_r11r1_generator_notation.apply import historical_source\n    with previous_stage():\n        path = ROOT / PROJECTION\n        raw = historical_source(PROJECTION, path.read_bytes())\n        read_bytes = Path.read_bytes\n\n        def read_at_r58(file):\n            return raw if file == path else read_bytes(file)\n\n        with patch.object(Path, 'read_bytes', read_at_r58):\n            assert all(raw == new for raw, new in planned_changes().values())\n            assert all(raw == new for raw, new in r57_stage_changes().values())"
+      }
+    ]
+  }
+}

@@ -25,7 +25,8 @@ def test_complete_trace_and_shared_kernel_agree(q,n,m):
     direct = render_repository_conclusion_latex(goal)
     assert typed_sentence(goal, rendering_fixture(goal)) == '$' + direct + '$.'
     assert _group_proof_statement_latex(goal) == (direct, None)
-    assert r'\langle ' in direct and r'\rangle' in direct
+    assert rf'\{{{m}' in direct and direct.endswith(r'\}')
+    assert r'\langle' not in direct and r'\rangle' not in direct
     assert r'\mathbb{Z}' not in direct
 
 
@@ -34,7 +35,7 @@ def test_suspension_kernel_uses_same_shared_renderer():
     generator = HomotopyElement('a',4,8,4,GeneratorSymbol('ν',4))
     goal = KernelMultipleStatement(TodaSuspensionMap(domain,TodaPrimaryGroup(9,5)),domain,generator,2)
     direct = render_repository_conclusion_latex(goal)
-    assert r'\ker(E:' in direct and r'\langle 2' in direct
+    assert r'\ker(E:' in direct and r'\{2' in direct and direct.endswith(r'\}')
     assert typed_sentence(goal, rendering_fixture(goal)) == '$' + direct + '$.'
 
 
@@ -70,7 +71,12 @@ def test_projection_calls_common_renderer(monkeypatch):
 
 
 def test_patch_idempotent_and_preserves_every_other_byte():
-    raw = TARGET.read_bytes()
+    # The current projection has later Phase changes. Replay R53 on its
+    # original Git blob rather than weakening the original byte guard.
+    import subprocess
+    from phase176_r3r53_common_kernel_renderer.apply import PIN, ROOT
+    original = subprocess.check_output(['git', 'cat-file', 'blob', PIN], cwd=ROOT)
+    raw = updated_source(original)
     assert updated_source(raw) == raw
     text = raw.decode('utf-8').replace('\r\n','\n')
     assert text.count(NEW) == 1 and OLD not in text

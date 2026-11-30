@@ -1,0 +1,18 @@
+def test_patch_idempotent_and_preserves_every_other_byte():
+    # The current projection has later Phase changes. Replay R53 on its
+    # original Git blob rather than weakening the original byte guard.
+    import subprocess
+    from phase176_r3r53_common_kernel_renderer.apply import PIN, ROOT
+    original = subprocess.check_output(['git', 'cat-file', 'blob', PIN], cwd=ROOT)
+    raw = updated_source(original)
+    assert updated_source(raw) == raw
+    text = raw.decode('utf-8').replace('\r\n','\n')
+    assert text.count(NEW) == 1 and OLD not in text
+    baseline = text.replace(NEW,OLD,1)
+    for eol in ('\n','\r\n'):
+        before = baseline.replace('\n', eol).encode('utf-8')
+        after = text.replace('\n', eol).encode('utf-8')
+        assert updated_source(before) == after
+        assert updated_source(after) == after
+    with pytest.raises(ValueError):
+        updated_source(raw+b'\n# unrelated change\n')

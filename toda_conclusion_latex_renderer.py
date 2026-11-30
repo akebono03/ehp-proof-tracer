@@ -39,6 +39,11 @@ def _render_repository_conclusion_value_latex(value) -> str:
     raise TypeError("unsupported conclusion value for LaTeX rendering")
 
 
+def render_generated_subgroup_latex(generator_latex: str) -> str:
+    """Format a generated subgroup, not a set or a group-order assertion."""
+    return rf"\{{{generator_latex}\}}"
+
+
 def render_repository_conclusion_latex(conclusion) -> str:
     """Render established Relation, membership and Expression forms unchanged."""
     # Render subgroup generation, not an assertion of infinite cyclic order.
@@ -56,8 +61,8 @@ def render_repository_conclusion_latex(conclusion) -> str:
                 and generator is not None and type(conclusion.multiple) is int
                 and conclusion.multiple >= 1
                 and conclusion.domain == mapping.source_group):
-            return (rf"\ker({symbol}:{source}\to {target})="
-                    rf"\langle {conclusion.multiple}{generator}\rangle")
+            return (rf"\ker({symbol}:{source}\to {target})=" +
+                    render_generated_subgroup_latex(f"{conclusion.multiple}{generator}"))
         raise TypeError("unsupported typed kernel multiple for LaTeX rendering")
     if isinstance(conclusion, Relation):
         if conclusion.relation_type is not RelationType.EQUALITY:

@@ -1,0 +1,8 @@
+def test_suspension_kernel_display_also_supported():
+    domain = TodaPrimaryGroup(8,4)
+    generator = HomotopyElement('a',4,8,4,GeneratorSymbol('ν',4))
+    goal = KernelMultipleStatement(TodaSuspensionMap(domain,TodaPrimaryGroup(9,5)), domain,generator,2)
+    latex, fallback = _group_proof_statement_latex(goal)
+    assert fallback is None and r'\ker(E:' in latex
+    assert r'\{2' in latex and latex.endswith(r'\}')
+    assert r'\langle' not in latex and r'\rangle' not in latex

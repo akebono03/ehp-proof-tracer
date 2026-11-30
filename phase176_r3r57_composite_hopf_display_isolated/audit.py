@@ -25,7 +25,9 @@ def preflight():
 
 def capture():
     import phase168_r3_5_model_renderer as renderer
+    from phase179_r11r1_generator_notation.historical_compat import historical_kernel_style
     original = renderer.render_model_backed_narrative_markdown
+    original_style = baseline.prior.kernel_style
     captured = []
 
     def observed(result, model):
@@ -36,7 +38,11 @@ def capture():
         captured.append((result, model, markdown))
         return markdown
 
-    with patch.object(renderer, 'render_model_backed_narrative_markdown', observed):
+    # Keep the pinned historical audit file intact. Extend only its lexical
+    # classifier during this real audit; never replace the proof or its text.
+    with patch.object(renderer, 'render_model_backed_narrative_markdown', observed), \
+         patch.object(baseline.prior, 'kernel_style',
+                      lambda value: historical_kernel_style(value, original_style)):
         report, actual, partial = baseline.observe()
     complete = [row for row in captured if row[0].status is ProofSearchStatus.COMPLETE]
     incomplete = [row for row in captured if row[0].status is not ProofSearchStatus.COMPLETE]

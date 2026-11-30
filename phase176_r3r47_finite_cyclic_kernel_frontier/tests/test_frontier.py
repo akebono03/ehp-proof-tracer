@@ -37,7 +37,8 @@ def test_kernel_display_is_generic_subgroup_not_free_cyclic_claim(q,n,m):
     assert r'\ker(\Delta:' in latex
     assert rf'\pi_{{{q+2}}}^{{{2*n+1}}}' in latex
     assert rf'\pi_{{{q}}}^{{{n}}}' in latex
-    assert rf'\langle {m}' in latex and r'\rangle' in latex
+    assert rf'\{{{m}' in latex and latex.endswith(r'\}')
+    assert r'\langle' not in latex and r'\rangle' not in latex
     assert r'\mathbb{Z}' not in latex
 
 
@@ -54,7 +55,8 @@ def test_suspension_kernel_display_also_supported():
     goal = KernelMultipleStatement(TodaSuspensionMap(domain,TodaPrimaryGroup(9,5)), domain,generator,2)
     latex, fallback = _group_proof_statement_latex(goal)
     assert fallback is None and r'\ker(E:' in latex
-    assert r'\langle 2' in latex
+    assert r'\{2' in latex and latex.endswith(r'\}')
+    assert r'\langle' not in latex and r'\rangle' not in latex
 
 
 @pytest.mark.parametrize('q,n,m',[(6,2,4),(9,5,2),(13,6,8)])
@@ -68,7 +70,11 @@ def test_r35_existing_free_domain_boundary(q,n,m):
 
 
 def test_renderer_patch_is_idempotent_and_fails_closed():
+    from phase179_r11r1_generator_notation.apply import historical_source
     current = TARGET.read_bytes()
-    assert updated_source(current) == current
+    historical = historical_source(TARGET.name, current)
+    assert updated_source(historical) == historical
     with pytest.raises(ValueError,match='UNREVIEWED_RENDERER_BASELINE'):
-        updated_source(current.replace(b'\r\n', b'\n') + b'\n# unreviewed\n')
+        updated_source(historical.replace(b'\r\n', b'\n') + b'\n# unreviewed\n')
+    with pytest.raises(ValueError):
+        historical_source(TARGET.name, current + b'\n# unreviewed\n')

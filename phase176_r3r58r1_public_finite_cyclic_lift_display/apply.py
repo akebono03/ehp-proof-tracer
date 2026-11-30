@@ -87,9 +87,15 @@ def planned_changes():
         raise RuntimeError('PARTIALLY_APPLIED_R58R1')
     if any(raw != new for raw, new in r57_stage_changes().values()):
         raise RuntimeError('R57R1_NOT_APPLIED')
-    if not pinned(normalize((ROOT / PROJECTION).read_bytes())[0],
-                  '408e517adb9af0053b7bee84dd4297254eb35d2b'):
-        raise RuntimeError('R58_PROJECTION_CHANGED')
+    raw = (ROOT / PROJECTION).read_bytes()
+    source, _ = normalize(raw)
+    pin = '408e517adb9af0053b7bee84dd4297254eb35d2b'
+    if not pinned(source, pin):
+        # Only an exact R11R1 successor may be inverse-verified here.
+        from phase179_r11r1_generator_notation.apply import historical_source
+        source, _ = normalize(historical_source(PROJECTION, raw))
+        if not pinned(source, pin):
+            raise RuntimeError('R58_PROJECTION_CHANGED')
     return changes
 
 

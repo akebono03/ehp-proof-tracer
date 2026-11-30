@@ -1,0 +1,10 @@
+@pytest.mark.parametrize('q,n,m', [(6,2,4),(9,5,2),(13,6,8)])
+def test_kernel_common_renderer_is_subgroup_and_projection_is_classifiable(q,n,m):
+    goal, _, _ = kernel_fixture(q,n,m)
+    # This is only a rendering fixture, not a proof accepted by search.
+    step = ProofStep(goal, (), ProofRule.INFERENCE)
+    direct = render_repository_conclusion_latex(goal)
+    rhs = direct.split('=', 1)[1]
+    assert rhs.startswith(rf'\{{{m}') and rhs.endswith(r'\}')
+    assert r'\mathbb{Z}' not in rhs and r'\langle' not in rhs
+    assert typed_sentence(goal, step) == '$' + direct + '$.'

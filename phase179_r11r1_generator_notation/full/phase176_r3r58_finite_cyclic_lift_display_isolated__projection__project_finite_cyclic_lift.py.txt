@@ -1,0 +1,55 @@
+def project_finite_cyclic_lift(markdown, model):
+    """Insert only the missing justification immediately before the unique root."""
+    matched = match_lift(model)
+    if matched is None:
+        return markdown, {}
+    steps, indices, visible_image, exactness_number = matched
+    injective, exact, codomain, kernel, image, lift, root = steps
+    lines = markdown.splitlines()
+    if lines.count('証明') != 1:
+        return markdown, {}
+    boundary = lines.index('証明')
+    body = [(i, line) for i, line in enumerate(lines) if i > boundary and line.strip()]
+    texts = [_rendered_sentence(s) for s in (injective, codomain, kernel, visible_image, root)]
+    if any(s is None for s in texts):
+        return markdown, {}
+    # Require the five displayed facts, allowing the existing citations on
+    # the codomain statement. No matching by bare generator text.
+    codomain_numbers = model.step_citation_numbers[indices[2]]
+    if codomain.rule is ProofRule.GIVEN:
+        if not codomain_numbers or any(not any(c.number == n and indices[2] in c.step_indices
+                                             for c in model.citations) for n in codomain_numbers):
+            return markdown, {}
+        texts[1] = ', '.join(f'[R{n}]' for n in codomain_numbers) + 'より, ' + texts[1]
+    elif codomain.rule is not ProofRule.INFERENCE or codomain_numbers:
+        return markdown, {}
+    texts[4] = '以上より, ' + texts[4]
+    anchors = [[i for i, line in body if line == text] for text in texts]
+    if any(len(items) != 1 for items in anchors):
+        return markdown, {}
+    positions = tuple(items[0] for items in anchors)
+    if positions != tuple(sorted(set(positions))) or any(
+            line.strip() for line in lines[positions[3]+1:positions[4]]):
+        return markdown, {}
+    terms = relation_terms(visible_image)
+    if terms is None or relation_terms(image) != terms:
+        return markdown, {}
+    m, q, order = codomain.conclusion.rhs.order, kernel.conclusion.multiple, lift.conclusion.order
+    if order != m // gcd(m, q):
+        return markdown, {}
+    from toda_conclusion_latex_renderer import render_generated_subgroup_latex
+    multiple = terms[1]
+    subgroup = render_generated_subgroup_latex(multiple)
+    reasons = (
+        rf'完全性より, $\operatorname{{Im}} H=\ker\Delta={subgroup}$.',
+        rf'この部分群の位数は $\operatorname{{ord}}({multiple})=\frac{{{m}}}{{\gcd({m},{q})}}={order}$.',
+        rf'$H$ は単射であり, 直前に求めた像がこの部分群を生成するので, その原像が位数 ${order}$ の生成元となる.',
+    )
+    if any(reason in lines for reason in reasons):
+        return markdown, {}
+    output = lines[:positions[4]] + [part for reason in reasons for part in (reason, '')] + lines[positions[4]:]
+    projected = '\n'.join(output) + ('\n' if markdown.endswith('\n') else '')
+    return projected, {'lift_index': indices[5], 'root_index': indices[6],
+                       'premise_indices': list(indices[:5]), 'exactness_reference': exactness_number,
+                       'codomain_order': m, 'kernel_multiple': q, 'subgroup_order': order,
+                       'added_sentences': list(reasons)}

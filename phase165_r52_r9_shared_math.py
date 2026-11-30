@@ -138,6 +138,10 @@ def build_shared_typed_bridge(*, sources: tuple[RegistryBridgeResult, ...] | Non
     if default_sources:
         from phase179_r10_lemma513_hopf_image_isolated.source import build_cited_lemma513_source
         sources = sources + (build_cited_lemma513_source(),)
+    # Phase 179 R13: append the six reviewed Lemma 5.14 equalities.
+    if default_sources:
+        from phase179_r12_lemma514_source_isolated.source import build_cited_lemma514_source
+        sources = sources + (build_cited_lemma514_source(),)
     registry = UnifiedStatementRegistry()
     links = []
     records = []

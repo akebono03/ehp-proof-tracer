@@ -1,0 +1,9 @@
+@pytest.mark.parametrize('q,n,m', [(6,2,4),(9,5,2),(13,6,8)])
+def test_complete_trace_and_shared_kernel_agree(q,n,m):
+    goal, _, _ = kernel_fixture(q,n,m)
+    direct = render_repository_conclusion_latex(goal)
+    assert typed_sentence(goal, rendering_fixture(goal)) == '$' + direct + '$.'
+    assert _group_proof_statement_latex(goal) == (direct, None)
+    assert rf'\{{{m}' in direct and direct.endswith(r'\}')
+    assert r'\langle' not in direct and r'\rangle' not in direct
+    assert r'\mathbb{Z}' not in direct
