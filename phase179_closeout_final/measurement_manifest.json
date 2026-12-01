@@ -1,0 +1,9 @@
+{
+  "phase179_closeout_measurement/CHANGED_CODE.md": "b8dea1b89edc6470eb50af9d54ba68609327034e9042ce312887f015131136b0",
+  "phase179_closeout_measurement/INSTRUCTIONS.md": "459fc70b87441cf1ab58925dc475172b784571cda7644a2116960af1f52c3a42",
+  "phase179_closeout_measurement/__init__.py": "61b2c62d86d0996f4694169428e1f476b9903b725ebc6b1dbc7d84d9d855c73c",
+  "phase179_closeout_measurement/audit.py": "96b9b95847976e1ee98d4f96f449817d4afd3ac020be26c31e49d658514105a8",
+  "phase179_closeout_measurement/reviewed_manifest.json": "0eb3566d5036c0d2469ee594d00bdfd716a3c4c6141bd3000d7cf3c390130ceb",
+  "phase179_closeout_measurement/run.ps1": "7695f8b98178d8979c5947b7b1b1a7c43e60e3768ad776485b9716e4cbfdc891",
+  "phase179_closeout_measurement/tests/test_audit.py": "f37023d3289db7232a035e4ca0c9846a51b7eaebfba1f851bac0af2446f52a5f"
+}

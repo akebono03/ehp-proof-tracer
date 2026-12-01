@@ -97,12 +97,7 @@ def project_verified_cyclic_extension_reason(statement: object, step: object) ->
     if type(size) is not int or type(index) is not int or order != index * size:
         return None
     generator = element_tex(statement.generator)
-    reason = (
-        rf"位数 ${size}$ の巡回群 ${source}$ が単射 $E^2$ により "
-        rf"${target}$ に指数 ${index}$ で入り, 証明済みの二倍関係が "
-        rf"その生成元を与える. よって "
-        rf"$|{target}|={index}\cdot {size}={order}$."
-    )
+    reason = rf"よって $|{target}|={index}\cdot {size}={order}$."
     if generator is not None:
         reason += rf" また, ${generator}$ は位数 ${order}$ を持ち, この群を生成する."
     return reason

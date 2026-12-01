@@ -111,8 +111,15 @@ def test_incomplete_and_missing_citation_guards(actual):
 
 
 def test_existing_complete_and_partial_display_unchanged():
+    from phase177_r6_general_suspension_public import provider
+
+    # Keep the historical partial control, not a permanent restriction on n=9.
     for n,k in ((4,3),(9,7)):
-        row,_,result,model,_=capture(n,k)
+        if n == 9:
+            with patch.object(provider, 'expand_public_multiple_equality', return_value=()):
+                row,_,result,model,_=capture(n,k)
+        else:
+            row,_,result,model,_=capture(n,k)
         old=baseline(result,model)
         assert render_model_backed_narrative_markdown(result,model)==old
         if n==4:

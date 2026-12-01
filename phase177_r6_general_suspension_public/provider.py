@@ -11,7 +11,11 @@ from phase177_r5_general_suspension_equality_isolated.rule import (
     suspension_image_input,
 )
 from proof import Relation, RelationType
-from relation_rules import equality_transitivity_inference_rule, suspension_preserves_equality_inference_rule
+from relation_rules import (
+    equality_preserved_under_multiple_inference_rule,
+    equality_transitivity_inference_rule,
+    suspension_preserves_equality_inference_rule,
+)
 
 
 def structural_middle(x: object, z: object) -> object | None:
@@ -63,6 +67,26 @@ def middle_candidates(x: object, z: object, available: tuple[object, ...]) -> tu
     return tuple(result)
 
 
+def expand_public_multiple_equality(goal: object) -> tuple[GoalExpansion, ...]:
+    """Propose the equality before multiplying; never cancel a multiple."""
+    if (type(goal) is not Relation or goal.relation_type is not RelationType.EQUALITY
+            or goal.source is not None or goal.note is not None
+            or type(goal.lhs) is not Multiple or type(goal.rhs) is not Multiple):
+        return ()
+    lhs, rhs = goal.lhs, goal.rhs
+    if (type(lhs.coefficient) is not int or type(rhs.coefficient) is not int
+            or lhs.coefficient != rhs.coefficient or lhs.coefficient == 0
+            or lhs.expression == rhs.expression):
+        return ()
+    span = typed_endpoints(lhs.expression)
+    if span is None or typed_endpoints(rhs.expression) != span:
+        return ()
+    return (GoalExpansion(
+        equality_preserved_under_multiple_inference_rule(lhs.coefficient),
+        (Relation(lhs.expression, rhs.expression),),
+    ),)
+
+
 def expand_public_suspension_equality(goal: object, available: tuple[object, ...] = ()) -> tuple[GoalExpansion, ...]:
     """Reuse R5 and existing congruence/transitivity; no new inference rule."""
     if not isinstance(available, tuple):
@@ -97,4 +121,5 @@ def expand_public_suspension_equality(goal: object, available: tuple[object, ...
                     options.append(GoalExpansion(equality_transitivity_inference_rule(),
                                                  (Relation(lhs, middle), Relation(middle, rhs))))
         options.extend(expand_suspension_image_equality(goal))
+    options.extend(expand_public_multiple_equality(goal))
     return tuple(options)

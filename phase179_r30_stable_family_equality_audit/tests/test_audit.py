@@ -40,7 +40,13 @@ def test_replay_uses_exact_conclusion_and_real_parents():
 
 
 def test_actual_source_first_measurement():
-    report=inspect_n9()
+    from unittest.mock import patch
+    from phase177_r6_general_suspension_public import provider
+
+    # R30 measured the route before R31 exposed integer-multiple congruence.
+    # Disable only that connection, and restore it when the measurement exits.
+    with patch.object(provider, 'expand_public_multiple_equality', return_value=()):
+        report=inspect_n9()
     assert report['public']['target_given_count']==0
     assert report['public']['status'] in ('partial','search_failed')
     assert report['family_source_position']==10450
@@ -52,3 +58,7 @@ def test_actual_source_first_measurement():
     assert report['double_equality_replay_verified']==report['stages']['DOUBLE_NAMED']['verified_replay']
     assert report['cyclic_replay_verified']==report['stages']['CYCLIC']['verified_replay']
     assert report['root_replay_verified']==report['stages']['ROOT']['verified_replay']
+    assert report['first_missing_public_connection']=='DOUBLE_ALIAS'
+    assert not report['stages']['DOUBLE_ALIAS']['public_exact_candidate']
+    assert report['stages']['DOUBLE_ALIAS']['verified_replay']
+    assert report['root_replay_verified']
