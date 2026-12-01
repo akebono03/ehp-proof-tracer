@@ -7,6 +7,8 @@ registered and cannot receive any automatic proof.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain, CHAPTER_V_BLOB
+
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -166,6 +168,7 @@ def build_cited_stable_family_definitions(
             source_id=("sources/toda/Toda_05_2.tex "
                        "(adopted transcription, original edition unverified)"),
             publication_position=positions[record.family_id],
+            publication_order_domain=adopted_order_domain(manifest_path, sources=((source_path, CHAPTER_V_BLOB),)),
         ))
         registry.add_assertion(AssertionEntry(
             assertion_id=assertion_id, reference_id=ref_id,

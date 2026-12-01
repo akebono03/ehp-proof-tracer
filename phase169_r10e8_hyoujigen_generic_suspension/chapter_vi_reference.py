@@ -5,6 +5,8 @@ engine is phase169_r10d2_general_family_definition.family_citation.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain, CHAPTER_VI_BLOB
+
 import json
 from pathlib import Path
 
@@ -118,6 +120,7 @@ def build_cited_chapter_vi_family_definitions(
             source_id=("sources/toda/Toda_06_2.tex "
                        "(adopted transcription, original edition unverified)"),
             publication_position=positions[family.family_id],
+            publication_order_domain=adopted_order_domain(manifest_path, sources=((source_path, CHAPTER_VI_BLOB),)),
         ))
         registry.add_assertion(AssertionEntry(
             assertion_id=assertion_id,

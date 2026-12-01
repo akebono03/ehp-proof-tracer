@@ -5,6 +5,8 @@ relation is a distinct INFERENCE goal, never a source assertion or direct GIVEN.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 import json
 from pathlib import Path
 
@@ -66,6 +68,7 @@ def build_isolated_toda59_annihilator_bridge(
         locator="(5.9)",
         source_id="sources/toda/Toda_05_2.tex (adopted; printed edition unchecked)",
         publication_position=position,
+        publication_order_domain=adopted_order_domain(manifest_path),
     ))
     registry.add_assertion(AssertionEntry(
         assertion_id=ASSERTION_ID,

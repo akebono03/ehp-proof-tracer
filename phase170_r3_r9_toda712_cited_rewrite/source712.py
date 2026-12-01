@@ -6,6 +6,8 @@ certifies a proof nor claims that the original printed edition was checked.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 from dataclasses import replace
 from hashlib import sha1
 import json
@@ -103,6 +105,7 @@ def register_cited_toda712_generator_equality(base: RegistryBridgeResult) -> Reg
         locator="(7.12)",
         source_id="sources/toda/Toda_07_2.tex (adopted transcription, original edition unverified)",
         publication_position=position,
+        publication_order_domain=adopted_order_domain(MANIFEST),
     ))
     for assertion in base.registry._assertions.values():
         registry.add_assertion(assertion)

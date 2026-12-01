@@ -6,6 +6,8 @@ Only exact literature reference IDs are joined.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain, bind_publication_position
+
 from dataclasses import dataclass, replace
 import json
 from pathlib import Path
@@ -100,6 +102,7 @@ def connect_phase163_publication_order(
         raise TypeError("bridge must be RegistryBridgeResult")
 
     positions, rows_by_reference, manifest = _load_manifest_reference_order(manifest_path)
+    order_domain = adopted_order_domain(manifest_path)
     registry = UnifiedStatementRegistry()
     connected_reference_ids: set[str] = set()
 
@@ -113,7 +116,7 @@ def connect_phase163_publication_order(
             raise ValueError(
                 f"typed publication position conflicts with Phase 163 manifest: {reference.reference_id}"
             )
-        registry.add_reference(replace(reference, publication_position=position))
+        registry.add_reference(bind_publication_position(reference, position, order_domain))
         connected_reference_ids.add(reference.reference_id)
 
     for assertion in bridge.registry._assertions.values():

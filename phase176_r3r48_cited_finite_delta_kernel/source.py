@@ -1,6 +1,8 @@
 """Typed transcription of the signed Delta clause in Toda Lemma 5.7."""
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 from pathlib import Path
 
 from expression import Composition, GeneratorSymbol, HomotopyElement
@@ -48,6 +50,7 @@ def build_cited_lemma57_delta_source(root: Path = ROOT) -> RegistryBridgeResult:
         reference_id=REFERENCE_ID, kind=ReferenceKind.LEMMA,
         locator='Lemma 5.7', source_id=SOURCE_ID,
         publication_position=SOURCE_POSITION,
+        publication_order_domain=adopted_order_domain(root / "phase163_r4_r94_output" / "manifest.json"),
     ))
     registry.add_assertion(AssertionEntry(
         assertion_id=ASSERTION_ID, reference_id=REFERENCE_ID,

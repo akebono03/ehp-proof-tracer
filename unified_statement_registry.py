@@ -32,6 +32,7 @@ class LiteratureEntry:
     locator: str
     source_id: str | None = None
     publication_position: int | None = None
+    publication_order_domain: str | None = None
 
     def __post_init__(self) -> None:
         _nonempty(self.reference_id, "reference_id")
@@ -39,6 +40,8 @@ class LiteratureEntry:
         if not isinstance(self.kind, ReferenceKind):
             raise TypeError("kind must be a ReferenceKind")
         _positive_optional(self.publication_position, "publication_position")
+        if self.publication_order_domain is not None:
+            _nonempty(self.publication_order_domain, "publication_order_domain")
 
 
 @dataclass(frozen=True)

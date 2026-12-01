@@ -6,6 +6,8 @@ an actual proof target. No particular group result is imported as GIVEN.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -90,6 +92,7 @@ def build_cited_preprop44_splitting() -> RegistryBridgeResult:
         locator=PRELUDE_LOCATOR,
         source_id="sources/toda/Toda_04_2.tex (adopted transcription, original edition unverified)",
         publication_position=position,
+        publication_order_domain=adopted_order_domain(DEFAULT_MANIFEST),
     ))
     registry.add_assertion(AssertionEntry(
         assertion_id=PRELUDE_ASSERTION_ID,

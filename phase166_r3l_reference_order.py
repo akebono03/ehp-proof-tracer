@@ -5,6 +5,8 @@ reference-ID aliases are used. An unresolvable source is reported, never guessed
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain, bind_publication_position
+
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -58,6 +60,7 @@ def connect_all_reference_orders(
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
     positions, rows_by_reference, _manifest = _load_manifest_reference_order(manifest_path)
+    order_domain = adopted_order_domain(manifest_path)
     source_to_reference: dict[str, str] = {}
     ambiguous: set[str] = set()
     for ref_id, rows in rows_by_reference.items():
@@ -97,7 +100,7 @@ def connect_all_reference_orders(
         expected = positions[canonical]
         if ref.publication_position is not None and ref.publication_position != expected:
             raise ValueError("conflicting source order: " + original_id)
-        registry.add_reference(replace(ref, publication_position=expected))
+        registry.add_reference(bind_publication_position(ref, expected, order_domain))
         connected += 1
 
     for assertion in bridge.registry._assertions.values():
