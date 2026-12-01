@@ -19,7 +19,8 @@ from proof import ProofRule, ProofStep, apply_inference_match, find_inference_ma
 @pytest.fixture(scope='module',params=((4,3),(8,7)))
 def case(request):
     n,k = request.param
-    with patch.object(r1,'TARGETS',((4,3),(8,7))):
+    from phase179_r28_cited_direct_sum_public.historical import without_r28_public_connection
+    with without_r28_public_connection(), patch.object(r1,'TARGETS',((4,3),(8,7))):
         row,context,result = capture_public_result(n,k)
     active,target,provider = context['bridge'],context['goal'],context['expansion_provider']
     if n == 4:
