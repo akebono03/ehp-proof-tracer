@@ -36,6 +36,7 @@ def screen_independent_sources_for_derived_goal(
     """
     from phase180_source_link_integrity import source_link_integrity_allows
     from phase180_dependency_integrity import dependency_integrity_allows
+    from phase180_mathematical_statement_eligibility import mathematical_statement_allows
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("typed RegistryBridgeResult required")
     target_group = _target_group(goal)
@@ -50,7 +51,7 @@ def screen_independent_sources_for_derived_goal(
             continue
         if not is_dataclass(assertion.content) or isinstance(assertion.content, type):
             continue
-        if type(assertion.content).__name__ == "TodaFixedStatementComponent":
+        if not mathematical_statement_allows(assertion.content):
             continue
         reference = bridge.registry.reference(assertion.reference_id)
         if reference.publication_position is None:
