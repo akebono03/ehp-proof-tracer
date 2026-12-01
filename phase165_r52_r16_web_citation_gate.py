@@ -24,8 +24,9 @@ def screen_shared_proof_context(
 
     In explicit publication-order mode the registry is authoritative: a prior
     FIXED_STATEMENT needs no manually maintained ProofStepLink. The link is
-    constructed uniformly from the registered typed assertion, independent of
-    any pre-existing ProofStepLink. Legacy implicit-target mode is unchanged.
+    constructed uniformly from the registered typed assertion when absent.
+    An inconsistent existing link is not replaced. Legacy implicit-target
+    mode is unchanged.
     """
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
@@ -36,6 +37,7 @@ def screen_shared_proof_context(
     if explicit_publication_target:
         from dataclasses import is_dataclass, replace
         from phase166_r3c_publication_order import precedes_citing_assertion
+        from phase180_source_link_integrity import source_link_integrity_allows
         from proof import ProofStep, InferenceRule, LiteratureReference
         from unified_statement_registry import AssertionKind, ProofStepLink
 
@@ -74,6 +76,8 @@ def screen_shared_proof_context(
                 bridge, assertion.assertion_id, citing_assertion_id
             ):
                 continue
+            if not source_link_integrity_allows(bridge, assertion):
+                continue
             # A concrete fixed assertion is not an independent GIVEN if the
             # same cited source already contains an eligible typed schema
             # whose established specialization rule derives that assertion.
@@ -89,6 +93,7 @@ def screen_shared_proof_context(
                 and precedes_citing_assertion(
                     bridge, alternative.assertion_id, citing_assertion_id
                 )
+                and source_link_integrity_allows(bridge, alternative)
                 and specialize_typed_statement(alternative.content, assertion.content) is not None
                 for alternative in bridge.registry._assertions.values()
             )

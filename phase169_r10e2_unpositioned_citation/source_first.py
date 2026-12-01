@@ -32,8 +32,9 @@ def screen_independent_sources_for_derived_goal(
     group row is promoted into a proof premise. Original source links are
     retained when valid; the standard typed, positioned source-registration
     policy may construct a GIVEN for other fixed assertions as in the existing
-    explicit-publication source screen.
+    explicit-publication source screen. Inconsistent links are not replaced.
     """
+    from phase180_source_link_integrity import source_link_integrity_allows
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("typed RegistryBridgeResult required")
     target_group = _target_group(goal)
@@ -54,6 +55,8 @@ def screen_independent_sources_for_derived_goal(
         if reference.publication_position is None:
             continue
         if assertion.content == goal or _target_group(assertion.content) == target_group:
+            continue
+        if not source_link_integrity_allows(bridge, assertion):
             continue
         duplicates = tuple(
             item for item in bridge.proof_links
