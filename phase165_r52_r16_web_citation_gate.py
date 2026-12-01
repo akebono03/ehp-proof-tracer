@@ -38,6 +38,7 @@ def screen_shared_proof_context(
         from dataclasses import is_dataclass, replace
         from phase166_r3c_publication_order import precedes_citing_assertion
         from phase180_source_link_integrity import source_link_integrity_allows
+        from phase180_dependency_integrity import dependency_integrity_allows
         from proof import ProofStep, InferenceRule, LiteratureReference
         from unified_statement_registry import AssertionKind, ProofStepLink
 
@@ -78,6 +79,10 @@ def screen_shared_proof_context(
                 continue
             if not source_link_integrity_allows(bridge, assertion):
                 continue
+            if not dependency_integrity_allows(
+                bridge, assertion, goal=goal, citing_assertion_id=citing_assertion_id
+            ):
+                continue
             # A concrete fixed assertion is not an independent GIVEN if the
             # same cited source already contains an eligible typed schema
             # whose established specialization rule derives that assertion.
@@ -94,6 +99,9 @@ def screen_shared_proof_context(
                     bridge, alternative.assertion_id, citing_assertion_id
                 )
                 and source_link_integrity_allows(bridge, alternative)
+                and dependency_integrity_allows(
+                    bridge, alternative, goal=goal, citing_assertion_id=citing_assertion_id
+                )
                 and specialize_typed_statement(alternative.content, assertion.content) is not None
                 for alternative in bridge.registry._assertions.values()
             )

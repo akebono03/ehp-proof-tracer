@@ -35,6 +35,7 @@ def screen_independent_sources_for_derived_goal(
     explicit-publication source screen. Inconsistent links are not replaced.
     """
     from phase180_source_link_integrity import source_link_integrity_allows
+    from phase180_dependency_integrity import dependency_integrity_allows
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("typed RegistryBridgeResult required")
     target_group = _target_group(goal)
@@ -57,6 +58,8 @@ def screen_independent_sources_for_derived_goal(
         if assertion.content == goal or _target_group(assertion.content) == target_group:
             continue
         if not source_link_integrity_allows(bridge, assertion):
+            continue
+        if not dependency_integrity_allows(bridge, assertion, goal=goal):
             continue
         duplicates = tuple(
             item for item in bridge.proof_links
