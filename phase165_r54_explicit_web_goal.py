@@ -8,10 +8,11 @@ import re
 from dataclasses import replace
 
 from expression import GeneratorSymbol, HomotopyElement
-from homotopy_groups import FreeCyclicGroup
+from homotopy_groups import FreeCyclicGroup, TodaPrimaryGroup
 from phase165_r52_r3_web_adapter import build_partial_web_group_proof_view
 from phase165_r52_partial_proof import GroupStructureStatus, PartialProofResult, ProofSearchStatus
-from phase165_r52_r9_shared_math import search_shared_group_goal
+from phase165_r52_r9_shared_math import build_shared_typed_bridge, search_shared_group_goal
+from proof import Relation
 
 
 def parse_explicit_free_cyclic_eta_goal(*, n: int, k: int, generator: str) -> FreeCyclicGroup:
@@ -37,11 +38,39 @@ def parse_explicit_free_cyclic_eta_goal(*, n: int, k: int, generator: str) -> Fr
 def build_explicit_free_cyclic_eta_web_view(
     *, n: int, k: int, generator: str, max_depth: int = 2, mode: str = "narrative"
 ):
-    """Run the existing shared search, then adapt its actual steps to the Web view."""
+    """Search the exact explicit claim; verify complete model handoffs."""
     if mode not in ("trace", "outline", "narrative"):
         raise ValueError("mode must be trace, outline, or narrative")
     group_structure = parse_explicit_free_cyclic_eta_goal(n=n, k=k, generator=generator)
-    result = search_shared_group_goal(n=n, k=k, group_structure=group_structure)
-    if isinstance(result, PartialProofResult) and result.status is ProofSearchStatus.COMPLETE:
+    if mode == "trace":
+        result = search_shared_group_goal(n=n, k=k, group_structure=group_structure)
+        if isinstance(result, PartialProofResult) and result.status is ProofSearchStatus.COMPLETE:
+            result = replace(result, structure_status=GroupStructureStatus.KNOWN)
+        return build_partial_web_group_proof_view(result, max_depth=max_depth, mode=mode)
+
+    from phase166_r3t_goal_source_binding.goal_source import resolve_specialized_goal_citing_id
+    from phase168_r3_41p13_trust_boundary import UnverifiedProofTree
+    from web_group_proof import build_screened_web_group_proof_view
+
+    goal = Relation(TodaPrimaryGroup(n + k, n), group_structure)
+    bridge = build_shared_typed_bridge()
+    search_contexts = []
+    citing_id = resolve_specialized_goal_citing_id(bridge, goal)
+    search_kwargs = dict(
+        n=n, k=k, group_structure=group_structure, bridge=bridge,
+        context_sink=search_contexts.append,
+    )
+    if citing_id is not None:
+        search_kwargs["citing_assertion_id"] = citing_id
+    result = search_shared_group_goal(**search_kwargs)
+    if not isinstance(result, PartialProofResult):
+        raise TypeError("result must be PartialProofResult")
+    if result.status is ProofSearchStatus.COMPLETE:
+        if (type(result.conclusion) is not type(goal)
+                or result.conclusion != goal or result.target != goal.lhs):
+            raise UnverifiedProofTree("completed proof differs from explicit goal")
         result = replace(result, structure_status=GroupStructureStatus.KNOWN)
-    return build_partial_web_group_proof_view(result, max_depth=max_depth, mode=mode)
+    return build_screened_web_group_proof_view(
+        result, bridge=bridge, search_contexts=search_contexts,
+        max_depth=max_depth, mode=mode,
+    )

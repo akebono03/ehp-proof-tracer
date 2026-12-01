@@ -23,14 +23,15 @@ def test_r54_rejects_generator_dimension_mismatch():
 
 
 def test_r54_web_adapter_uses_actual_shared_search(monkeypatch):
+    """The historical direct adapter delegation is retained for trace."""
     captured = []
     expected = object()
     monkeypatch.setattr(goal_web, "search_shared_group_goal", lambda **kw: (captured.append(kw), expected)[1])
     monkeypatch.setattr(goal_web, "build_partial_web_group_proof_view", lambda value, **kw: (value, kw))
     result = goal_web.build_explicit_free_cyclic_eta_web_view(
-        n=2, k=1, generator="eta_2", max_depth=2, mode="narrative"
+        n=2, k=1, generator="eta_2", max_depth=2, mode="trace"
     )
-    assert result == (expected, {"max_depth": 2, "mode": "narrative"})
+    assert result == (expected, {"max_depth": 2, "mode": "trace"})
     assert captured[0]["n"] == 2 and captured[0]["k"] == 1
     assert captured[0]["group_structure"].generator.generator.index == 2
 

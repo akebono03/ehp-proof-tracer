@@ -64,7 +64,6 @@ def build_standard_web_group_proof_view(
     )
 
   from phase165_r52_r9_shared_math import build_shared_typed_bridge
-  from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
 
   bridge = build_shared_typed_bridge()
   search_contexts = []
@@ -72,25 +71,41 @@ def build_standard_web_group_proof_view(
     n=n, k=k, goal=goal, bridge=bridge,
     context_sink=search_contexts.append,
   )
-  model_bridge = search_contexts[-1] if search_contexts else bridge
+  return build_screened_web_group_proof_view(
+    result, bridge=bridge, search_contexts=search_contexts,
+    max_depth=max_depth, mode=mode,
+  )
 
-  # The public complete/positioned route crosses the proof trust boundary
-  # before citation projection. The matcher and chronology are the SAME
-  # rules used by search, not new presentation-layer mathematical rules.
-  from phase165_r52_partial_proof import ProofSearchStatus
+
+def build_screened_web_group_proof_view(
+  result, *, bridge, search_contexts, max_depth: int = 2,
+  mode: str = "narrative",
+) -> WebGroupProofView:
+  """Common handoff for canonical searched results and their screened context.
+
+  The caller must pass the original registry and the context emitted by the
+  same search. This is not a trust certificate for arbitrary caller input.
+  """
+  from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+  from phase165_r52_r3_web_adapter import build_partial_web_group_proof_view
+  from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
   from phase166_r3t_goal_source_binding.goal_source import resolve_specialized_goal_citing_id
   from phase168_r3_41p13_trust_boundary import (
     UnverifiedProofTree,
     verify_proof_tree_for_narrative,
   )
 
+  if not isinstance(result, PartialProofResult):
+    raise TypeError("result must be PartialProofResult")
+  if mode not in ("outline", "narrative"):
+    raise ValueError("screened handoff requires outline or narrative")
+  model_bridge = search_contexts[-1] if search_contexts else bridge
+
+  # Preserve the existing canonical verification policy and call signatures.
   if result.status is ProofSearchStatus.COMPLETE:
     if not search_contexts:
       raise UnverifiedProofTree("complete proof has no screened search context")
     citing_id = resolve_specialized_goal_citing_id(bridge, result.conclusion)
-    # A DB goal need not have a publication assertion. For this derived-only
-    # route, require an actual typed group target before invoking the gate.
-    # Synthetic/untyped completed results retain the previous fail-closed path.
     if citing_id is None:
       from homotopy_groups import TodaPrimaryGroupZeroStatement
       from proof import Relation, RelationType
@@ -104,8 +119,6 @@ def build_standard_web_group_proof_view(
       )
       if not valid_derived_group:
         raise UnverifiedProofTree("complete unpositioned proof lacks a typed group target")
-    # Keep the existing positioned-Goal call signature byte-for-byte.
-    # The new keyword is passed only to genuinely unpositioned targets.
     if citing_id is None:
       verify_proof_tree_for_narrative(
         result, model_bridge, citing_assertion_id=None,

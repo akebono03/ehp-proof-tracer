@@ -24,8 +24,9 @@ def screen_shared_proof_context(
 
     In explicit publication-order mode the registry is authoritative: a prior
     FIXED_STATEMENT needs no manually maintained ProofStepLink. The link is
-    constructed uniformly from the registered typed assertion, independent of
-    any pre-existing ProofStepLink. Legacy implicit-target mode is unchanged.
+    constructed uniformly from the registered typed assertion when absent.
+    An inconsistent existing link is not replaced. Legacy implicit-target
+    mode is unchanged.
     """
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
@@ -36,6 +37,9 @@ def screen_shared_proof_context(
     if explicit_publication_target:
         from dataclasses import is_dataclass, replace
         from phase166_r3c_publication_order import precedes_citing_assertion
+        from phase180_source_link_integrity import source_link_integrity_allows
+        from phase180_dependency_integrity import dependency_integrity_allows
+        from phase180_mathematical_statement_eligibility import mathematical_statement_allows
         from proof import ProofStep, InferenceRule, LiteratureReference
         from unified_statement_registry import AssertionKind, ProofStepLink
 
@@ -65,13 +69,19 @@ def screen_shared_proof_context(
                 continue
             if not is_dataclass(assertion.content) or isinstance(assertion.content, type):
                 continue
-            # Boundary component metadata is not a mathematical proof premise.
-            if type(assertion.content).__name__ == "TodaFixedStatementComponent":
+            # A dataclass alone does not constitute a mathematical statement.
+            if not mathematical_statement_allows(assertion.content):
                 continue
             if type(assertion.content) is type(goal) and assertion.content == goal:
                 continue
             if not precedes_citing_assertion(
                 bridge, assertion.assertion_id, citing_assertion_id
+            ):
+                continue
+            if not source_link_integrity_allows(bridge, assertion):
+                continue
+            if not dependency_integrity_allows(
+                bridge, assertion, goal=goal, citing_assertion_id=citing_assertion_id
             ):
                 continue
             # A concrete fixed assertion is not an independent GIVEN if the
@@ -89,6 +99,11 @@ def screen_shared_proof_context(
                 and precedes_citing_assertion(
                     bridge, alternative.assertion_id, citing_assertion_id
                 )
+                and source_link_integrity_allows(bridge, alternative)
+                and dependency_integrity_allows(
+                    bridge, alternative, goal=goal, citing_assertion_id=citing_assertion_id
+                )
+                and mathematical_statement_allows(alternative.content)
                 and specialize_typed_statement(alternative.content, assertion.content) is not None
                 for alternative in bridge.registry._assertions.values()
             )
