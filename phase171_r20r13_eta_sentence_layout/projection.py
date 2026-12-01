@@ -192,4 +192,8 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
         project_citation_premise_elision,
     )
     simplified, _ = project_citation_premise_elision(elided, model)
-    return formatted if simplified == markdown else simplified.split("\n")
+    from phase179_r33_common_equality_chain_renderer.projection import (
+        project_multiple_suspension_chain,
+    )
+    result = formatted if simplified == markdown else simplified.split("\n")
+    return project_multiple_suspension_chain(result, model)
