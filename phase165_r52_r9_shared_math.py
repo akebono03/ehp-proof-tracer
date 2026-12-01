@@ -892,7 +892,14 @@ def shared_expansion_provider(bridge: RegistryBridgeResult, extra_providers: tup
     from phase179_r24_finite_cyclic_full_order_public.provider import (
         build_public_full_order_provider,
     )
-    return build_public_full_order_provider(
+    previous = build_public_full_order_provider(
+        previous, bridge=bridge, proof_target=proof_target,
+    )
+    # Phase 179 R28: append the reviewed R27 direct-sum obligations.
+    from phase179_r28_cited_direct_sum_public.provider import (
+        build_public_direct_sum_provider,
+    )
+    return build_public_direct_sum_provider(
         previous, bridge=bridge, proof_target=proof_target,
     )
 

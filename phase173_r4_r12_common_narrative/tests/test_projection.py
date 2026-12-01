@@ -46,6 +46,46 @@ def test_common_projector_uses_proven_model_sources(dimension: int) -> None:
     shown = project_verified_toda56_narrative(result, model, markdown)
     assert "使用する結果" in shown
     assert shown.count("\n証明\n") == 1
+    # The live search selects its first successful proof, not a fixed route.
+    # R29R1: preserve the old projection assertions when its route is used;
+    # the reviewed EHP zero proof must remain unchanged by this projector.
+    from phase173_r4_r12_common_narrative.projection import SOURCE_FIRST_ROOT, GENERIC_ROOT
+    root = model.steps[model.root_index]
+    if dimension == 11 and root.inference_rule.name not in (SOURCE_FIRST_ROOT, GENERIC_ROOT):
+        from homotopy_groups import TodaPrimaryGroupZeroStatement
+        from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
+        from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+        from phase177_r18_final_verified_proof_audit.audit import same_group_claim
+        from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+        from proof import ProofRule
+
+        assert model.status is ProofSearchStatus.COMPLETE and not model.open_goals
+        assert root.rule is ProofRule.INFERENCE
+        assert root.conclusion == result.conclusion == exact_prior_database_result(4, 7)
+        assert isinstance(root.conclusion, TodaPrimaryGroupZeroStatement)
+        assert root.conclusion.group == result.target == model.target
+        scope = root_ancestor_step_indices(model.steps, model.root_index)
+        ancestors = tuple(model.steps[i] for i in scope)
+        assert all(any(s is accepted for accepted in result.proven_steps) for s in ancestors)
+        assert all(replayable_inference(s.conclusion, s) for s in ancestors
+                   if s.rule is ProofRule.INFERENCE)
+        givens = tuple(s for s in ancestors if s.rule is ProofRule.GIVEN)
+        assert givens and all(not s.premises and not same_group_claim(s.conclusion, result.target)
+                              for s in givens)
+        assert all(s.rule in (ProofRule.GIVEN, ProofRule.INFERENCE) for s in ancestors)
+        theorem_indices = [i for i in scope if model.steps[i].rule is ProofRule.GIVEN
+                           and isinstance(model.steps[i].conclusion, TodaProp42GeneralExactnessStatement)]
+        assert len(theorem_indices) == 1
+        index = theorem_indices[0]
+        number, = model.step_citation_numbers[index]
+        citation, = [c for c in model.citations if c.number == number]
+        assert index in citation.step_indices
+        assert citation.reference.locator == 'Proposition 4.2 (4.4)'
+        assert f'[R{number}] Proposition 4.2 (4.4).' in shown
+        assert shown == markdown
+        assert r"\pi_{11}^{4} = 0" in shown
+        assert shown.endswith("□\n")
+        return
     assert "Proposition 4.4" in shown
     assert rf"\pi_{{{dimension - 1}}}^3\oplus\pi_{{{dimension}}}^7" in shown
     assert rf"\Phi_{{{dimension}}}" in shown
