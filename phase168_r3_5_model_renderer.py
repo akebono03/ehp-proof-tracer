@@ -874,4 +874,8 @@ def render_model_backed_narrative_markdown(
             project_concise_full_order_chain,
         )
         lines = project_concise_full_order_chain(lines, model)
+        from phase179_r29_common_direct_sum_renderer.projection import (
+            project_cited_direct_sum,
+        )
+        lines = project_cited_direct_sum(lines, model)
     return "\n".join(lines).rstrip() + "\n"
