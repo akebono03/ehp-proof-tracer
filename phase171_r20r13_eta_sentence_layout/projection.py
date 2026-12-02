@@ -349,6 +349,7 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
     )
     result = project_redundant_cyclic_conclusion(result, model)
     from phase176_r3r56_cited_source_display_isolated.projection import (
-        project_cited_index_two_locator,
+        project_cited_index_two_locator, project_cited_premise_bindings,
     )
-    return project_cited_index_two_locator(result, model)
+    result = project_cited_index_two_locator(result, model)
+    return project_cited_premise_bindings(result, model)
