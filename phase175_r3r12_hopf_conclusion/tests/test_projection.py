@@ -203,12 +203,14 @@ def test_missing_rendered_summary_does_not_infer_surjectivity(pi73_verified) -> 
 
 
 def test_pi63_old_narrative_remains_unchanged() -> None:
+    """The separate Hopf-lift projector must not overwrite this final image."""
     bridge = build_shared_typed_bridge()
     contexts = []
     result = search_group_from_registered_goal(
         n=3, k=3, bridge=bridge, context_sink=contexts.append,
     )
     assert result.status is ProofSearchStatus.COMPLETE
+    assert not result.open_goals
     citing_id = resolve_specialized_goal_citing_id(bridge, result.conclusion)
     assert citing_id is not None
     verify_proof_tree_for_narrative(
@@ -216,8 +218,9 @@ def test_pi63_old_narrative_remains_unchanged() -> None:
     )
     model = build_linked_proof_narrative_model(result, contexts[0])
     markdown = render_model_backed_narrative_markdown(result, model)
-    _, body = markdown.split("\n証明\n", 1)
-    assert r"[R3]より, $E(\eta_{5})=\eta_{6}$." in body
-    assert "[R4]より, " in body
-    assert "[R3], [R4], [R5]より, " in body
+    reference, body = markdown.split("\n証明\n", 1)
+    assert "[R3] Chapter V, i)." in reference
+    assert "[R4] Proposition 2.2." in reference
+    assert "[R5] (5.3)." in reference
+    assert r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
     assert r"よって, $H: \pi_{7}^{3}\to \pi_{7}^{5}$ は同型." not in body

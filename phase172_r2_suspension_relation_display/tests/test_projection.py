@@ -108,14 +108,15 @@ def test_real_complete_narrative_retains_cited_source_and_hopf_conclusion(
     markdown = render_model_backed_narrative_markdown(result, model)
     references, body = markdown.split("\n証明\n", 1)
     assert "[R3] Chapter V, i)." in references
-    assert r"[R3]より, $E(\eta_{5})=\eta_{6}$." in body
     assert r"$E\eta_{5} = \eta_{6}$." not in body
     assert r"$\eta_{6} = E\eta_{5}$." not in body
     assert "[R4] Proposition 2.2." in references
     assert "[R5] (5.3)." in references
-    assert r"$H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
+    assert r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
     assert r"\operatorname{ord}(\nu')=4" in body
-    assert len(model.citations) == 8
+    # Phase 180 canonical path, verified by the R11A/R11B1R1 evidence.
+    assert len(model.steps) == 60
+    assert len(model.citations) == 11
 
 
 def test_citation_on_relation_prevents_suppression(verified_pi63):

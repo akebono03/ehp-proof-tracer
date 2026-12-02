@@ -54,17 +54,44 @@ def test_real_hopf_chain_preserves_verified_citations_and_premises(verified_pi63
     result, model, order, hidden = verified_pi63
     display = project_verified_hopf_chain(model, order, hidden)
     assert display is not None
-    assert len(display.hidden_indices) == 5
     assert display.hidden_indices.isdisjoint(hidden)
-    assert display.formula_index not in display.hidden_indices
     assert display.image_index not in display.hidden_indices
     assert display.formula_citations
     assert len(display.image_citations) == 3
     assert set(display.formula_citations).issubset(display.image_citations)
-    assert all(model.steps[i].rule is ProofRule.INFERENCE for i in display.hidden_indices)
-    assert all(not model.step_citation_numbers[i] for i in display.hidden_indices)
+    image = model.steps[display.image_index]
+    join, normalize = image.premises
+    hopf_equality, substitution = join.premises
+    formula, cited_image = substitution.premises
+    composition, = hopf_equality.premises
+    symmetry, = composition.premises
+    direct, = normalize.premises
+    witness, = direct.premises
+    index = {id(step): i for i, step in enumerate(model.steps)}
+    original_hidden = {index[id(step)] for step in
+                       (join, normalize, hopf_equality, substitution, composition)}
+    candidates = {index[id(step)] for step in (formula, cited_image, witness)}
+    assert display.formula_index == index[id(formula)]
+    assert len(original_hidden) == 5 and len(candidates) == 3
+    assert all(model.steps[i].rule is ProofRule.INFERENCE for i in original_hidden)
+    assert all(not model.step_citation_numbers[i] for i in original_hidden)
+    if display.formula_index in display.hidden_indices:
+        assert display.hidden_indices == original_hidden | candidates
+        support = original_hidden | candidates | {index[id(direct)], index[id(symmetry)]}
+        chain = support | {display.image_index}
+        scope = root_ancestor_step_indices(model.steps, model.root_index)
+        for i in support:
+            users = {j for j in scope if any(parent is model.steps[i]
+                                             for parent in model.steps[j].premises)}
+            assert users and users <= chain
+        assert all(set(model.step_citation_numbers[i]) <= set(display.image_citations)
+                   for i in candidates)
+    else:
+        assert display.hidden_indices == original_hidden
     assert result.proven_steps == model.steps
-    assert len(model.citations) == 8
+    # Phase 180 canonical path, verified by the R11A/R11B1R1 evidence.
+    assert len(model.steps) == 60
+    assert len(model.citations) == 11
 
 
 def test_real_public_narrative_shortens_hopf_chain_only(verified_pi63):
@@ -76,16 +103,21 @@ def test_real_public_narrative_shortens_hopf_chain_only(verified_pi63):
     assert "[R3] Chapter V, i)." in reference
     assert "[R4] Proposition 2.2." in reference
     assert "[R5] (5.3)." in reference
-    assert r"[R3]より, $E(\eta_{5})=\eta_{6}$." in body
+    compact = display.formula_index in display.hidden_indices
+    assert (r"[R3]より, $E(\eta_{5})=\eta_{6}$." in body) == (not compact)
+    from web_group_proof_common import _group_proof_statement_latex
+    formula, fallback = _group_proof_statement_latex(model.steps[display.formula_index].conclusion)
+    assert formula is not None and fallback is None
+    assert (f"[R4]より, ${formula}$." in body) == (not compact)
     assert r"$E\eta_{5} = \eta_{6}$." not in body
     assert r"$\eta_{6} = E\eta_{5}$." not in body
     assert r"$\nu'\eta_{6} = \nu'E\eta_{5}$." not in body
-    assert r"$H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
-    assert "[R4]より, " in body
-    assert "[R3], [R4], [R5]より, " in body
+    assert r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
     assert r"\operatorname{ord}(\nu')=4" in body
     assert r"\pi_{6}^{3} = \mathbb{Z}/4\{\nu'\}" in body
-    assert len(model.citations) == 8
+    # Phase 180 canonical path, verified by the R11A/R11B1R1 evidence.
+    assert len(model.steps) == 60
+    assert len(model.citations) == 11
 
 
 def test_missing_reference_prevents_hopf_shortening(verified_pi63):
@@ -121,8 +153,13 @@ def test_direct_citation_on_intermediate_prevents_shortening(verified_pi63):
     _, model, order, hidden = verified_pi63
     verified = project_verified_hopf_chain(model, order, hidden)
     assert verified is not None
+    # Select a previously uncited original join equation, not one of the
+    # newly eligible cited premises in hidden_indices.
+    join = model.steps[verified.image_index].premises[0]
+    selected = next(i for i, step in enumerate(model.steps) if step is join)
+    assert selected in verified.hidden_indices
+    assert not model.step_citation_numbers[selected]
     changed = list(model.step_citation_numbers)
-    selected = next(iter(verified.hidden_indices))
     changed[selected] = verified.formula_citations
     assert project_verified_hopf_chain(
         replace(model, step_citation_numbers=tuple(changed)), order, hidden,
