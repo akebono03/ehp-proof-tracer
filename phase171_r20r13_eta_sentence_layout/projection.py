@@ -343,4 +343,8 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
     from phase179_r18_common_finite_order_renderer.projection import (
         project_redundant_group_order_lines,
     )
-    return project_redundant_group_order_lines(project_multiple_suspension_chain(result, model), model)
+    result = project_redundant_group_order_lines(project_multiple_suspension_chain(result, model), model)
+    from phase171_r20r12_verified_cyclic_narrative.projection import (
+        project_redundant_cyclic_conclusion,
+    )
+    return project_redundant_cyclic_conclusion(result, model)
