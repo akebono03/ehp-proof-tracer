@@ -340,4 +340,7 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
         project_multiple_suspension_chain,
     )
     result = formatted if simplified == markdown else simplified.split("\n")
-    return project_multiple_suspension_chain(result, model)
+    from phase179_r18_common_finite_order_renderer.projection import (
+        project_redundant_group_order_lines,
+    )
+    return project_redundant_group_order_lines(project_multiple_suspension_chain(result, model), model)
