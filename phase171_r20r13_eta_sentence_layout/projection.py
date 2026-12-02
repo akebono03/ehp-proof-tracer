@@ -158,6 +158,150 @@ def split_completed_proof_sentences(lines: list[str]) -> list[str]:
     return result
 
 
+def project_cited_double_image(lines: list[str], model) -> list[str]:
+    """Compress a cited equality and its independently proved eta suspension.
+
+    The source, final substitution and every removed displayed premise must
+    belong to the actual completed root graph. Shared source definitions may
+    stay in Reference, but a displayed premise needed by another branch stays
+    visible. No proof step, source or citation is manufactured.
+    """
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase171_r2j_r4_r3_double_image_bridge.source import typed_double_image_conclusion
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase179_r33_common_equality_chain_renderer.projection import equation, source_number
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ())
+            or type(getattr(model, 'root_index', None)) is not int
+            or not isinstance(getattr(model, 'steps', None), tuple)
+            or not isinstance(getattr(model, 'step_citation_numbers', None), tuple)
+            or not isinstance(getattr(model, 'citations', None), tuple)
+            or len(model.steps) != len(model.step_citation_numbers)
+            or lines.count('証明') != 1 or lines.count('□') != 1):
+        return lines
+    steps = model.steps
+    root = model.root_index
+    if not 0 <= root < len(steps):
+        return lines
+    try:
+        scope = root_ancestor_step_indices(steps, root)
+    except (ValueError, IndexError, TypeError):
+        return lines
+    lookup = {id(step): i for i, step in enumerate(steps)}
+    if len(lookup) != len(steps):
+        return lines
+    parents = {i: tuple(lookup.get(id(p)) for p in steps[i].premises) for i in scope}
+    if any(p not in scope or p >= i for i, ps in parents.items() for p in ps):
+        return lines
+    users = {i: {j for j in scope if i in parents[j]} for i in scope}
+
+    def ancestors(i):
+        visited, pending = set(), [i]
+        while pending:
+            j = pending.pop()
+            if j not in visited:
+                visited.add(j)
+                pending.extend(parents[j])
+        return visited
+
+    def exclusive(indices, branch, retained):
+        visited, pending = set(), list(indices)
+        while pending:
+            j = pending.pop()
+            if j == retained or j in visited:
+                continue
+            if j not in branch or not users[j] or not users[j] <= branch:
+                return False
+            visited.add(j)
+            pending.extend(users[j])
+        return True
+
+    begin, end = lines.index('証明'), lines.index('□')
+    if begin >= end:
+        return lines
+    for i in sorted(scope):
+        step = steps[i]
+        if (i == root or step.rule is not ProofRule.INFERENCE
+                or getattr(step.inference_rule, 'name', None)
+                != 'substitute independently proved typed suspension image into cited equality'
+                or len(parents[i]) != 2):
+            continue
+        literal_index, image_index = parents[i]
+        literal, image = steps[literal_index], steps[image_index]
+        if (literal.rule is not ProofRule.GIVEN or literal.premises
+                or image.rule is not ProofRule.INFERENCE
+                or typed_double_image_conclusion(literal.conclusion, image.conclusion) != step.conclusion
+                or not replayable_inference(step.conclusion, step)
+                or not replayable_inference(image.conclusion, image)):
+            continue
+        image_scope = ancestors(image_index)
+        given = [j for j in image_scope if steps[j].rule is ProofRule.GIVEN]
+        if (not given or any(type(steps[j].conclusion) is not TodaEtaFamilyGeneralDefinition
+                             or parents[j] for j in given)):
+            continue
+        literal_number = source_number(model, literal)
+        eta_numbers = {source_number(model, steps[j]) for j in given}
+        if literal_number is None or None in eta_numbers or len(eta_numbers) != 1:
+            continue
+        eta_number, = eta_numbers
+        if eta_number == literal_number:
+            continue
+        numbers = {eta_number, literal_number}
+        branch = image_scope | {literal_index, i}
+        if any(not set(model.step_citation_numbers[j]) <= numbers for j in branch):
+            continue
+        literal_math, final_math = equation(literal), equation(step)
+        if not literal_math or not final_math:
+            continue
+        literal_line = f'[R{literal_number}]より, ${literal_math}$.'
+        final_line = f'${final_math}$.'
+        image_sentence = typed_sentence(image.conclusion, image)
+        if image_sentence is None:
+            continue
+        image_line = f'[R{eta_number}]より, {image_sentence}'
+        anchors = [[p for p in range(begin + 1, end) if lines[p] == text]
+                   for text in (literal_line, image_line, final_line)]
+        if any(len(p) != 1 for p in anchors):
+            continue
+        start, image_pos, stop = (p[0] for p in anchors)
+        if not start < image_pos < stop:
+            continue
+        # The pre-merge eta sentences are matched to their exact typed steps.
+        # A displayed equality cannot be removed merely because its TeX agrees.
+        by_line = {}
+        for j in scope:
+            candidate = steps[j]
+            value = candidate.conclusion
+            if (candidate.rule is not ProofRule.INFERENCE
+                    or not isinstance(value, (GeneratorSuspension, GeneratorImage))
+                    or not isinstance(value.map, TodaSuspensionMap)):
+                continue
+            sentence = typed_sentence(value, candidate)
+            if sentence is None:
+                continue
+            leaves = [p for p in ancestors(j) if steps[p].rule is ProofRule.GIVEN]
+            if (not leaves or any(type(steps[p].conclusion) is not TodaEtaFamilyGeneralDefinition
+                                  or source_number(model, steps[p]) != eta_number for p in leaves)):
+                continue
+            key = f'[R{eta_number}]より, {sentence}'
+            by_line.setdefault(key, set()).add(j)
+        displayed = [s for s in lines[start + 1:stop] if s.strip()]
+        if (not displayed or len(displayed) != len(set(displayed))
+                or any(s not in by_line or not by_line[s] <= image_scope for s in displayed)):
+            continue
+        # Refuse ambiguous duplicates and any independent consumer of omitted
+        # displayed facts. Shared cited eta definition leaves are not removed.
+        if any(lines[begin + 1:end].count(s) != 1 for s in displayed):
+            continue
+        removed = {literal_index} | set().union(*(by_line[s] for s in displayed))
+        if not exclusive(removed, branch, i):
+            continue
+        tags = ', '.join(f'[R{n}]' for n in sorted(numbers))
+        return lines[:start] + [f'{tags}より, ${final_math}$.'] + lines[stop + 1:]
+    return lines
+
+
 def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
     """Keep the original tree/citations; alter only completed narrative prose."""
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
@@ -167,7 +311,7 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
         project_verified_source_and_hopf_summary,
     )
     combined = project_verified_general_narrative(
-        combine_adjacent_verified_eta_sentences(lines, model), model,
+        combine_adjacent_verified_eta_sentences(project_cited_double_image(lines, model), model), model,
     )
     cited = project_verified_source_and_hopf_summary(combined, model)
     formatted = split_completed_proof_sentences(cited)
