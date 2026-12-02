@@ -111,10 +111,10 @@ def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
 
     wanted = (
         (TodaLemma57ExplicitNuPrimeZero, LEMMA_ASSERTION, LEMMA_REFERENCE,
-         "Lemma 5.7", "$" + PARTICULAR_CLAUSE.replace(r"\circ", "") + "$."),
+         "Lemma 5.7", "$" + PARTICULAR_CLAUSE + "$."),
         (TodaProp22RightFormula, PROP_ASSERTION, PROP_REFERENCE,
          "Proposition 2.2", "$" + re.sub(
-             r" +", " ", RIGHT_FORMULA.replace(r"\circ", " ")
+             r" +", " ", RIGHT_FORMULA
              .replace(r"\ =\ ", "=")) + "$."),
     )
     output = list(lines)
@@ -148,7 +148,7 @@ def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
 
 
 def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
-    """Normalize a single cited composite-zero sentence to juxtaposition."""
+    """Normalize one cited zero image to the common typed composition notation."""
     from phase175_r3r9_lemma57_explicit_public.source import (
         ASSERTION_ID, REFERENCE_ID, TodaLemma57ExplicitNuPrimeZero,
     )
@@ -173,7 +173,7 @@ def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
     if len(candidates) != 1:
         return list(lines)
     sentence = typed_sentence(candidates[0].conclusion, candidates[0])
-    if sentence is None or r"\circ" not in sentence:
+    if sentence is None or not sentence.startswith("$E(") or not sentence.endswith(")=0$."):
         return list(lines)
     original = f"[R{citation.number}]より, " + sentence
     result = list(lines)
@@ -183,7 +183,13 @@ def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
         return result
     occurrences = [i for i in range(proof_start, len(result)) if result[i] == original]
     if len(occurrences) == 1:
-        result[occurrences[0]] = original.replace(r"\circ ", "").replace(r"\circ", "")
+        from toda_human_readable_renderer import render_toda_public_group_generator_latex
+        try:
+            latex = render_toda_public_group_generator_latex(candidates[0].conclusion.source_generator)
+        except (TypeError, ValueError):
+            return result
+        if latex and '\n' not in latex and '\r' not in latex:
+            result[occurrences[0]] = f"[R{citation.number}]より, $E({latex})=0$."
     return result
 
 

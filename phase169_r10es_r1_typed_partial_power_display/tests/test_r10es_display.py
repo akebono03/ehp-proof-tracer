@@ -49,7 +49,7 @@ def test_r10es_nu_square_inside_mixed_composition(n, left_associative):
         _element(4, n), _element(4, n + 3), _element(56, n + 6),
         left_associative=left_associative,
     )
-    expected = rf"\nu_{{{n}}}^{{2}}\bar{{\kappa}}_{{{n + 6}}}"
+    expected = rf"\nu_{{{n}}}^{{2}} \circ \bar{{\kappa}}_{{{n + 6}}}"
     assert typed_stable_composition_power_latex(value) is None
     assert render_toda_expression_latex(value) == expected
     assert render_toda_public_group_generator_latex(value) == expected
@@ -61,13 +61,13 @@ def test_r10es_fourfold_run_then_other_factor():
         _element(4, 27), _element(56, 30),
     )
     assert render_toda_expression_latex(value) == (
-        r"\nu_{18}^{4}\bar{\kappa}_{30}"
+        r"\nu_{18}^{4} \circ \bar{\kappa}_{30}"
     )
 
 
 def test_r10es_mixed_singletons_unchanged():
     value = _compose(_element(9, 18), _element(12, 25))
-    assert render_toda_expression_latex(value) == r"\sigma_{18}\mu_{25}"
+    assert render_toda_expression_latex(value) == r"\sigma_{18} \circ \mu_{25}"
 
 
 def test_r10es_spoofed_typed_factor_does_not_compress():
