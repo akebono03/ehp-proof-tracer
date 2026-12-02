@@ -38,13 +38,13 @@ def test_references_and_zero_composition_are_explicit(pi73_verified) -> None:
     content = render_model_backed_narrative_markdown(result, model)
     reference, body = content.split("\n証明\n", 1)
     assert "**[R2] Lemma 5.7.**" in reference
-    assert r"$E(\eta_2\nu')=0$." in reference
+    assert r"$E(\eta_2\circ\nu')=0$." in reference
     assert "特に, " not in reference
     assert "**[R6] Proposition 2.2.**" in reference
-    assert r"$H(\alpha E\beta)=H(\alpha) E\beta$." in reference
+    assert r"$H(\alpha\circ E\beta)=H(\alpha)\circ E\beta$." in reference
     assert "右合成公式: " not in reference
-    assert r"[R2]より, $E(\eta_{2}\nu')=0$." in body
-    assert r"$E(\eta_{2}\circ " not in body
+    assert r"[R2]より, $E(\eta_{2} \circ \nu')=0$." in body
+    assert r"$E(\eta_{2}\nu')=0$." not in body
     assert len(model.citations) == 7
 
 
@@ -55,12 +55,12 @@ def test_hopf_chain_is_source_bound_and_compact(pi73_verified) -> None:
     _, body = content.split("\n証明\n", 1)
     chain = (
         r"[R5], [R6], [R7]より, "
-        r"$H(\nu'\eta_{6})=H(\nu'E\eta_{5})"
-        r"=H(\nu')E\eta_{5}=\eta_{5}E\eta_{5}=\eta_{5}^{2}$."
+        r"$H(\nu' \circ \eta_{6})=H(\nu' \circ E\eta_{5})"
+        r"=H(\nu') \circ E\eta_{5}=\eta_{5} \circ E\eta_{5}=\eta_{5}^{2}$."
     )
     assert body.count(chain) == 1, body
     assert r"[R5]より, $E(\eta_{5})=\eta_{6}$." not in body
-    assert r"[R6]より, $H(\nu'E\eta_{5})" not in body
+    assert r"[R6]より, $H\left(\nu' \circ E\eta_{5}\right)" not in body
     assert r"[R7]より, $H(\nu')=\eta_{5}$." not in body
     assert "□" in body
     assert before == tuple(id(step) for step in model.steps)
@@ -88,7 +88,7 @@ def test_citation_identity_not_locator_text_controls_reference(pi73_verified) ->
     changed = project_verified_source_and_hopf_summary(
         lines, replace(model, citations=refs),
     )
-    assert r"$E(\eta_2\nu')=0$." not in changed
+    assert r"$E(\eta_2\circ\nu')=0$." not in changed
 
 
 def test_proposition_22_citation_fallback_uses_actual_given(pi73_verified) -> None:
@@ -163,7 +163,7 @@ def test_pi63_phase172_hopf_display_survives_second_projector() -> None:
     assert "[R3] Chapter V, i)." in reference
     assert "[R4] Proposition 2.2." in reference
     assert "[R5] (5.3)." in reference
-    assert r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
+    assert r"[R3], [R4], [R5]より, $H\left(\nu' \circ \eta_{6}\right) = \eta_{5}^{2}$." in body
     assert "□" in body
 
 
@@ -190,3 +190,57 @@ def test_hopf_summary_requires_actual_lemma57_zero_image(pi73_verified) -> None:
         "", "□",
     ]
     assert _verified_hopf_chain_lines(lines, no_lemma, scope) == lines
+
+
+def _actual_hopf_edges(model):
+    from expression import Composition, MapApplication, Suspension
+    from map_facts import EHP_H_MAP
+    from phase171_r2i_eta_hopf_bridge.source import _make_chain
+    from proof import ProofRule, Relation
+
+    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+
+    scope = root_ancestor_step_indices(model.steps, model.root_index)
+    candidates = [(s.conclusion, _make_chain(s.conclusion)) for i,s in enumerate(model.steps)
+                  if i in scope and s.rule is ProofRule.GIVEN and isinstance(s.conclusion, Relation)]
+    (given, chain), = [(g,c) for g,c in candidates if c is not None]
+    formula = Relation(chain.cited_hopf.lhs, Composition(MapApplication(EHP_H_MAP, chain.alpha), Suspension(chain.beta)))
+    claims = (chain.hopf_composition, formula, chain.cited_hopf, chain.beta_composition, chain.conclusion)
+    actual = []
+    for claim in claims:
+        step, = [s for i,s in enumerate(model.steps) if i in scope and s.rule is ProofRule.INFERENCE and s.conclusion == claim]
+        actual.append(step.conclusion)
+    return (*actual, given)
+
+
+def test_hopf_chain_uses_common_expression_renderer(pi73_verified, monkeypatch):
+    import toda_human_readable_renderer as renderer
+    from phase175_r3r11_cited_hopf_narrative.projection import _render_verified_hopf_chain_math
+
+    _, model = pi73_verified
+    hopf, formula, substituted, tail, final, given = edges = _actual_hopf_edges(model)
+    terms = (hopf.lhs, hopf.rhs, formula.rhs, substituted.rhs, tail.rhs)
+    expected = '='.join(renderer.render_toda_expression_latex(t).replace(r'\left(', '(').replace(r'\right)', ')') for t in terms)
+    assert expected.count(r'\circ') == 4
+    assert _render_verified_hopf_chain_math(*edges) == expected
+    calls = []
+    def spy(term):
+        calls.append(term)
+        return 'term' + str(len(calls))
+    monkeypatch.setattr(renderer, 'render_toda_expression_latex', spy)
+    assert _render_verified_hopf_chain_math(*edges) == 'term1=term2=term3=term4=term5'
+    assert tuple(calls) == terms
+
+
+def test_hopf_chain_refuses_disconnected_or_unrenderable_edges(pi73_verified, monkeypatch):
+    import toda_human_readable_renderer as renderer
+    from phase175_r3r11_cited_hopf_narrative.projection import _render_verified_hopf_chain_math
+
+    _, model = pi73_verified
+    hopf, formula, substituted, tail, final, given = edges = _actual_hopf_edges(model)
+    assert _render_verified_hopf_chain_math(hopf, formula, substituted, replace(tail, lhs=final.lhs), final, given) is None
+    assert _render_verified_hopf_chain_math(hopf, formula, substituted, tail, final, replace(given, rhs=final.rhs)) is None
+    def unsupported(term):
+        raise TypeError('test unsupported expression')
+    monkeypatch.setattr(renderer, 'render_toda_expression_latex', unsupported)
+    assert _render_verified_hopf_chain_math(*edges) is None
