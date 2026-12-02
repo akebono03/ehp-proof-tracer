@@ -1,4 +1,6 @@
 """Phase 166 R3-P: preserve reviewed positions on canonical and component facts."""
+
+from phase180_publication_order_domain import TODA_ADOPTED_ORDER_DOMAIN, bind_publication_position
 from dataclasses import replace
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
@@ -35,6 +37,9 @@ def place_r3p_reference_positions(bridge: RegistryBridgeResult) -> RegistryBridg
     if bridge.registry.reference(PROP51_REF).publication_position != 7800:
         raise ValueError("Proposition 5.1 must already be at publication_position=7800")
     reference_updates = {SUSPENSION_REF: 7701, ETA_REF: 7800}
+    order_domain = bridge.registry.reference(PROP51_REF).publication_order_domain
+    if order_domain != TODA_ADOPTED_ORDER_DOMAIN:
+        order_domain = None
     assertion_updates = {ETA_ASSERTION: 300}
     for key, position in PROP51_POSITION_MAP.items():
         assertion_id = "shared:2:toda:adopted:prop5.1:" + key
@@ -89,7 +94,7 @@ def place_r3p_reference_positions(bridge: RegistryBridgeResult) -> RegistryBridg
     result = UnifiedStatementRegistry()
     for reference in bridge.registry._references.values():
         position = reference_updates.get(reference.reference_id)
-        result.add_reference(replace(reference, publication_position=position) if position is not None else reference)
+        result.add_reference(bind_publication_position(reference, position, order_domain) if position is not None else reference)
     for assertion in bridge.registry._assertions.values():
         position = assertion_updates.get(assertion.assertion_id)
         result.add_assertion(replace(assertion, component_position=position) if position is not None else assertion)

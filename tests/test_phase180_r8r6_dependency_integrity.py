@@ -23,7 +23,7 @@ def make_fixture(edges, *, alias=False):
                    else TodaPrimaryGroupZeroStatement(TodaPrimaryGroup(20 + index, 4)))
         ref = identifier + '-ref'
         registry.add_reference(LiteratureEntry(ref, ReferenceKind.EQUATION,
-            'fixture:' + identifier, 'fixture-doc', 100 if identifier == 'target' else index))
+            'fixture:' + identifier, 'fixture-doc', 100 if identifier == 'target' else index, publication_order_domain="fixture-order"))
         registry.add_assertion(AssertionEntry(identifier, ref, AssertionKind.STATEMENT,
             content, component_position=1, dependencies=dependencies))
     return RegistryBridgeResult(registry, (), ()), goal

@@ -30,10 +30,12 @@ def _bridge(*, source_position: int = 6000):
     registry.add_reference(LiteratureEntry(
         "source", ReferenceKind.PROPOSITION, "Proposition X",
         publication_position=source_position,
+        publication_order_domain="fixture-order",
     ))
     registry.add_reference(LiteratureEntry(
         "target", ReferenceKind.PROPOSITION, "Proposition Y",
         publication_position=7000,
+        publication_order_domain="fixture-order",
     ))
     registry.add_assertion(AssertionEntry(
         "source_id", "source", AssertionKind.STATEMENT,

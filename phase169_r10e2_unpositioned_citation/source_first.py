@@ -37,6 +37,7 @@ def screen_independent_sources_for_derived_goal(
     from phase180_source_link_integrity import source_link_integrity_allows
     from phase180_dependency_integrity import dependency_integrity_allows
     from phase180_mathematical_statement_eligibility import mathematical_statement_allows
+    from phase180_same_target_group_policy import same_target_group_allows
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("typed RegistryBridgeResult required")
     target_group = _target_group(goal)
@@ -57,6 +58,8 @@ def screen_independent_sources_for_derived_goal(
         if reference.publication_position is None:
             continue
         if assertion.content == goal or _target_group(assertion.content) == target_group:
+            continue
+        if not same_target_group_allows(assertion.content, goal=goal):
             continue
         if not source_link_integrity_allows(bridge, assertion):
             continue

@@ -5,6 +5,8 @@ source ordering without fabricating a completion position or typed ProofStep.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 from dataclasses import dataclass
 import hashlib
 import json
@@ -51,6 +53,7 @@ def build_phase165_r5_manifest_bridge(
     positions, verification status, or new ProofSteps.
     """
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
+    order_domain = adopted_order_domain(manifest_path)
     if (manifest.get("phase") != "163 R4-R94"
             or manifest.get("mode") != "ORDERED_SOURCE_ONLY_MANIFEST"
             or manifest.get("publication_order_scope") != "SOURCE_TEX_ORDER_NOT_ORIGINAL_EDITION"
@@ -116,6 +119,7 @@ def build_phase165_r5_manifest_bridge(
             locator=locator,
             source_id="Toda translated TeX; not original edition verified",
             publication_position=representative["publication_position"],
+            publication_order_domain=order_domain,
         ))
     for row in rows:
         source_id = row["statement_id"]

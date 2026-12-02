@@ -1,6 +1,8 @@
 """Source-verified isolated Toda (5.5) quadruple nu relation; no public wiring."""
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 from dataclasses import dataclass
 
 from expression import Composition, GeneratorSymbol, HomotopyElement, Multiple
@@ -56,6 +58,7 @@ def build_cited_toda55_quadruple_source() -> RegistryBridgeResult:
         locator="(5.5)",
         source_id="sources/toda/Toda_05_2.tex (adopted transcription; original edition unverified)",
         publication_position=positions["(5.5)"],
+        publication_order_domain=adopted_order_domain(ROOT / "phase163_r4_r94_output" / "manifest.json"),
     ))
     registry.add_assertion(AssertionEntry(
         assertion_id=ASSERTION_ID,

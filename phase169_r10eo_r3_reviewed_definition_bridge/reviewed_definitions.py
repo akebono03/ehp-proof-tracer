@@ -6,6 +6,8 @@ a relative publication order.  It makes no claim of original-print checking.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain, CHAPTER_VI_BLOB
+
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -162,6 +164,7 @@ def build_cited_reviewed_definitions() -> RegistryBridgeResult:
             source_id=(record.source_path
                        + " (adopted transcription, original edition unverified)"),
             publication_position=position,
+            publication_order_domain=adopted_order_domain(MANIFEST, sources=((ROOT / "sources/toda/Toda_06_2.tex", CHAPTER_VI_BLOB),)),
         ))
         registry.add_assertion(AssertionEntry(
             assertion_id=assertion_id,

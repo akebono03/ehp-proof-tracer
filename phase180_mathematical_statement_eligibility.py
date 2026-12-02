@@ -44,6 +44,9 @@ def mathematical_statement_types() -> tuple[type, ...]:
     from phase171_r2j_r4_r5_short_exact_sequence.source import (
         EHPShortExactSequence,
     )
+    from phase173_r4_r1_lemma54_source_bridge.source import (
+        TodaLemma54TypedSource,
+    )
     from phase174_r3_r5_finite_cyclic_extension.rule import (
         Toda48UniversalConditionalStatement,
     )
@@ -112,6 +115,7 @@ def mathematical_statement_types() -> tuple[type, ...]:
         TodaDeltaImageUpToSignStatement,
         TodaProp42ExactnessStatement,
         TodaProp51FiniteDimensionalStatement,
+        TodaLemma54TypedSource,
     )
 
 

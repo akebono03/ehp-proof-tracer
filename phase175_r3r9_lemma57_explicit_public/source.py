@@ -6,6 +6,8 @@ inference must convert the cited clause to an ordinary GeneratorImage.
 """
 from __future__ import annotations
 
+from phase180_publication_order_domain import adopted_order_domain
+
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -97,6 +99,7 @@ def build_explicit_lemma57_source(root: Path):
             "(adopted transcription; original printed edition not verified)"
         ),
         publication_position=SOURCE_POSITION,
+        publication_order_domain=adopted_order_domain(Path(root) / MANIFEST),
     ))
     registry.add_assertion(AssertionEntry(
         assertion_id=ASSERTION_ID,

@@ -40,6 +40,7 @@ def screen_shared_proof_context(
         from phase180_source_link_integrity import source_link_integrity_allows
         from phase180_dependency_integrity import dependency_integrity_allows
         from phase180_mathematical_statement_eligibility import mathematical_statement_allows
+        from phase180_same_target_group_policy import same_target_group_allows
         from proof import ProofStep, InferenceRule, LiteratureReference
         from unified_statement_registry import AssertionKind, ProofStepLink
 
@@ -74,6 +75,8 @@ def screen_shared_proof_context(
                 continue
             if type(assertion.content) is type(goal) and assertion.content == goal:
                 continue
+            if not same_target_group_allows(assertion.content, goal=goal):
+                continue
             if not precedes_citing_assertion(
                 bridge, assertion.assertion_id, citing_assertion_id
             ):
@@ -104,6 +107,7 @@ def screen_shared_proof_context(
                     bridge, alternative, goal=goal, citing_assertion_id=citing_assertion_id
                 )
                 and mathematical_statement_allows(alternative.content)
+                and same_target_group_allows(alternative.content, goal=goal)
                 and specialize_typed_statement(alternative.content, assertion.content) is not None
                 for alternative in bridge.registry._assertions.values()
             )
