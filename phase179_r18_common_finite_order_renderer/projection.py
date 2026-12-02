@@ -174,3 +174,135 @@ def legacy_summary_covered_ids(model, order_summary):
     double = order.premises[1]
     image = double.premises[1]
     return frozenset(id(step) for step in (cardinality, sequence, order, double, image))
+
+
+def project_redundant_group_order_lines(lines, model):
+    """Hide only a standalone cardinality already shown by its proved presentation.
+
+    The existing typed rule must replay; every removed paragraph must have a
+    unique owner and a preceding visible presentation of the actual premise.
+    The proof graph, Reference, and all calculation/reason sentences survive.
+    """
+    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase178_r6_finite_group_cardinality_isolated.rule import (
+        RULE_NAME, cardinality_inputs, expand_finite_cardinality_from_presentation,
+    )
+    from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs
+    from phase178_r17r3_common_renderer.projection import graph_context
+    from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
+    from web_group_proof_common import _group_proof_statement_latex
+
+    context = graph_context(lines, model)
+    if context is None or lines.count('□') != 1:
+        return lines
+    scope, parents, boundary = context
+    end = lines.index('□')
+    if boundary >= end:
+        return lines
+    steps, numbers = model.steps, model.step_citation_numbers
+    citations = {c.number: c for c in model.citations}
+    if (len(citations) != len(model.citations)
+            or any(n not in citations or i not in citations[n].step_indices
+                   for i, ns in enumerate(numbers) for n in ns)):
+        return lines
+    ancestors = []
+    for i, ps in enumerate(parents):
+        nodes = {i}
+        for p in ps:
+            nodes.update(ancestors[p])
+        ancestors.append(nodes)
+
+    def tags(i):
+        return tuple(sorted({n for j in ancestors[i] if steps[j].rule is ProofRule.GIVEN
+                             for n in numbers[j]}))
+
+    def matching_positions(sentences, refs, *, presentation=False):
+        """Resolve exact formatted sentences and only their real source tags."""
+        allowed = {f'[R{n}]': n for n in refs}
+        hits = []
+        for pos in range(boundary + 1, end):
+            line = lines[pos]
+            for sentence in sentences:
+                if line == sentence:
+                    hits.append((pos, ()))
+                    break
+                if presentation and line in ('これより, ' + sentence, '以上より, ' + sentence):
+                    hits.append((pos, ()))
+                    break
+                suffix = 'より, ' + sentence
+                if not line.endswith(suffix):
+                    continue
+                prefix = line[:-len(suffix)]
+                tokens = prefix.split(', ')
+                if (tokens and len(tokens) == len(set(tokens))
+                        and all(token in allowed for token in tokens)):
+                    hits.append((pos, tuple(allowed[token] for token in tokens)))
+                    break
+        return hits
+
+    remove = []
+    for i in sorted(scope):
+        step = steps[i]
+        statement = step.conclusion
+        if (i == model.root_index or type(statement) is not FiniteGroupCardinality
+                or numbers[i] or step.rule is not ProofRule.INFERENCE
+                or step.inference_rule is None or step.inference_rule.name != RULE_NAME
+                or step.inference_rule.literature_reference is not None or len(parents[i]) != 1):
+            continue
+        p, = parents[i]
+        premise = steps[p]
+        if (p not in scope or premise.rule not in (ProofRule.GIVEN, ProofRule.INFERENCE)
+                or cardinality_inputs(statement, premise.conclusion) != (premise.conclusion,)
+                or not replayable_inference(statement, step)):
+            continue
+        # Recheck the existing canonical rule as well as the actual rule.
+        options = expand_finite_cardinality_from_presentation(statement, premise.conclusion)
+        if (len(options) != 1 or options[0].subgoals != (premise.conclusion,)
+                or not any(apply_inference_match(match).conclusion == statement
+                           and len(match.premises) == 1 and match.premises[0] is premise
+                           for match in find_inference_matches_for_rule(options[0].rule, (premise,)))):
+            continue
+        if premise.rule is ProofRule.INFERENCE and not replayed(premise):
+            continue
+        if premise.rule is ProofRule.GIVEN and (premise.premises or not numbers[p]):
+            continue
+        refs = tags(i)
+        if not refs or refs != tags(p):
+            continue
+        latex = finite_statement_latex(statement)
+        plain = '$' + latex + '$.' if latex else None
+        if not plain or finite_statement_sentence(statement, step) != plain:
+            continue
+        # A second node with the same typed cardinality could own this line.
+        if any(j != i and type(s.conclusion) is FiniteGroupCardinality
+               and finite_statement_latex(s.conclusion) == latex for j, s in enumerate(steps)):
+            continue
+        hits = matching_positions((plain,), refs)
+        if len(hits) != 1:
+            continue
+        (pos, order_tags), = hits
+        # Accept the existing common formatter's literal presentation only;
+        # do not identify a group by a substring or by a generator name.
+        group_latex, fallback = _group_proof_statement_latex(premise.conclusion)
+        if group_latex is None or fallback is not None:
+            continue
+        group_formula = '$' + group_latex + '$'
+        group_sentences = {group_formula + '.'}
+        typed = typed_sentence(premise.conclusion, premise)
+        if typed and group_formula in typed:
+            group_sentences.add(typed)
+        # The body must show this exact typed group equality before the order.
+        earlier = [(j, ns) for j, ns in matching_positions(group_sentences, refs, presentation=True)
+                   if j < pos]
+        if len(earlier) != 1:
+            continue
+        # If the order carried source tags, preserve those tags on the group
+        # presentation itself rather than silently losing a body attribution.
+        if not set(order_tags) <= set(earlier[0][1]):
+            continue
+        if any(not any(line.startswith(f'**[R{n}] ') for line in lines[:boundary]) for n in refs):
+            continue
+        if pos + 1 >= end or lines[pos + 1] != '':
+            continue
+        remove.append(pos)
+    return remove_owned_paragraphs(lines, boundary, remove)

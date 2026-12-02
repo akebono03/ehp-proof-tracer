@@ -148,3 +148,252 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
     if lines == markdown.splitlines():
         return markdown
     return '\n'.join(lines) + ('\n' if markdown.endswith('\n') else '')
+
+
+def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
+    """Replace a direct (4.8) label only with its verified GIVEN's citation."""
+    from phase174_r3_r5_finite_cyclic_extension.rule import (
+        Toda48IndexTwoDoubleSuspensionStatement, Toda48UniversalConditionalStatement,
+        toda48_index_two_inference_rule,
+    )
+    from phase174_r3_r6_r3_common_narrative.projection import project_verified_index_two_statement
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from proof import apply_inference_match, find_inference_matches_for_rule
+
+    if (not isinstance(model, ProofNarrativeModel)
+            or model.status is not ProofSearchStatus.COMPLETE or model.open_goals
+            or model.root_index is None or lines.count('証明') != 1
+            or len(model.steps) != len(model.step_citation_numbers)):
+        return lines
+    try:
+        scope = root_ancestor_step_indices(model.steps, model.root_index)
+    except ValueError:
+        return lines
+    indices = {id(step): i for i, step in enumerate(model.steps)}
+    if len(indices) != len(model.steps):
+        return lines
+    boundary = lines.index('証明')
+    output = list(lines)
+    for i in sorted(scope):
+        step = model.steps[i]
+        if type(step.conclusion) is not Toda48IndexTwoDoubleSuspensionStatement:
+            continue
+        old = project_verified_index_two_statement(step.conclusion, step)
+        if (old is None or not old.startswith('Toda (4.8) と ')
+                or not replayable_inference(step.conclusion, step)):
+            continue
+        delta, source = step.premises
+        j = indices.get(id(source))
+        if j is None or indices.get(id(delta)) not in scope:
+            continue
+        canonical = toda48_index_two_inference_rule(step.conclusion)
+        if (step.inference_rule.name != canonical.name or not any(
+                len(match.premises) == len(step.premises)
+                and all(a is b for a, b in zip(match.premises, step.premises))
+                and apply_inference_match(match).conclusion == step.conclusion
+                for match in find_inference_matches_for_rule(canonical, step.premises))):
+            continue
+        citation = source_citation(
+            model, scope, j, Toda48UniversalConditionalStatement(),
+            'toda:174:r3r6:universal:(4.8)', 'toda:(4.8)', '(4.8)',
+        )
+        if citation is None:
+            # Older source-linked models can lack registry IDs. Reuse the
+            # existing source-byte and publication-order verifier, not a label.
+            from phase174_r3_r6_r4_common_reference.projection import (
+                project_verified_cited_toda_given_reference_body,
+            )
+            candidates = [c for c in model.citations
+                          if c.reference.locator == '(4.8)' and j in c.step_indices
+                          and c.number in model.step_citation_numbers[j]
+                          and not c.assertion_ids and not c.reference_ids
+                          and project_verified_cited_toda_given_reference_body(
+                              c.reference, (source,))]
+            if len(candidates) != 1:
+                continue
+            citation = candidates[0]
+        if (type(citation.number) is not int or citation.number < 1
+                or sum(c.number == citation.number for c in model.citations) != 1):
+            continue
+        # The full sentence must identify one typed step, not just share a locator.
+        same = [k for k in scope if project_verified_index_two_statement(
+            model.steps[k].conclusion, model.steps[k]) == old]
+        if same != [i]:
+            continue
+        tag = f'[R{citation.number}]'
+        anchors = (old, tag + 'より, ' + old, tag + 'を用いて, ' + old)
+        hits = [k for k in range(boundary + 1, len(output)) if output[k] in anchors]
+        if len(hits) != 1:
+            continue
+        output[hits[0]] = tag + old[len('Toda (4.8)'):]
+    return output
+
+
+def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
+    """Bind only two verified premise schemas to their actual cited GIVENs.
+
+    The canonical trust gate precedes this display pass. Recheck local rule
+    contracts and source ownership; never search for new premises or citations.
+    """
+    from expression import Multiple
+    from homotopy_groups import FreeCyclicGroup
+    from phase165_r57_r20_general_specialization import specialize_typed_statement
+    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase169_r10d2_general_family_definition.family_citation import (
+        SOURCE_RECORDS, canonical_member,
+    )
+    from phase174_r3_r6_source_extension.source import (
+        Toda55UniversalDoubleStatement, cited_toda55_double_inference_rule,
+    )
+    from phase178_r17r3_common_renderer.projection import graph_context
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from proof import Relation, RelationType, apply_inference_match, find_inference_matches_for_rule
+    from toda_rules import (
+        TodaDeltaInjectiveStatement, TodaDeltaImageUpToSignStatement, TodaProp51FiniteDimensionalStatement,
+        toda_53_n3_prop51_delta_injective_inference_rule,
+    )
+
+    if not isinstance(model, ProofNarrativeModel):
+        return lines
+    context = graph_context(lines, model)
+    if context is None or lines.count('□') != 1:
+        return lines
+    scope, parents, boundary = context
+    end = lines.index('□')
+    if end <= boundary:
+        return lines
+    steps = model.steps
+    if (any(type(c.number) is not int or c.number < 1 for c in model.citations)
+            or len({c.number for c in model.citations}) != len(model.citations)):
+        return lines
+    output = list(lines)
+
+    def owned_number(index, locator):
+        if index not in scope:
+            return None
+        leaf = steps[index]
+        if leaf.rule is not ProofRule.GIVEN or leaf.premises:
+            return None
+        # Trust-checked model owns the source link. Both directions must agree;
+        # an attached source reference, when present, must agree as well.
+        reference = getattr(leaf.inference_rule, 'literature_reference', None)
+        if reference is not None and (reference.locator or reference.label) != locator:
+            return None
+        candidates = [c for c in model.citations
+                      if (c.reference.locator or c.reference.label) == locator
+                      and index in c.step_indices
+                      and c.number in model.step_citation_numbers[index]]
+        if len(candidates) != 1:
+            return None
+        return candidates[0].number
+
+    def exact_replay(step, rule):
+        if step.inference_rule.name != rule.name:
+            return False
+        return any(len(match.premises) == len(step.premises)
+                   and all(a is b for a, b in zip(match.premises, step.premises))
+                   and apply_inference_match(match).conclusion == step.conclusion
+                   for match in find_inference_matches_for_rule(rule, step.premises))
+
+    def sentence_for(step):
+        try:
+            sentence = typed_sentence(step.conclusion, step)
+            if sentence is not None:
+                return sentence
+            latex, fallback = _group_proof_statement_latex(step.conclusion)
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            return None
+        return f'${latex}$.' if latex and fallback is None else None
+
+    for i in sorted(scope):
+        step = steps[i]
+        if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+                or len(parents[i]) != 2):
+            continue
+        name = step.inference_rule.name
+        first, second = parents[i]
+        first_step, second_step = steps[first], steps[second]
+        numbers = None
+        if type(step.conclusion) is TodaDeltaInjectiveStatement:
+            original = toda_53_n3_prop51_delta_injective_inference_rule()
+            if (name != 'cited prior sources and derived diagonal: ' + original.name
+                    or first_step.rule is not ProofRule.GIVEN
+                    or type(first_step.conclusion) is not TodaProp51FiniteDimensionalStatement
+                    or len(parents[second]) != 1
+                    or not replayable_inference(second_step.conclusion, second_step)):
+                continue
+            source = first_step.conclusion
+            delta = source.delta_iota5_relation
+            codomain = source.pi3_2_group_relation
+            if (type(delta) is not TodaDeltaImageUpToSignStatement
+                    or delta.map != step.conclusion.map
+                    or type(delta.positive_value) is not Multiple
+                    or type(delta.positive_value.coefficient) is not int
+                    or delta.positive_value.coefficient == 0
+                    or type(codomain) is not Relation
+                    or codomain.relation_type is not RelationType.EQUALITY
+                    or codomain.lhs != delta.map.target_group
+                    or type(codomain.rhs) is not FreeCyclicGroup
+                    or codomain.rhs.generator != delta.positive_value.expression):
+                continue
+            domain = Relation(delta.map.source_group, FreeCyclicGroup(delta.element), RelationType.EQUALITY)
+            diagonal_leaf, = parents[second]
+            if (second_step.conclusion != domain
+                    or specialize_typed_statement(steps[diagonal_leaf].conclusion, domain) is None
+                    or not original.match_guard((first_step,), {})
+                    or original.conclusion_builder((first_step,)) != step.conclusion
+                    or not replayable_inference(step.conclusion, step)):
+                continue
+            numbers = (owned_number(first, 'Proposition 5.1'), owned_number(diagonal_leaf, '(5.1)'))
+            connective = 'より, '
+        elif name == 'specialize cited Toda (5.5) doubled nu-family identity':
+            if (type(first_step.conclusion) is not StableFamilyMemberDefinition
+                    or len(parents[first]) != 1
+                    or first_step.inference_rule is None
+                    or first_step.inference_rule.name != 'specialize cited stable-family definition'
+                    or not replayable_inference(first_step.conclusion, first_step)
+                    or second_step.conclusion != Toda55UniversalDoubleStatement()
+                    or type(second_step.conclusion) is not Toda55UniversalDoubleStatement
+                    or not replayable_inference(step.conclusion, step)):
+                continue
+            member = first_step.conclusion
+            family = member.source
+            family_leaf, = parents[first]
+            if type(family) is not CitedStableFamilyDefinition:
+                continue
+            records = [record for record in SOURCE_RECORDS if record.family_id == family.family_id]
+            if (len(records) != 1
+                    or type(steps[family_leaf].conclusion) is not CitedStableFamilyDefinition
+                    or steps[family_leaf].conclusion != family
+                    or canonical_member(family, member.index) != member):
+                continue
+            try:
+                canonical = cited_toda55_double_inference_rule(step.conclusion)
+            except ValueError:
+                continue
+            if not exact_replay(step, canonical):
+                continue
+            numbers = (owned_number(family_leaf, records[0].locator), owned_number(second, '(5.5)'))
+            connective = 'を用いて, '
+        if numbers is None or None in numbers or len(set(numbers)) != 2:
+            continue
+        # Repair unused source links only. No blanket citation expansion.
+        used = {int(n) for row in output[boundary+1:end] for n in re.findall(r'\[R([0-9]+)\]', row)}
+        if set(numbers) <= used:
+            continue
+        sentence = sentence_for(step)
+        if sentence is None or not sentence or '\n' in sentence:
+            continue
+        if [j for j in sorted(scope) if sentence_for(steps[j]) == sentence] != [i]:
+            continue
+        tags = ', '.join(f'[R{n}]' for n in sorted(numbers))
+        # The only admissible old prefixes are a subset of the verified pair.
+        anchors = {sentence}
+        for number in numbers:
+            anchors.add(f'[R{number}]より, ' + sentence)
+            anchors.add(f'[R{number}]を用いて, ' + sentence)
+        new = tags + connective + sentence
+        hits = [p for p in range(boundary+1, end) if output[p] in anchors or output[p] == new]
+        if len(hits) == 1 and output[hits[0]] != new:
+            output[hits[0]] = new
+    return output

@@ -340,4 +340,16 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
         project_multiple_suspension_chain,
     )
     result = formatted if simplified == markdown else simplified.split("\n")
-    return project_multiple_suspension_chain(result, model)
+    from phase179_r18_common_finite_order_renderer.projection import (
+        project_redundant_group_order_lines,
+    )
+    result = project_redundant_group_order_lines(project_multiple_suspension_chain(result, model), model)
+    from phase171_r20r12_verified_cyclic_narrative.projection import (
+        project_redundant_cyclic_conclusion,
+    )
+    result = project_redundant_cyclic_conclusion(result, model)
+    from phase176_r3r56_cited_source_display_isolated.projection import (
+        project_cited_index_two_locator, project_cited_premise_bindings,
+    )
+    result = project_cited_index_two_locator(result, model)
+    return project_cited_premise_bindings(result, model)

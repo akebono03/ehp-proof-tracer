@@ -169,3 +169,92 @@ def suppress_exact_duplicate_body_lines(lines: list[str]) -> list[str]:
         if in_body and "$" in line and "=" in line:
             seen.add(line)
     return output
+
+
+def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
+    """Keep the final cyclic relation after its already certified order summary.
+
+    Only the uncited, exclusively root-consumed typed structure is eligible.
+    The summary, final relation, source blocks and proof objects remain intact.
+    """
+    from phase171_r2j_r4_r9_r9_public_cyclic_structure.source import (
+        finite_cyclic_structure_from_full_order_rule,
+    )
+    from phase171_r20r13_eta_sentence_layout.projection import _split_outside_math_at_period
+    from phase178_r17r3_common_renderer.projection import graph_context
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from proof import apply_inference_match, find_inference_matches_for_rule
+    from web_group_proof_common import _group_proof_statement_latex
+
+    if lines.count('□') != 1 or any(line.strip() for line in lines[lines.index('□') + 1:]):
+        return lines
+    context = graph_context(lines, model)
+    if context is None:
+        return lines
+    scope, parents, boundary = context
+    steps, numbers = model.steps, model.step_citation_numbers
+    root_index = model.root_index
+    root = steps[root_index]
+    if len(parents[root_index]) != 1 or numbers[root_index]:
+        return lines
+    index, = parents[root_index]
+    step = steps[index]
+    claim, structure = root.conclusion, step.conclusion
+    if (index not in scope or numbers[index]
+            or root.rule is not ProofRule.INFERENCE or step.rule is not ProofRule.INFERENCE
+            or root.inference_rule is None or step.inference_rule is None
+            or root.inference_rule.literature_reference is not None
+            or step.inference_rule.literature_reference is not None
+            or type(claim) is not Relation or claim.relation_type is not RelationType.EQUALITY
+            or type(claim.lhs) is not TodaPrimaryGroup or type(claim.rhs) is not FiniteCyclicGroup
+            or type(structure) is not CyclicStructureStatement
+            or structure.group != claim.lhs or structure.order != claim.rhs.order
+            or len(parents[index]) != 2
+            or {j for j, ps in enumerate(parents) if index in ps} != {root_index}
+            or any(index in c.step_indices or root_index in c.step_indices for c in model.citations)):
+        return lines
+    card, order = step.premises
+    if (type(card.conclusion) is not FiniteGroupCardinality
+            or type(order.conclusion) is not FiniteElementOrder
+            or card.rule is not ProofRule.INFERENCE or order.rule is not ProofRule.INFERENCE):
+        return lines
+    try:
+        canonical = finite_cyclic_structure_from_full_order_rule(structure)
+        if (step.inference_rule.name != canonical.name
+                or cyclic_group_from_generator_order(card.conclusion, order.conclusion, requested=claim) != claim
+                or not all(replayable_inference(s.conclusion, s) for s in (step, root, card, order))
+                or not any(len(m.premises) == len(step.premises)
+                           and all(a is b for a, b in zip(m.premises, step.premises))
+                           and apply_inference_match(m).conclusion == structure
+                           for m in find_inference_matches_for_rule(canonical, step.premises))):
+            return lines
+        summary = verified_order_four_summary(model)
+        intermediate, problem = _group_proof_statement_latex(structure)
+        final, final_problem = _group_proof_statement_latex(claim)
+    except (TypeError, ValueError, AttributeError, IndexError, KeyError):
+        return lines
+    if not summary or not intermediate or problem is not None or final_problem is not None or intermediate != final:
+        return lines
+    # The checked legacy summary is displayed directly before the root. Its
+    # exact sentences (not a loose formula match) establish the output order.
+    earlier = '$' + intermediate + '$.'
+    last = '以上より, $' + final + '$.'
+    expected = [earlier, *_split_outside_math_at_period(summary), last, '□']
+    rows = [(p, line) for p, line in enumerate(lines) if boundary < p and line.strip()]
+    if (len(rows) < len(expected) or [line for _, line in rows[-len(expected):]] != expected
+            or sum(line == earlier for _, line in rows) != 1
+            or sum(line == last for _, line in rows) != 1):
+        return lines
+    pos = rows[-len(expected)][0]
+    # Check that no other typed structure or group relation could own the
+    # intermediate sentence. The root itself is represented by the last line.
+    for j in scope - {index, root_index}:
+        value = steps[j].conclusion
+        if isinstance(value, CyclicStructureStatement) or (isinstance(value, Relation)
+                and isinstance(value.lhs, TodaPrimaryGroup) and isinstance(value.rhs, FiniteCyclicGroup)):
+            latex, fallback = _group_proof_statement_latex(value)
+            if fallback is None and latex == intermediate:
+                return lines
+    if lines[pos + 1] != '':
+        return lines
+    return lines[:pos] + lines[pos + 2:]
