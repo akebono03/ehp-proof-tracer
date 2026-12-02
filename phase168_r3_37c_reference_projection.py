@@ -25,7 +25,10 @@ def _verified_source_sentence(statement: object) -> str | None:
         if statement != CitedToda511(canonical_511()):
             return None
         verify_cited_511()
-        return r"$\Delta(\eta_9)=E\nu'\eta_7$."
+        latex, fallback = _group_proof_statement_latex(statement.statement)
+        if latex is None or fallback is not None:
+            return None
+        return "$" + latex + "$."
 
     from phase175_r4r10_cited_58_prop25_public.source import (
         CitedToda58SignedDelta, canonical_toda58, source_positions,
@@ -135,6 +138,37 @@ def _project_certified_general_reference_body(assertion: object, registry: objec
             return None
         return (r'$n\ge2$ を偶数とすると, '
                 r'$H(\Delta(\iota_{2n+1}))=\pm2\iota_{2n-1}$.')
+
+    from phase175_r4r10_cited_58_prop25_public.source import (
+        CHAPTER_2, CitedTodaProp25, PROPOSITION_ASSERTION_ID,
+        PROPOSITION_REFERENCE_ID, source_positions,
+    )
+    if type(statement) is CitedTodaProp25:
+        import re
+
+        if (statement != CitedTodaProp25()
+                or re.fullmatch(r'(?:shared:[0-9]+:)?' + re.escape(PROPOSITION_ASSERTION_ID),
+                                assertion.assertion_id) is None
+                or re.fullmatch(r'(?:shared:[0-9]+:)?' + re.escape(PROPOSITION_REFERENCE_ID),
+                                assertion.reference_id) is None
+                or assertion.assertion_id[:-len(PROPOSITION_ASSERTION_ID)]
+                    != assertion.reference_id[:-len(PROPOSITION_REFERENCE_ID)]
+                or assertion.scope != 'source formula only; not pi_9^5 group result'
+                or reference.kind is not ReferenceKind.PROPOSITION
+                or reference.locator != statement.locator
+                or reference.source_id != CHAPTER_2 + ' (adopted Japanese TeX; original edition unverified)'):
+            return None
+        if reference.publication_position != source_positions()[PROPOSITION_REFERENCE_ID]:
+            return None
+        # Quote only the composition law used by the typed cited rule, not
+        # the separate Whitehead product clause. Preserve all source conditions.
+        return (
+            r'$\alpha\in\pi_{i+1}(S^{2m+1})$, '
+            r'$\beta\in\pi_{j-1}(S^{i-1})$ に対して, '
+            r'$\Delta(\alpha)\circ\beta\subset\Delta(\alpha\circ E^2\beta)$. '
+            r'$m$ が奇数, $j<3m-1$, または関係する元が '
+            r'$2$-primary 成分にあるとき, 包含は等号に置き換えられる.'
+        )
     return None
 
 def project_reference_bodies(registry, assertion_ids):

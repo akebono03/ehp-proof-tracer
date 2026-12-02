@@ -6,11 +6,14 @@ from dataclasses import replace
 from phase168_r3_37c_reference_projection import _verified_source_sentence
 from phase175_r4r12r10r1_cited_511_public.source import CitedToda511, canonical_511
 from phase175_r4r10_cited_58_prop25_public.source import CitedToda58SignedDelta, canonical_toda58
+from web_group_proof_common import _group_proof_statement_latex
 
 
 def test_verified_cited_511_reference_body() -> None:
-    actual = _verified_source_sentence(CitedToda511(canonical_511()))
-    assert actual == r"$\Delta(\eta_9)=E\nu'\eta_7$."
+    claim = CitedToda511(canonical_511())
+    latex, fallback = _group_proof_statement_latex(claim.statement)
+    assert fallback is None and r'\circ' in latex
+    assert _verified_source_sentence(claim) == '$' + latex + '$.'
 
 
 def test_verified_cited_58_reference_body_keeps_sign() -> None:
@@ -36,5 +39,7 @@ def test_web_complete_references_are_populated() -> None:
     model = build_linked_proof_narrative_model(result, contexts[-1])
     refs = {c.reference.locator: c for c in model.citations if c.reference.locator in ("(5.11)", "(5.8)")}
     assert set(refs) == {"(5.11)", "(5.8)"}
-    assert refs["(5.11)"].statement_bodies == (r"$\Delta(\eta_9)=E\nu'\eta_7$.",)
+    latex, fallback = _group_proof_statement_latex(canonical_511())
+    assert fallback is None and r'\circ' in latex
+    assert refs["(5.11)"].statement_bodies == ('$' + latex + '$.',)
     assert refs["(5.8)"].statement_bodies == (r"$\Delta(\iota_9)=\pm(2\nu_4-E\nu')$.",)
