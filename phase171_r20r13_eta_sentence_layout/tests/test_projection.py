@@ -41,7 +41,10 @@ def test_periods_inside_math_and_decimals_remain_intact():
 
 
 def test_uncertified_eta_lines_are_not_merged():
-    model = SimpleNamespace(steps=(), root_index=None)
+    from phase165_r52_partial_proof import ProofSearchStatus
+    model = SimpleNamespace(steps=(), root_index=None,
+                            status=ProofSearchStatus.PARTIAL, open_goals=(),
+                            citations=(), step_citation_numbers=())
     lines = ["証明", "", r"[R3]より, $E(\eta_{2})=\eta_{3}$.", "",
              r"[R3]より, $E(\eta_{3}^{2})=\eta_{4}^{2}$."]
     assert combine_adjacent_verified_eta_sentences(lines, model) == lines
@@ -79,14 +82,22 @@ def test_real_derived_eta_prose_has_verified_citation(canonical_pi63):
 
 def test_real_public_proof_joins_eta_and_retains_order_four(canonical_pi63):
     from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
+    from unittest.mock import patch
+    from phase171_r20r13_eta_sentence_layout import projection
     result, model = canonical_pi63
+    with patch.object(projection, 'project_cited_double_image', side_effect=lambda lines, model: lines):
+        original = render_model_backed_narrative_markdown(result, model)
     markdown = render_model_backed_narrative_markdown(result, model)
     refs, body = markdown.split("\n証明\n", 1)
+    old_refs, old_body = original.split("\n証明\n", 1)
     eligible = verified_eta_display_sentences(model)
-    assert len(model.citations) == 8
+    assert len(model.citations) == 11 and len(model.steps) == 60
+    assert refs == old_refs
     assert "[R3] Chapter V, i)." in refs
     assert r"\operatorname{ord}" in body
     assert r"\neq0" in body
-    assert r"\quad E(" in body
+    assert r"\quad E(" in old_body
+    assert r"[R3], [R5]より, $2\nu' = E\left(\eta_{2}^{3}\right)$." in body
+    assert r"\quad E(" not in body
     assert any(source not in body for source in eligible if source.startswith("[R3]より,"))
     assert "による導出も同じ群構造を示す" not in body

@@ -29,6 +29,37 @@ class VerifiedHopfDisplay:
     image_citations: tuple[int, ...]
 
 
+def _compact_source_premises(
+    candidates: frozenset[int],
+    hidden_support: frozenset[int],
+    image_index: int,
+    root_index: int,
+    display_order: tuple[int, ...],
+    consumers_of,
+) -> frozenset[int]:
+    """Hide the three cited premises only if their whole chain is exclusive.
+
+    All nodes supplied here have already passed the typed Hopf matcher.
+    A shared premise (including an already hidden support equation) prevents
+    the additional elision. The retained image may have any consumers.
+    """
+    if (len(candidates) != 3 or candidates & hidden_support
+            or image_index in candidates or image_index in hidden_support
+            or root_index in candidates or root_index in hidden_support
+            or image_index not in display_order
+            or any(i not in display_order for i in candidates)
+            or any(display_order.index(i) >= display_order.index(image_index)
+                   for i in candidates)):
+        return frozenset()
+    support = candidates | hidden_support
+    chain = support | {image_index}
+    for i in support:
+        users = consumers_of(i)
+        if not users or i in users or not users.issubset(chain):
+            return frozenset()
+    return candidates
+
+
 def project_verified_hopf_chain(
     model: object,
     display_order: tuple[int, ...],
@@ -223,6 +254,18 @@ def project_verified_hopf_chain(
                     or not set(formula_citations).issubset(chain_citations)
                     or not set(citations[cited_image_idx]).issubset(chain_citations)):
                 continue
+            # The final H-image already carries every source of these
+            # premises. Only omit their separate prose when no other branch
+            # needs it; the actual source and ProofSteps remain in the model.
+            declared = {citation.number for citation in getattr(model, "citations", ())}
+            if (set(chain_citations).issubset(declared)
+                    and all(isinstance(steps[j].conclusion, MapSurjective)
+                            for j in consumers_of(image_idx))):
+                hidden |= _compact_source_premises(
+                    frozenset((witness_idx, formula_idx, cited_image_idx)),
+                    hidden | {direct_idx, symmetry_idx},
+                    image_idx, root, order, consumers_of,
+                )
             return VerifiedHopfDisplay(
                 image_index=image_idx,
                 formula_index=formula_idx,

@@ -143,7 +143,7 @@ def test_unverified_intermediate_cannot_be_collapsed(pi73_verified) -> None:
 
 
 def test_pi63_phase172_hopf_display_survives_second_projector() -> None:
-    """The newer one-line Hopf summary must not erase Phase 172's cited prose."""
+    """Keep the verified Phase 172 final image and its sources."""
     bridge = build_shared_typed_bridge()
     contexts = []
     result = search_group_from_registered_goal(
@@ -160,10 +160,10 @@ def test_pi63_phase172_hopf_display_survives_second_projector() -> None:
     model = build_linked_proof_narrative_model(result, contexts[0])
     markdown = render_model_backed_narrative_markdown(result, model)
     reference, body = markdown.split("\n証明\n", 1)
+    assert "[R3] Chapter V, i)." in reference
     assert "[R4] Proposition 2.2." in reference
-    assert r"[R3]より, $E(\eta_{5})=\eta_{6}$." in body
-    assert "[R4]より, " in body
-    assert "[R3], [R4], [R5]より, " in body
+    assert "[R5] (5.3)." in reference
+    assert r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
     assert "□" in body
 
 
