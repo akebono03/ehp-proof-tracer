@@ -148,3 +148,82 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
     if lines == markdown.splitlines():
         return markdown
     return '\n'.join(lines) + ('\n' if markdown.endswith('\n') else '')
+
+
+def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
+    """Replace a direct (4.8) label only with its verified GIVEN's citation."""
+    from phase174_r3_r5_finite_cyclic_extension.rule import (
+        Toda48IndexTwoDoubleSuspensionStatement, Toda48UniversalConditionalStatement,
+        toda48_index_two_inference_rule,
+    )
+    from phase174_r3_r6_r3_common_narrative.projection import project_verified_index_two_statement
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from proof import apply_inference_match, find_inference_matches_for_rule
+
+    if (not isinstance(model, ProofNarrativeModel)
+            or model.status is not ProofSearchStatus.COMPLETE or model.open_goals
+            or model.root_index is None or lines.count('証明') != 1
+            or len(model.steps) != len(model.step_citation_numbers)):
+        return lines
+    try:
+        scope = root_ancestor_step_indices(model.steps, model.root_index)
+    except ValueError:
+        return lines
+    indices = {id(step): i for i, step in enumerate(model.steps)}
+    if len(indices) != len(model.steps):
+        return lines
+    boundary = lines.index('証明')
+    output = list(lines)
+    for i in sorted(scope):
+        step = model.steps[i]
+        if type(step.conclusion) is not Toda48IndexTwoDoubleSuspensionStatement:
+            continue
+        old = project_verified_index_two_statement(step.conclusion, step)
+        if (old is None or not old.startswith('Toda (4.8) と ')
+                or not replayable_inference(step.conclusion, step)):
+            continue
+        delta, source = step.premises
+        j = indices.get(id(source))
+        if j is None or indices.get(id(delta)) not in scope:
+            continue
+        canonical = toda48_index_two_inference_rule(step.conclusion)
+        if (step.inference_rule.name != canonical.name or not any(
+                len(match.premises) == len(step.premises)
+                and all(a is b for a, b in zip(match.premises, step.premises))
+                and apply_inference_match(match).conclusion == step.conclusion
+                for match in find_inference_matches_for_rule(canonical, step.premises))):
+            continue
+        citation = source_citation(
+            model, scope, j, Toda48UniversalConditionalStatement(),
+            'toda:174:r3r6:universal:(4.8)', 'toda:(4.8)', '(4.8)',
+        )
+        if citation is None:
+            # Older source-linked models can lack registry IDs. Reuse the
+            # existing source-byte and publication-order verifier, not a label.
+            from phase174_r3_r6_r4_common_reference.projection import (
+                project_verified_cited_toda_given_reference_body,
+            )
+            candidates = [c for c in model.citations
+                          if c.reference.locator == '(4.8)' and j in c.step_indices
+                          and c.number in model.step_citation_numbers[j]
+                          and not c.assertion_ids and not c.reference_ids
+                          and project_verified_cited_toda_given_reference_body(
+                              c.reference, (source,))]
+            if len(candidates) != 1:
+                continue
+            citation = candidates[0]
+        if (type(citation.number) is not int or citation.number < 1
+                or sum(c.number == citation.number for c in model.citations) != 1):
+            continue
+        # The full sentence must identify one typed step, not just share a locator.
+        same = [k for k in scope if project_verified_index_two_statement(
+            model.steps[k].conclusion, model.steps[k]) == old]
+        if same != [i]:
+            continue
+        tag = f'[R{citation.number}]'
+        anchors = (old, tag + 'より, ' + old, tag + 'を用いて, ' + old)
+        hits = [k for k in range(boundary + 1, len(output)) if output[k] in anchors]
+        if len(hits) != 1:
+            continue
+        output[hits[0]] = tag + old[len('Toda (4.8)'):]
+    return output
