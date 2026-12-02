@@ -103,7 +103,7 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
         zero = source_citation(model, scope, i, TodaLemma57ExplicitNuPrimeZero(),
                                ZERO_ASSERTION, ZERO_REFERENCE, 'Lemma 5.7')
         if zero is not None:
-            insert_reference_clause(lines, zero, '$' + PARTICULAR_CLAUSE.replace(r'\circ', '') + '$.')
+            insert_reference_clause(lines, zero, '$' + PARTICULAR_CLAUSE + '$.')
         quad = source_citation(model, scope, i, Toda55UniversalQuadrupleStatement(),
                                QUAD_ASSERTION, QUAD_REFERENCE, '(5.5)')
         if quad is not None:

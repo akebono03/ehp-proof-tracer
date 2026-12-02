@@ -177,7 +177,7 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
                         and lemma_rule.exact_lemma57_zero_image_goal(base_step.conclusion)
                         and source_citation(model, scope, leaf, lemma_source.TodaLemma57ExplicitNuPrimeZero(),
                                             lemma_source.ASSERTION_ID, lemma_source.REFERENCE_ID, 'Lemma 5.7') == cite):
-                    ref_formulas.add('$' + lemma_source.PARTICULAR_CLAUSE.replace(r'\circ', '') + '$.')
+                    ref_formulas.add('$' + lemma_source.PARTICULAR_CLAUSE + '$.')
                 if len(hits) == 1 and ref_formulas.intersection(lines[start + 1:end]):
                     bp, = hits
                     if (owners.get(bp, {base}) == {base} and owned(base) in (None, bp)

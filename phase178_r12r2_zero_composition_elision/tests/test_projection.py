@@ -66,7 +66,7 @@ def test_actual_typed_branch_and_guards():
     tag = '[R1]より, '
     formula = '$E(' + render_toda_public_group_generator_latex(base_value.source_generator) + ')=0$.'
     model = ProofNarrativeModel(steps, (NarrativeCitation(1, LiteratureReference(label='fixture', locator='Lemma 5.7'), (0,), (ASSERTION_ID,), (REFERENCE_ID,)),), ((1,), (), (), (), (), ()), 5, ProofSearchStatus.COMPLETE)
-    old = ['**[R1] Lemma 5.7.**', '$' + PARTICULAR_CLAUSE.replace(r'\circ', '') + '$.', '', '証明', tag + formula, '', tag + typed_sentence(x, first), '', tag + typed_sentence(y, duplicate), '', tag + typed_sentence(z, child), '', '□']
+    old = ['**[R1] Lemma 5.7.**', '$' + PARTICULAR_CLAUSE + '$.', '', '証明', tag + formula, '', tag + typed_sentence(x, first), '', tag + typed_sentence(y, duplicate), '', tag + typed_sentence(z, child), '', '□']
     normalized = project_zero_suspension_composition(old, model)
     out, plan = project_zero_composition_elision(old, normalized, model)
     assert plan['retained_index'] == 2 and plan['duplicate_index'] == 3 and plan['consumer_index'] == 4

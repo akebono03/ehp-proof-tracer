@@ -381,6 +381,20 @@ def _render_map_symbol_latex(
 def render_toda_expression_latex(
   expression,
 ) -> str:
+  def prefix_argument(value):
+    latex = render_toda_expression_latex(value)
+    # Scope of E or an integer multiple must remain the entire composite.
+    # A compressed power is already one display atom.
+    if isinstance(value, Composition) and r"\circ " in latex:
+      return r"\left(" + latex + r"\right)"
+    return latex
+
+  def composition_operand(value):
+    latex = render_toda_expression_latex(value)
+    if isinstance(value, (Sum, Multiple)):
+      return r"\left(" + latex + r"\right)"
+    return latex
+
   if isinstance(
     expression,
     Zero,
@@ -411,7 +425,7 @@ def render_toda_expression_latex(
     if expression.coefficient == -1:
       return (
         "-"
-        + render_toda_expression_latex(
+        + prefix_argument(
           expression.expression
         )
       )
@@ -424,7 +438,7 @@ def render_toda_expression_latex(
 
     return (
       coefficient
-      + render_toda_expression_latex(
+      + prefix_argument(
         expression.expression
       )
     )
@@ -457,7 +471,7 @@ def render_toda_expression_latex(
       magnitude = -expression.right.coefficient
 
       right_latex = (
-        render_toda_expression_latex(
+        prefix_argument(
           expression.right.expression
         )
       )
@@ -595,13 +609,14 @@ def render_toda_expression_latex(
           index = end_of_run
           compressed = True
       if compressed:
-        return "".join(parts)
+        return r" \circ ".join(parts)
 
     return (
-      render_toda_expression_latex(
+      composition_operand(
         expression.left
       )
-      + render_toda_expression_latex(
+      + r" \circ "
+      + composition_operand(
         expression.right
       )
     )
@@ -627,7 +642,7 @@ def render_toda_expression_latex(
   ):
     return (
       "E"
-      + render_toda_expression_latex(
+      + prefix_argument(
         expression.expression
       )
     )
@@ -641,7 +656,7 @@ def render_toda_expression_latex(
       if type(expression.exponent) is int and expression.exponent == 1
       else "E^{" + _render_scalar_latex(expression.exponent) + "}"
     )
-    return prefix + render_toda_expression_latex(expression.expression)
+    return prefix + prefix_argument(expression.expression)
 
   if isinstance(
     expression,

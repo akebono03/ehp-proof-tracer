@@ -20,6 +20,7 @@ from phase169_r10e4_ordered_db_prior.db_prior import (
     precedes_db_goal,
 )
 from proof import ProofRule
+from toda_human_readable_renderer import render_toda_public_group_relation_latex
 
 
 _DB_LOCATOR = re.compile(
@@ -32,12 +33,14 @@ _DB_NOTE = "ADOPTED_DATABASE_PRIOR; independent reference not asserted"
 def display_prior_reference_locator(
     citation: object, model: object,
 ) -> str | None:
-    """Return a Japanese heading only for an actual verified DB prior leaf.
+    """Render the typed group of an actual verified DB prior leaf.
 
     A locator alone cannot authorize presentation as a DB assumption. Require
     exactly one cited GIVEN leaf in the completed root ancestry, the canonical
     adopted-prior marker, an unmodified inference-rule locator, and matching
     typed group coordinates. Never rewrite literature/registry citations.
+    The public heading omits storage and optional locator metadata; neither
+    the citation nor its underlying ProofStep is changed.
     """
     if (not isinstance(citation, NarrativeCitation)
             or not isinstance(model, ProofNarrativeModel)
@@ -91,10 +94,10 @@ def display_prior_reference_locator(
     target_k = model.target.group_dimension - target_n
     if not precedes_db_goal(n, k, target_n, target_k):
         return None
-    heading = (
-        rf"先行データベース結果 $\pi_{{{n + k}}}^{{{n}}}$"
-        f"（sphere.csv, n={n}, k={k}）"
-    )
-    if match.group(3) is not None:
-        heading += f"［参考: {match.group(3)}］"
-    return heading
+    try:
+        latex = render_toda_public_group_relation_latex(step.conclusion)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    if not isinstance(latex, str) or not latex:
+        return None
+    return f"先行DB ${latex}$, (k={k})"

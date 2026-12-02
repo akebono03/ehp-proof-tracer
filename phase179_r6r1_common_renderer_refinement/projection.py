@@ -249,7 +249,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
             return False
         start, = starts
         end = next((j for j in range(start + 1, boundary) if lines[j].startswith('**[R')), boundary)
-        clauses = {zero_generator_sentence(s), '$' + lemma_source.PARTICULAR_CLAUSE.replace(r'\circ', '') + '$.'}
+        clauses = {zero_generator_sentence(s), '$' + lemma_source.PARTICULAR_CLAUSE + '$.'}
         return any(lines[j] in clauses for j in range(start + 1, end))
 
     remove, replacements = set(), {}

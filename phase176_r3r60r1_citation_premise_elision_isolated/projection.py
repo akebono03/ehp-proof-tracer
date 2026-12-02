@@ -131,8 +131,13 @@ def project_citation_premise_elision(markdown, model):
     def unique(s):
         hits = [i for i in range(boundary+1,len(lines)) if lines[i] == s]
         return hits[0] if len(hits) == 1 else None
-    def juxtapose(s):
-        return s.replace(r'\circ ', '').replace(r'\circ', '')
+    def zero_image_sentence(step):
+        from toda_human_readable_renderer import render_toda_public_group_generator_latex
+        try:
+            latex = render_toda_public_group_generator_latex(step.conclusion.source_generator)
+        except (TypeError, ValueError):
+            return None
+        return '$E(' + latex + ')=0$.' if latex and '\n' not in latex and '\r' not in latex else None
     zeros,quads = [],[]
     for i in sorted(scope):
         if (i != model.root_index and inferred(i,lemma_rule.RULE_NAME,1)
@@ -144,18 +149,20 @@ def project_citation_premise_elision(markdown, model):
             if cite is not None and cite.number in blocks and len(users(i)) == 1:
                 n = cite.number
                 j, = users(i)
-                quoted = '$'+juxtapose(lemma_source.PARTICULAR_CLAUSE)+'$.'
+                quoted = '$'+lemma_source.PARTICULAR_CLAUSE+'$.'
                 if (quoted in source_body(n) and j != model.root_index
                         and not model.step_citation_numbers[j]
                         and inferred(j,transport.RULE_NAME,1) and parents[j] == (i,)
                         and transport.right_zero_transport_inputs(steps[j].conclusion,steps[i].conclusion) == (steps[i].conclusion,)):
-                    base,text = _rendered_sentence(steps[i]),_rendered_sentence(steps[j])
+                    base,text = zero_image_sentence(steps[i]),_rendered_sentence(steps[j])
                     if base is not None and text is not None and r'\circ' in text:
                         tag = f'[R{n}]より, '
-                        old,retained = tag+juxtapose(base),tag+text
+                        old,retained = tag+base,tag+text
                         a,b = unique(old),unique(retained)
                         if a is not None and b is not None and a < b and not any(s.strip() for s in lines[a+1:b]):
-                            zeros.append((old,retained,tag+juxtapose(text),leaf,i,j,n))
+                            final = zero_image_sentence(steps[j])
+                            if final is not None:
+                                zeros.append((old,retained,tag+final,leaf,i,j,n))
         if i == model.root_index or not inferred(i,quad.RULE_NAME,3):
             continue
         inputs = quad.quadruple_inputs(steps[i].conclusion)

@@ -111,10 +111,10 @@ def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
 
     wanted = (
         (TodaLemma57ExplicitNuPrimeZero, LEMMA_ASSERTION, LEMMA_REFERENCE,
-         "Lemma 5.7", "$" + PARTICULAR_CLAUSE.replace(r"\circ", "") + "$."),
+         "Lemma 5.7", "$" + PARTICULAR_CLAUSE + "$."),
         (TodaProp22RightFormula, PROP_ASSERTION, PROP_REFERENCE,
          "Proposition 2.2", "$" + re.sub(
-             r" +", " ", RIGHT_FORMULA.replace(r"\circ", " ")
+             r" +", " ", RIGHT_FORMULA
              .replace(r"\ =\ ", "=")) + "$."),
     )
     output = list(lines)
@@ -148,7 +148,7 @@ def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
 
 
 def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
-    """Normalize a single cited composite-zero sentence to juxtaposition."""
+    """Normalize one cited zero image to the common typed composition notation."""
     from phase175_r3r9_lemma57_explicit_public.source import (
         ASSERTION_ID, REFERENCE_ID, TodaLemma57ExplicitNuPrimeZero,
     )
@@ -173,7 +173,7 @@ def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
     if len(candidates) != 1:
         return list(lines)
     sentence = typed_sentence(candidates[0].conclusion, candidates[0])
-    if sentence is None or r"\circ" not in sentence:
+    if sentence is None or not sentence.startswith("$E(") or not sentence.endswith(")=0$."):
         return list(lines)
     original = f"[R{citation.number}]より, " + sentence
     result = list(lines)
@@ -183,7 +183,13 @@ def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
         return result
     occurrences = [i for i in range(proof_start, len(result)) if result[i] == original]
     if len(occurrences) == 1:
-        result[occurrences[0]] = original.replace(r"\circ ", "").replace(r"\circ", "")
+        from toda_human_readable_renderer import render_toda_public_group_generator_latex
+        try:
+            latex = render_toda_public_group_generator_latex(candidates[0].conclusion.source_generator)
+        except (TypeError, ValueError):
+            return result
+        if latex and '\n' not in latex and '\r' not in latex:
+            result[occurrences[0]] = f"[R{citation.number}]より, $E({latex})=0$."
     return result
 
 
@@ -233,6 +239,40 @@ def _unique_display_index(lines: list[str], boundary: int, sentence: str):
     matches = [i for i in range(boundary, len(lines))
                if lines[i] == sentence or lines[i].endswith(sentence)]
     return matches[0] if len(matches) == 1 else None
+
+
+def _render_verified_hopf_chain_math(hopf, formula, substituted, tail, final, given):
+    """Render the existing typed equality edges, never concatenate generators.
+
+    The caller has already verified source ownership and root ancestry. These
+    additional endpoint checks concern only this compact display. Keep ordinary
+    parentheses for compatibility with the existing one-line Hopf layout.
+    """
+    from toda_human_readable_renderer import render_toda_expression_latex
+
+    relations = (hopf, formula, substituted, tail, final, given)
+    if any(type(r) is not Relation or r.relation_type is not RelationType.EQUALITY
+           for r in relations):
+        return None
+    if (hopf.rhs != formula.lhs or formula.lhs != substituted.lhs
+            or substituted.rhs != tail.lhs or final.lhs != hopf.lhs
+            or final.rhs != tail.rhs
+            or not isinstance(formula.rhs, Composition)
+            or not isinstance(substituted.rhs, Composition)
+            or formula.rhs.left != given.lhs
+            or substituted.rhs.left != given.rhs
+            or formula.rhs.right != substituted.rhs.right):
+        return None
+    terms = (hopf.lhs, hopf.rhs, formula.rhs, substituted.rhs, tail.rhs)
+    try:
+        rendered = tuple(render_toda_expression_latex(term) for term in terms)
+    except (TypeError, ValueError):
+        return None
+    if any(not value or any(c in value for c in ('=', '$', '\n', '\r'))
+           for value in rendered):
+        return None
+    return '='.join(value.replace(r'\left(', '(').replace(r'\right)', ')')
+                    for value in rendered)
 
 
 def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
@@ -420,27 +460,17 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
             hidden_indices.append(display_index)
         if len(hidden_indices) != len(set(hidden_indices)):
             continue
-        # Construct one displayed equality chain from the typed generator,
-        # suspension and final proven image. The relation steps above certify
-        # every link; the formatter only renders their already-proved values.
-        from toda_human_readable_renderer import render_toda_expression_latex
-
-        try:
-            alpha = render_toda_expression_latex(chain.alpha)
-            beta = render_toda_expression_latex(chain.beta)
-            eta_next = render_toda_expression_latex(chain.eta_next)
-            square = render_toda_expression_latex(chain.conclusion.rhs)
-        except (TypeError, ValueError):
-            continue
-        if not all((alpha, beta, eta_next, square)):
-            continue
-        chain_math = (
-            f"H({alpha}{eta_next})"
-            f"=H({alpha}E{beta})"
-            f"=H({alpha})E{beta}"
-            f"={beta}E{beta}"
-            f"={square}"
+        # All inputs below are actual, ancestry-checked proof conclusions.
+        chain_math = _render_verified_hopf_chain_math(
+            model.steps[required_indices[3]].conclusion,
+            steps["formula"].conclusion,
+            model.steps[required_indices[4]].conclusion,
+            model.steps[required_indices[6]].conclusion,
+            steps["conclusion"].conclusion,
+            hopf_given.conclusion,
         )
+        if chain_math is None:
+            continue
         tags = ", ".join(f"[R{n}]" for n in (
             eta_number, prop_citation.number, hopf_number,
         ))
