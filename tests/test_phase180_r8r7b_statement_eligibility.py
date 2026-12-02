@@ -125,7 +125,7 @@ def test_schema_suppression_requires_all_active_guards(monkeypatch, case, expect
 
 def test_catalog_contains_distinct_class_objects():
     types = mathematical_statement_types()
-    assert len(types) == len({id(cls) for cls in types}) == 27
+    assert len(types) == len({id(cls) for cls in types}) == 28
     assert all(isinstance(cls, type) for cls in types)
     assert not mathematical_statement_allows(ForeignRecord('arbitrary'))
     assert not mathematical_statement_allows(spoofed_zero())
