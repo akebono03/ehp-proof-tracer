@@ -48,10 +48,12 @@ def archive_bridge(*, modified_text: str | None = None,
         reference_id="archive:lemma54", kind=ReferenceKind.LEMMA,
         locator="Lemma 5.4", source_id=SOURCE_ID,
         publication_position=source_position,
+        publication_order_domain="fixture-order",
     ))
     registry.add_reference(LiteratureEntry(
         reference_id="goal:prop56", kind=ReferenceKind.PROPOSITION,
         locator="Proposition 5.6", publication_position=goal_position,
+        publication_order_domain="fixture-order",
     ))
     registry.add_assertion(AssertionEntry(
         assertion_id="source:archive", reference_id="archive:lemma54",

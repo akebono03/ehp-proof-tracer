@@ -33,12 +33,12 @@ def test_source_link_integrity_in_both_screens(mode, case, expected):
     source = TodaPrimaryGroupZeroStatement(TodaPrimaryGroup(7, 4))
     registry = UnifiedStatementRegistry()
     registry.add_reference(LiteratureEntry('target-ref', ReferenceKind.EQUATION,
-                                           'fixture:target', 'fixture-doc', 20))
+                                           'fixture:target', 'fixture-doc', 20, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('target', 'target-ref', AssertionKind.STATEMENT,
                                           goal, component_position=1))
     source_id = None if case == 'missing_source_id' else '  ' if case == 'blank_source_id' else 'fixture-doc'
     registry.add_reference(LiteratureEntry('source-ref', ReferenceKind.EQUATION,
-                                           'fixture:source', source_id, 10))
+                                           'fixture:source', source_id, 10, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('source', 'source-ref', AssertionKind.STATEMENT,
                                           source, component_position=1))
     step = ProofStep(source, (), ProofRule.GIVEN)
@@ -86,11 +86,11 @@ def test_rejected_schema_does_not_suppress_valid_concrete_source(monkeypatch):
     schema = FixtureSchema('synthetic schema')
     registry = UnifiedStatementRegistry()
     registry.add_reference(LiteratureEntry('target-ref', ReferenceKind.EQUATION,
-                                           'fixture:target', 'fixture-doc', 20))
+                                           'fixture:target', 'fixture-doc', 20, publication_order_domain="fixture-order"))
     registry.add_reference(LiteratureEntry('concrete-ref', ReferenceKind.EQUATION,
-                                           'fixture:source', 'fixture-doc', 10))
+                                           'fixture:source', 'fixture-doc', 10, publication_order_domain="fixture-order"))
     registry.add_reference(LiteratureEntry('schema-ref', ReferenceKind.EQUATION,
-                                           'fixture:source', None, 10))
+                                           'fixture:source', None, 10, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('target', 'target-ref', AssertionKind.STATEMENT,
                                           goal, component_position=1))
     registry.add_assertion(AssertionEntry('concrete', 'concrete-ref', AssertionKind.STATEMENT,

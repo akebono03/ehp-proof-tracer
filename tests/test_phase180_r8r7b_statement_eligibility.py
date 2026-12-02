@@ -45,11 +45,11 @@ def fixture(content, kind=AssertionKind.STATEMENT):
     registry = UnifiedStatementRegistry()
     goal = TodaPrimaryGroupZeroStatement(TodaPrimaryGroup(9, 3))
     registry.add_reference(LiteratureEntry('target-ref', ReferenceKind.EQUATION,
-        'fixture:target', 'fixture-doc', 20))
+        'fixture:target', 'fixture-doc', 20, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('target', 'target-ref', AssertionKind.STATEMENT,
         goal, component_position=1))
     registry.add_reference(LiteratureEntry('source-ref', ReferenceKind.EQUATION,
-        'fixture:source', 'fixture-doc', 10))
+        'fixture:source', 'fixture-doc', 10, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('source', 'source-ref', kind, content,
         component_position=1, defined_symbol='eta_n' if kind is AssertionKind.DEFINITION else None))
     return RegistryBridgeResult(registry, (), ()), goal
@@ -111,7 +111,7 @@ def test_schema_suppression_requires_all_active_guards(monkeypatch, case, expect
     registry = bridge.registry
     schema = ForeignRecord('schema') if case == 'foreign_schema' else Toda51BelowDiagonalZeroStatement()
     registry.add_reference(LiteratureEntry('schema-ref', ReferenceKind.EQUATION,
-        'fixture:source', None if case == 'missing_source_id' else 'fixture-doc', 10))
+        'fixture:source', None if case == 'missing_source_id' else 'fixture-doc', 10, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('schema', 'schema-ref', AssertionKind.STATEMENT,
         schema, component_position=1, dependencies=('target',) if case == 'depends_on_target' else ()))
     monkeypatch.setattr(specialization, 'specialize_typed_statement',

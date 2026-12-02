@@ -1,5 +1,6 @@
-"""Common position-only comparison, including components across reference IDs."""
+"""Compare citation order only within a shared publication coordinate system."""
 from phase163_r4_registry_bridge import RegistryBridgeResult
+from phase180_publication_order_domain import same_publication_order_domain
 from unified_statement_registry import AssertionOrigin
 
 
@@ -16,6 +17,8 @@ def precedes_citing_assertion(bridge: RegistryBridgeResult, cited_id: str, citin
         return (cited.component_position is not None
                 and citing.component_position is not None
                 and cited.component_position < citing.component_position)
+    if not same_publication_order_domain(source, destination):
+        return False
     if source.publication_position is None or destination.publication_position is None:
         return False
     if source.publication_position != destination.publication_position:

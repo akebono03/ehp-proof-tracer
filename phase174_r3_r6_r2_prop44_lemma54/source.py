@@ -6,7 +6,7 @@ an actual proof target. No particular group result is imported as GIVEN.
 """
 from __future__ import annotations
 
-from phase180_publication_order_domain import adopted_order_domain
+from phase180_publication_order_domain import adopted_order_domain, same_publication_order_domain
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -184,7 +184,8 @@ def attach_earlier_verified_lemma54(
     archive_reference = bridge.registry.reference(archives[0].reference_id)
     source_position = archive_reference.publication_position
     target_position = citing_reference.publication_position
-    if (type(source_position) is not int or type(target_position) is not int
+    if (not same_publication_order_domain(archive_reference, citing_reference)
+            or type(source_position) is not int or type(target_position) is not int
             or source_position >= target_position):
         return bridge
     chapter = (ROOT / "sources/toda/Toda_05_2.tex").read_text(encoding="utf-8-sig")

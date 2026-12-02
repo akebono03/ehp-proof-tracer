@@ -24,8 +24,8 @@ def root_and_group(n=2, k=5, target_n=3, target_k=5):
 
 def bridge_fixture(*, zero=None, later=False):
     registry = UnifiedStatementRegistry()
-    registry.add_reference(LiteratureEntry('target', ReferenceKind.PROPOSITION, 'test target', publication_position=2))
-    registry.add_reference(LiteratureEntry('src', ReferenceKind.PROPOSITION, 'test premise', publication_position=3 if later else 1))
+    registry.add_reference(LiteratureEntry('target', ReferenceKind.PROPOSITION, 'test target', publication_position=2, publication_order_domain="fixture-order"))
+    registry.add_reference(LiteratureEntry('src', ReferenceKind.PROPOSITION, 'test premise', publication_position=3 if later else 1, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('root', 'target', AssertionKind.STATEMENT, 'test root'))
     registry.add_assertion(AssertionEntry('good', 'src', AssertionKind.STATEMENT, 'good'))
     links = [ProofStepLink('good', step=ProofStep('good', (), ProofRule.GIVEN))]

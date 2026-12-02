@@ -21,11 +21,11 @@ def fixture():
     goal = TodaPrimaryGroupZeroStatement(TodaPrimaryGroup(9, 3))
     source = TodaPrimaryGroupZeroStatement(TodaPrimaryGroup(7, 4))
     registry.add_reference(LiteratureEntry('target-ref', ReferenceKind.EQUATION,
-        'fixture:target', 'fixture-doc', 20))
+        'fixture:target', 'fixture-doc', 20, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('target', 'target-ref', AssertionKind.STATEMENT,
         goal, component_position=1))
     registry.add_reference(LiteratureEntry('source-ref', ReferenceKind.EQUATION,
-        'fixture:source', 'fixture-doc', 10))
+        'fixture:source', 'fixture-doc', 10, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('source', 'source-ref', AssertionKind.STATEMENT,
         source, component_position=1))
     return registry, goal, source

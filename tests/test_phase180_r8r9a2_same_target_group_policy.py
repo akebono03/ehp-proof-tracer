@@ -19,13 +19,13 @@ from unified_statement_registry import (
 def fixture(goal, sources):
     registry = UnifiedStatementRegistry()
     registry.add_reference(LiteratureEntry('target-ref', ReferenceKind.EQUATION,
-        'fixture:target', 'fixture-doc', 20))
+        'fixture:target', 'fixture-doc', 20, publication_order_domain="fixture-order"))
     registry.add_assertion(AssertionEntry('target', 'target-ref', AssertionKind.STATEMENT,
         goal, component_position=1))
     for index, (identifier, value) in enumerate(sources.items(), 1):
         reference_id = identifier + '-ref'
         registry.add_reference(LiteratureEntry(reference_id, ReferenceKind.EQUATION,
-            'fixture:source', 'fixture-doc', 10))
+            'fixture:source', 'fixture-doc', 10, publication_order_domain="fixture-order"))
         registry.add_assertion(AssertionEntry(identifier, reference_id, AssertionKind.STATEMENT,
             value, component_position=index))
     return RegistryBridgeResult(registry, (), ())

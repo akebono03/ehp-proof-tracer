@@ -34,3 +34,8 @@ def bind_publication_position(reference: LiteratureEntry, position: int, domain:
     if reference.publication_order_domain is not None and reference.publication_order_domain != domain:
         raise ValueError('conflicting publication order domain: ' + reference.reference_id)
     return replace(reference, publication_position=position, publication_order_domain=domain)
+
+def same_publication_order_domain(source: LiteratureEntry, destination: LiteratureEntry) -> bool:
+    """Distinct references have comparable coordinates only in a declared shared domain."""
+    return (source.publication_order_domain is not None
+            and source.publication_order_domain == destination.publication_order_domain)
