@@ -141,14 +141,10 @@ def verified_order_four_summary(model) -> str | None:
         return None
     left_size, right_size = left.rhs.order, right.rhs.order
     return (
-        "証明済みの単射性・全射性と完全性から, "
         rf"$0\longrightarrow {source_tex}\xrightarrow{{E}}{middle_tex}"
-        rf"\xrightarrow{{H}}{target_tex}\longrightarrow 0$ は短完全列となる. "
-        rf"両端の群の位数はそれぞれ ${left_size}$, ${right_size}$ なので, "
+        rf"\xrightarrow{{H}}{target_tex}\longrightarrow 0$ は短完全列. "
         rf"$|{middle_tex}|={left_size}\cdot{right_size}=4$. "
-        rf"また, 単射性によって ${double_rhs}\neq0$ であり, "
-        rf"証明済みの ${double_lhs}={double_rhs}$ より "
-        rf"${double_lhs}\neq0$. "
+        rf"単射性により, ${double_lhs}={double_rhs}\neq0$. "
         rf"よって $\operatorname{{ord}}({element})=4$."
     )
 
