@@ -14,18 +14,30 @@ def test_progress_form_available_for_arbitrary_group():
 
 
 def test_group_progress_runs_automatic_search_outside_112(monkeypatch):
-    import phase165_r52_r4_flask_bridge as bridge
-    monkeypatch.setattr(bridge, "search_group_structure_automatically", lambda n, k: make_partial_proof_result(
-        n=n, k=k, status=ProofSearchStatus.SEARCH_FAILED,
-        open_goals=("unresolved group structure",),
-        diagnostics=("typed group statement unavailable",),
-    ))
+    import phase165_r55_nk_only_goal as registered
+
+    calls = []
+
+    def failed(**kwargs):
+        calls.append((kwargs["n"], kwargs["k"]))
+        assert kwargs.get("goal") is None
+        assert callable(kwargs["context_sink"])
+        return make_partial_proof_result(
+            n=kwargs["n"], k=kwargs["k"],
+            status=ProofSearchStatus.SEARCH_FAILED,
+            open_goals=("unresolved group structure",),
+            diagnostics=("typed group statement unavailable",),
+        )
+
+    monkeypatch.setattr(registered, "search_group_from_registered_goal", failed)
     response = create_app().test_client().post("/", data={
         "form_kind": "group_proof_progress", "n": "100", "k": "20",
     })
+    assert calls == [(100, 20)]
     assert response.status_code == 200
     assert "証明未完成".encode("utf-8") in response.data
     assert b"\\pi_{120}^{100}" in response.data
+    assert b"typed group statement unavailable" in response.data
     assert b"Proof target" in response.data
     assert b"<h3>\n          Conclusion" not in response.data
     assert "□".encode("utf-8") not in response.data

@@ -23,8 +23,12 @@ def build_partial_web_group_proof_view(
     max_depth: int = 2,
     mode: str = "narrative",
     narrative_model: ProofNarrativeModel | None = None,
+    prior_group_links: tuple = (),
 ) -> WebGroupProofView:
-    """Adapt searched steps; render a supplied proof model without rewriting it."""
+    """Adapt searched steps; render a supplied proof model without rewriting it.
+
+    Navigation metadata is supplied only by the canonical screened handoff.
+    """
     if not isinstance(result, PartialProofResult):
         raise TypeError("result must be PartialProofResult")
     if isinstance(max_depth, bool) or not isinstance(max_depth, int):
@@ -35,6 +39,9 @@ def build_partial_web_group_proof_view(
         raise ValueError("mode must be trace, outline, or narrative")
     if narrative_model is not None and not isinstance(narrative_model, ProofNarrativeModel):
         raise TypeError("narrative_model must be ProofNarrativeModel or None")
+    if prior_group_links and (narrative_model is None or mode == "trace"
+                              or result.status is not ProofSearchStatus.COMPLETE):
+        raise ValueError("prior group links require a complete model narrative")
 
     n = result.target.sphere_dimension
     dimension = result.target.group_dimension
@@ -102,4 +109,5 @@ def build_partial_web_group_proof_view(
         rendered_lines=rendered_lines,
         partial_result=(result.status is not ProofSearchStatus.COMPLETE),
         abstract_structure_certified=(result.abstract_structure is not None),
+        prior_group_links=prior_group_links,
     )
