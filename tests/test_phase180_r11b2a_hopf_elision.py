@@ -79,8 +79,9 @@ def test_canonical_public_hopf_chain_uses_one_final_image():
         assert tag in reference
     assert r'[R3]より, $E(\eta_{5})=\eta_{6}$.' not in body
     assert r"[R4]より, $H\left(\nu'E\eta_{5}\right) = H\left(\nu'\right)E\eta_{5}$." not in body
+    assert r"[R4]より, $H\left(\nu' \circ E\eta_{5}\right) = H\left(\nu'\right) \circ E\eta_{5}$." not in body
     assert r"[R5]より, $H\left(\nu'\right) = \eta_{5}$." not in body
-    final = r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$."
+    final = r"[R3], [R4], [R5]より, $H\left(\nu' \circ \eta_{6}\right) = \eta_{5}^{2}$."
     assert body.count(final) == 1
     assert body.rstrip().endswith('□')
     assert before == (model.steps, model.citations, model.step_citation_numbers)
