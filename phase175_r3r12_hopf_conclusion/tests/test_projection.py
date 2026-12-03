@@ -44,10 +44,10 @@ def test_pi73_single_final_conclusion_and_hopf_isomorphism(pi73_verified) -> Non
     markdown = render_model_backed_narrative_markdown(result, model)
     references, body = markdown.split("\n証明\n", 1)
     summary = (
-        r"[R5], [R6], [R7]より, $H(\nu'\eta_{6})=H(\nu'E\eta_{5})"
-        r"=H(\nu')E\eta_{5}=\eta_{5}E\eta_{5}=\eta_{5}^{2}$."
+        r"[R5], [R6], [R7]より, $H(\nu' \circ \eta_{6})=H(\nu' \circ E\eta_{5})"
+        r"=H(\nu') \circ E\eta_{5}=\eta_{5} \circ E\eta_{5}=\eta_{5}^{2}$."
     )
-    conclusion = r"$\pi_{7}^{3} = \mathbb{Z}/2\{\nu'\eta_{6}\}$."
+    conclusion = r"$\pi_{7}^{3} = \mathbb{Z}/2\{\nu' \circ \eta_{6}\}$."
     assert body.count(summary) == 1
     assert body.count(conclusion) == 1, (
         "Duplicated root conclusion; root and cyclic generator renderers may differ",
@@ -110,7 +110,7 @@ def test_internal_cyclic_latex_is_not_a_second_proof_requirement(
     )
     content = render_model_backed_narrative_markdown(result, model)
     _, body = content.split("\n証明\n", 1)
-    conclusion = r"$\pi_{7}^{3} = \mathbb{Z}/2\{\nu'\eta_{6}\}$."
+    conclusion = r"$\pi_{7}^{3} = \mathbb{Z}/2\{\nu' \circ \eta_{6}\}$."
     assert body.count(conclusion) == 1, body
     assert r"よって, $H: \pi_{7}^{3}\to \pi_{7}^{5}$ は同型." in body
 
@@ -171,6 +171,21 @@ def test_injectivity_line_matches_the_real_typed_renderer(pi73_verified) -> None
     assert r"よって, $H: \pi_{7}^{3}\to \pi_{7}^{5}$ は同型." in body
 
 
+def _unexplained_live_lines(result, model):
+    """Remove only the two consequences so a negative test exercises its guard."""
+    lines = render_model_backed_narrative_markdown(result, model).splitlines()
+    consequences = (
+        r"よって, $H: \pi_{7}^{3}\to \pi_{7}^{5}$ は全射.",
+        r"よって, $H: \pi_{7}^{3}\to \pi_{7}^{5}$ は同型.",
+    )
+    assert all(lines.count(line) == 1 for line in consequences)
+    before = [line for line in lines if line not in consequences]
+    # A positive control prevents a fail-closed check from passing vacuously.
+    projected = project_verified_hopf_lift_conclusion(before, model)
+    assert all(projected.count(line) == 1 for line in consequences)
+    return before
+
+
 def test_missing_injectivity_line_preserves_original(pi73_verified) -> None:
     """A genuinely missing injectivity display must not invent an isomorphism."""
     from phase168_r3_27_typed_statement_projection import typed_sentence
@@ -181,25 +196,22 @@ def test_missing_injectivity_line_preserves_original(pi73_verified) -> None:
     injective_step = certificate[2].premises[0]
     sentence = typed_sentence(injective_step.conclusion, injective_step)
     assert sentence is not None
-    markdown = render_model_backed_narrative_markdown(result, model)
-    # Drop only the sentence to check the fail-closed presentation contract.
-    before = markdown.splitlines()
+    before = _unexplained_live_lines(result, model)
     assert before.count(sentence) == 1
     damaged = [line for line in before if line != sentence]
     assert project_verified_hopf_lift_conclusion(damaged, model) == damaged
 
 
 def test_missing_rendered_summary_does_not_infer_surjectivity(pi73_verified) -> None:
-    _, model = pi73_verified
-    text = [
-        "使用する結果", "", "証明", "",
-        r"完全性より, $H:\pi_{7}^{3}\to\pi_{7}^{5}$ は単射.", "",
-        r"[R4]より, $\pi_{7}^{5} = \mathbb{Z}/2\{\eta_{5}^{2}\}$.", "",
-        r"$\pi_{7}^{3} = \mathbb{Z}/2\{\nu'\eta_{6}\}$.", "",
-        r"以上より, $\pi_{7}^{3} = \mathbb{Z}/2\{\nu'\eta_{6}\}$.",
-        "", "□",
-    ]
-    assert project_verified_hopf_lift_conclusion(text, model) == text
+    result, model = pi73_verified
+    before = _unexplained_live_lines(result, model)
+    summary = (
+        r"[R5], [R6], [R7]より, $H(\nu' \circ \eta_{6})=H(\nu' \circ E\eta_{5})"
+        r"=H(\nu') \circ E\eta_{5}=\eta_{5} \circ E\eta_{5}=\eta_{5}^{2}$."
+    )
+    assert before.count(summary) == 1
+    damaged = [line for line in before if line != summary]
+    assert project_verified_hopf_lift_conclusion(damaged, model) == damaged
 
 
 def test_pi63_old_narrative_remains_unchanged() -> None:
@@ -222,5 +234,5 @@ def test_pi63_old_narrative_remains_unchanged() -> None:
     assert "[R3] Chapter V, i)." in reference
     assert "[R4] Proposition 2.2." in reference
     assert "[R5] (5.3)." in reference
-    assert r"[R3], [R4], [R5]より, $H\left(\nu'\eta_{6}\right) = \eta_{5}^{2}$." in body
+    assert r"[R3], [R4], [R5]より, $H\left(\nu' \circ \eta_{6}\right) = \eta_{5}^{2}$." in body
     assert r"よって, $H: \pi_{7}^{3}\to \pi_{7}^{5}$ は同型." not in body
