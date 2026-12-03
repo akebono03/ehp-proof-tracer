@@ -1,8 +1,41 @@
 # EHP Proof Tracer 設計
 
+<!-- PHASE181_FINAL_CLOSEOUT_20261204 -->
+
+## Phase 181 正式終了時の現行設計（2026-12-04）
+
+Phase 181 は完成証明の閲覧機能を追加する。自由部分と2-primary（2一次成分）の既存の数学的証明範囲は拡張しない。Source-first（出典優先）、First Successful Proof Search（最初の成功で終了）、唯一性検査なし、一般規則優先、および Phase 180 の信頼境界を維持する。
+
+### 完成群カタログと責務分離
+
+`web_completed_group_catalog.py` は R1 の実測に基づく不変の `CompletedGroupEntry` を保持する。`completed_groups()`、`find_completed_group()`、`group_proof_status()` は探索を実行しない。明示登録された非安定28群、安定基点2群、追加安定回帰3群の計33群だけを COMPLETE とする。範囲外は UNMEASURED とし、INCOMPLETE（未完成）と同一視しない。DB 登録・数学的既知性・完成証明の実測を区別する。カタログは過去の測定の記録であり、現行証明の Trust Boundary（信頼境界）の代替ではない。
+
+### 型付き先行群リンク
+
+```text
+正規型付き証明探索 → screened context → Trust Boundary
+    → ProofNarrativeModel
+        ├─ 共通 Renderer → 既存の証明 Markdown・表示行
+        └─ project_prior_group_proof_links() → PriorGroupProofLink
+              ↑ 完成群カタログ
+    → Web Adapter → WebGroupProofView → Flask / Jinja
+```
+
+`web_prior_group_proof_links.py` の `project_prior_group_proof_links()` は完成した正規結果と同じ実 ProofStep を持つモデル、根の祖先、引用番号とステップの双方向対応、出典の一致を検査し、`verified_db_step()` で先行 DB 採用を再検証する。型付き命題の座標が完成群カタログに属するときだけ、`PriorGroupProofLink(citation_number, step_index, n, k)` を生成する。数式や引用見出しから座標を推測しない。出典不一致・未完成・範囲外の項目は対象外とする。リンク生成は先行群の再帰探索を行わず、ProofStep・推論・GIVEN・引用番号を増減させない。
+
+`build_screened_web_group_proof_view()` は既存の信頼境界を通過した完成モデルからリンクを投影し、`build_partial_web_group_proof_view()` に渡す。`WebGroupProofView.prior_group_links` は閲覧用メタデータであり、数学的証明データではない。未完成・trace・旧互換経路を完成済みリンクの根拠としない。`web_group_navigation.py::prior_group_link_rows()` は表示上の引用番号を位置の識別だけに利用し、曖昧または欠落した見出しにはリンクを配置しない。`completed_group_grid()` はカタログだけから一覧を構成する。
+
+### 正規の直接閲覧
+
+`web_app.py` の GET `/` は一覧を生成するが探索はしない。GET `/?n=9&k=7` などは単一の整数 n、k を検査し、`build_standard_web_group_proof_view(..., require_catalog_match=True)` を呼ぶ。カタログ外・異常入力は拒否する。正規探索を1回実行し、完成の場合は `exact_prior_database_result()` の型付き結果と厳密に照合し、通常の信頼境界を通過させる。DB の結果を新しい直接 GIVEN や追加の検索目標として渡さない。現在の探索が未完成の場合は未完成表示を維持する。POST の既存 Group query と旧互換 API は維持する。`templates/index.html` は一覧と引用位置の閲覧リンクを追加し、数学的 Renderer・本文・数式分割を変更しない。
+
+### 検証境界
+
+R5 の実 GET 33件は探索33回、Trust Boundary 33回、完成33群。延べ553 ProofStep、161出典、証明終了記号を含む非空本文359行、未解決 Goal・対象群の直接 GIVEN・未使用引用は各0。R1 基準の3つの旧 Web 表示モジュールを別プロセスに読み込み、現行と比較した33群の Markdown・引用所有情報・表示行などは完全一致。先行 DB 引用52件のうち35件（24異なる行先）をリンクし、測定範囲外17件はリンクしない。HEAD `b684168e25a5c24262b6a26f793266824b6eaafa`、`PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`、現行 `tests/` 3890件合格（287.28秒、失敗・エラー・スキップ0）。R5 summary SHA-256 `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`。ブラウザ画素品質、全入力・全登録群・全文献命題の独立検証は認定しない。Phase 182 のデプロイと Phase 183 の8-stem は未着手である。以下は歴史的な設計記録で、現在の閲覧仕様は本節を優先する。
+
 <!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
 
-## Phase 180 正式終了時の現行設計と検証境界（2026-12-03）
+## Phase 180 正式終了時の設計と検証境界（履歴、2026-12-03）
 
 Phase 180 は数学的対象の拡張ではなく、既存証明の監査・統合・表示整理を目的とした。対象は自由部分と 2-primary（2一次成分）である。非安定 $k\le7$ の28群、6・7-stem の安定基点2群、追加安定回帰3群を再測定し、33群すべて `generic-complete-proof`、型付き登録結果と一致、Trust Boundary（信頼境界）通過、未解決 Goal 0、対象群の直接 GIVEN 0 を確認した。モデルの ProofStep 延べ553、出典延べ161、公開証明本文の非空行359、未使用公開引用0。これらは測定対象内の実測であり、全登録座標や全文献命題を認定しない。
 
