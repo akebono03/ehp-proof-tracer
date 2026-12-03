@@ -1,8 +1,45 @@
 # EHP Proof Tracer 設計
 
+<!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
+
+## Phase 180 正式終了時の現行設計と検証境界（2026-12-03）
+
+Phase 180 は数学的対象の拡張ではなく、既存証明の監査・統合・表示整理を目的とした。対象は自由部分と 2-primary（2一次成分）である。非安定 $k\le7$ の28群、6・7-stem の安定基点2群、追加安定回帰3群を再測定し、33群すべて `generic-complete-proof`、型付き登録結果と一致、Trust Boundary（信頼境界）通過、未解決 Goal 0、対象群の直接 GIVEN 0 を確認した。モデルの ProofStep 延べ553、出典延べ161、公開証明本文の非空行359、未使用公開引用0。これらは測定対象内の実測であり、全登録座標や全文献命題を認定しない。
+
+### 正規公開経路と責務分離
+
+```text
+型付き登録 Goal と適格な出典
+→ Source-first Backward Search（出典優先の後向き探索）
+→ First Successful Proof Search（最初の成功で終了）
+→ Verified Proof Tree（信頼境界による検証済み証明木）
+→ ProofNarrativeModel（証明文章モデル・引用所有関係）
+→ 共通 Renderer（表示器）
+→ Web Adapter（公開表示）
+```
+
+唯一性検査を行わない。`GIVEN` は出典適格性・順序の検証を経て採用し、先行 DB 群と目標群の直接 GIVEN を区別する。`verify_proof_tree_for_narrative()` は実探索が返した screened context（選別済み出典文脈）を用いて出典と推論を再検証する。`build_standard_web_group_proof_view()` と `build_screened_web_group_proof_view()` は正規の公開経路である。表示の圧縮や文の整形は数学的推論・証明成功判定を変更しない。未完成結果を完成扱いにしない。
+
+### 共通表示の整理
+
+R11A〜R11F では出典本文、引用前提の対応、先行 DB 群の表示、合成記号と群生成元の表記の整合を検査した。R11G1 の `_render_verified_hopf_chain_math()` は、実際の型付き等式の接続を照合し、各項を `render_toda_expression_latex()` に渡す。不一致・描画不能時は変換を拒否する。R11G2 の `project_verified_hopf_lift_conclusion()` は型付き巡回群の持ち上げ証明・単射性・生成元の像・出典を照合して全射と同型の説明を出力する。重複結論の有無を説明の必須条件とせず、曖昧な表示や前提欠落では変換しない。独立の新規 ProofStep は作らない。
+
+R11G3 は現行の探索で異なる Hopf 写像を同一視しないことと、旧経路に対する `redundant_hopf_surjectivity_indices()` の省略安全性を独立に検査する。テスト専用の型付き仮定と模擬引用は本番出典ではない。限定 pytest 52件に合格した。本番コードはこの工程で変更していない。
+
+R11G4 は51ソースを照合し、静的候補20件（一般定理・型の条件2、固定出典公式4、型付き補助処理5、共通処理への委譲6、将来課題3）を分類した。候補数19→20の増加は共通描画の補助関数への委譲による検出であり、現行33群の欠陥を示すものではない。`element_tex()` の旧合成 fallback、`typed_sentence()` の零像表示、`_toda_public_eta_composition_factors()` に関連する公開生成元の累乗 fallback は今後の安全性強化候補として残す。任意入力の安全性を認定したわけではない。
+
+### 終了測定とテストの境界
+
+R11F の型付き数学的構造・出典所有関係と33群で完全一致し、R11G2 のモデル、公開 Markdown、Web 行、数式・文章の全 segments と33群で一致した。正規 Web 経路も33群一致。公開出典の連番・定義・使用関係を検査し、未使用公開引用は0である。本文の R11F 時点357行から R11G2 時点359行への差は既存 Hopf 証明の説明2行であり、証明構造の増減を意味しない。
+
+初回の Phase 末尾の全体 pytest は3843件成功・1件失敗（96.80秒）。R11G3R1 で旧合成表記のテスト1関数を訂正し、限定28件に合格した。修正後の現行アクティブ `tests/` 全体 pytest を1回再実行し、**3844 passed in 96.83s**（終了コード0）。測定 HEAD `533462636320f71ba21956377bc33894e488981c`、最終テスト HEAD `60e189766bddd1e4ee5177099c199fe6a4966160`（差分は検証済みのテスト1ファイルのみ。33群の測定を再利用）。測定 summary SHA-256 `3a76f80f629966a609fa64509189b3a65f516bbb039a2e6c5cc8985260b836bc`、stdout SHA-256 `791a5dd1578b1ac4bf705a9c099ca78a7da012a6e8de46c38a5d8381e452e0bb`、stderr SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`、JUnit XML SHA-256 `00c140ebd90bdc7e5e18801a0e54e8efa9238a78141c9d08aac0edfff421fcb7`。Phase 174 の履歴専用 Source Guard 4件は現行アクティブ範囲外の既知失敗として保持し、解決済み・PASS とはしない。
+
+以降は過去の設計・監査記録であり、現在の状態は本節を優先する。次 Phase の数学規則や将来の共通化はここでは実装しない。
+
+
 <!-- PHASE179_FINAL_CLOSEOUT_20261201 -->
 
-## Phase 179 の現行設計と終了監査の境界（2026-12-01）
+## Phase 179 の終了時設計と監査の境界（履歴・2026-12-01）
 
 自由部分と2-primary（2一次成分）に限定し、非安定7-stem の登録7群と6・7-stem の安定基点2群の公開証明を完成させた。全9群で `generic-complete-proof`、型付き登録結果との一致、Trust Boundary（信頼性検証）通過、未解決 Goal 0、目標群の直接 GIVEN 0 を確認した。根祖先102段階（INFERENCE 64、GIVEN 38）、モデル出典延べ38件である。
 

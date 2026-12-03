@@ -1,8 +1,31 @@
 # EHP Proof Tracer ロードマップ
 
+<!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
+
+## Phase 180 正式終了後の現在地（2026-12-03）
+
+Phase 180 は既存証明の監査・統合を実施した。非安定 $k\le7$ の28群、6・7-stem 安定基点2群、追加安定回帰3群を再計算し、全33群で完成証明、Trust Boundary（信頼境界）通過、型付き登録結果との一致を確認した。未解決 Goal、対象群の直接 GIVEN、未使用公開引用は各0。モデルの証明段階延べ553、出典延べ161、公開証明本文359行。R11F の数学的構造、R11G2 の公開表示とも33群一致。R11G3 の限定 pytest は52件合格。R11G4 の静的分類は51ソース・20候補、未分類0、現行範囲の必須追加修正0である。新たな8-stem の完成群は主張しない。
+
+初回の Phase 末尾の全体 pytest は3843件成功・1件失敗（96.80秒）。R11G3R1 で旧合成表記のテスト1関数を訂正し、限定28件に合格した。修正後の現行アクティブ `tests/` 全体 pytest を1回再実行し、**3844 passed in 96.83s**（終了コード0）。測定 HEAD `533462636320f71ba21956377bc33894e488981c`、最終テスト HEAD `60e189766bddd1e4ee5177099c199fe6a4966160`（差分は検証済みのテスト1ファイルのみ。33群の測定を再利用）。測定 summary SHA-256 `3a76f80f629966a609fa64509189b3a65f516bbb039a2e6c5cc8985260b836bc`、stdout SHA-256 `791a5dd1578b1ac4bf705a9c099ca78a7da012a6e8de46c38a5d8381e452e0bb`、stderr SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`、JUnit XML SHA-256 `00c140ebd90bdc7e5e18801a0e54e8efa9238a78141c9d08aac0edfff421fcb7`。旧 Phase 174 履歴専用 Source Guard 4件は現行アクティブ範囲外の既知失敗のまま保持する。
+
+### 次の開発候補（未着手）
+
+8-stem の非安定登録群を `data/sphere.csv` と現行の安定判定に従って列挙し、Source-first（出典優先）の実探索・出典監査から始める。未完成 Goal の不足を、出典・一般数学規則・公開探索接続・探索順序・表示に分離する。必要な安定基点は別枠とする。Phase 181 の具体的な実装対象や作業順はこの Closeout では確定しない。
+
+### R11G4 から引き継ぐ安全性強化候補（未着手）
+
+1. 候補05：`phase168_r3_27_typed_statement_projection.py::element_tex()` の旧 η 2因子 fallback と共通型付き合成・累乗処理を照合する。添字・装飾だけでなく定義域・終域の接続を検査し、異常入力に対する回帰テストを整備する。
+2. 候補06：同ファイル `typed_sentence()` の GeneratorImage 零像表示で左右を個別描画する処理を監査し、合成式全体の共通描画と演算子の優先順位・混合累乗表記を整合させる。
+3. 候補07：`toda_human_readable_renderer.py::_toda_public_eta_composition_factors()` に関連する公開生成元 Renderer の η・ν-family 累乗 fallback を監査し、型付き接続の検査強化を検討する。因子収集自体を描画責務と混同しない。
+
+これらは静的監査で特定した将来課題であり、現行33群の誤りが確認されたという意味ではない。着手時は現行コード・関連テストを確認し、既存表示の回帰を防ぐ。次 Phase の開始時点で数学的対象との優先順位を決める。
+
+Source-first、First Successful Proof Search（最初の成功で終了）、唯一性検査なし、一般規則優先、共通の検証済み証明木 → `ProofNarrativeModel` → Renderer → Web を維持する。対象群を直接 GIVEN にしない。全体 pytest は各 Phase の末尾にのみ実施する。高次安定座標や全文献命題を一括で認定しない。以下の過去の計画は履歴であり、現在地は本節を優先する。
+
+
 <!-- PHASE179_FINAL_CLOSEOUT_20261201 -->
 
-## Phase 179 正式終了後の現在地（2026-12-01）
+## Phase 179 正式終了時の現在地（履歴・2026-12-01）
 
 Phase 179 の7-stem 非安定7群と6・7-stem 安定基点2群は、公開探索で全9件 `generic-complete-proof`。型付き登録結果と一致、Trust Boundary 通過、未解決 Goal 0、目標群の直接 GIVEN 0。根祖先102段階（INFERENCE 64、GIVEN 38）、モデル出典延べ38件。
 
@@ -12,7 +35,7 @@ Phase 178 から持ち越した $\pi_{14}^8=\mathbb Z/2\{\nu_8^2\}$ と、7-stem
 
 Phase 末尾の現行アクティブ `tests/` 全体 pytest は1回実施し、**3546 passed in 59.29s**（終了コード0）。HEAD `8acd1e9d7a2cb4ba0c8f3862e0054daa0e3002e1`。測定 report SHA-256 `ac13cd8ad9141e7a90187321a37456ee7722160889f1e5847e4cd42598b1b83d`、stdout SHA-256 `a1af0b6104e976559394db2b7952b04fff24f3407301a578df590b553dee3023`、stderr SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`、JUnit XML SHA-256 `092ee196ad33f8e9672aabddef2e8a92835ec17829d916427a6e226afee40d10`。旧 Phase 174 履歴専用 Source Guard 4件は範囲外の既知失敗のままであり、今回の PASS に含めない。
 
-### Phase 180 の作業候補（未着手）
+### Phase 179 時点の次工程候補（履歴：Phase 180 は実際には監査・統合を実施）
 
 8-stem の非安定登録群を `sphere.csv` と現行安定判定に基づき列挙し、まず Source-first（出典優先）の実探索・出典監査を行う。未完成 Goal の不足を、出典・数学規則・公開探索への接続・探索順序・表示のどこにあるか区別する。必要な安定境界は別枠で扱う。今回の Closeout では将来の数学規則・GIVEN・専用 Narrative を追加しない。
 

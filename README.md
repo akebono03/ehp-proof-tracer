@@ -1,8 +1,23 @@
 # EHP Proof Tracer
 
+<!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
+
+## Current development status — Phase 180 formally closed (active scope)
+
+Phase 180 was a consolidation and audit phase, not an extension to the 8-stem. The project computes the free part and the 2-primary component of sphere homotopy groups; odd-primary torsion is outside this claim. The closing measurement independently replayed 33 registered coordinates: all 28 unstable groups through the 7-stem, the 6- and 7-stem stable bases, and three additional stable regression coordinates $(3,1),(5,3),(6,4)$ in $(n,k)$ notation. The exact measured coordinates are listed in the proof records. No new completed group is claimed for this phase.
+
+All 33 searches returned `generic-complete-proof`, matched the typed registered group result, passed the trust boundary and had zero open goals and zero direct target-group GIVENs. The measured model contains 553 proof steps and 161 citations in total (counts with multiplicity across groups), with 359 nonblank public proof-body lines and zero unused public references. The typed structure and source ownership matched R11F on all 33 groups; the model, public Markdown, Web rows and full Web segments matched the approved R11G2 display on all 33 groups. These measurements are not a proof of correctness for every registered coordinate, every literature assertion or arbitrary inputs.
+
+The canonical path retains source-first typed search, first-success termination without a uniqueness check, the screened complete-tree trust boundary, a linked `ProofNarrativeModel`, the common renderer and the Web adapter. Phase 180 audited the repository, dependencies, search architecture, source eligibility and citation ownership, and aligned public rendering (including composition notation, source-bound premises and the Hopf explanation). R11G2 restores the two justified Hopf consequence sentences for $\pi_7^3$ without adding proof nodes; R11G3 reconciles historical regression expectations (52 focused tests passed). R11G4 classified all 20 static review sites across 51 source modules: 17 retained, three deferred hardening tasks, zero immediate changes required within the measured scope. Static review is not a global safety proof.
+
+The initial end-of-phase active `tests/` run had 3843 passes and one failed legacy composition-notation assertion (96.80s). R11G3R1 corrected only that test and passed 28 focused tests; the full active suite was rerun once at the corrected HEAD: **3844 passed in 96.83s** (exit code 0). Measurement HEAD: `533462636320f71ba21956377bc33894e488981c`; final test HEAD: `60e189766bddd1e4ee5177099c199fe6a4966160`. The verified commit delta is exactly the reviewed test file; the 33-group measurement is reused, not rerun. Measurement summary SHA-256: `3a76f80f629966a609fa64509189b3a65f516bbb039a2e6c5cc8985260b836bc`; pytest stdout SHA-256: `791a5dd1578b1ac4bf705a9c099ca78a7da012a6e8de46c38a5d8381e452e0bb`; stderr SHA-256: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; JUnit XML SHA-256: `00c140ebd90bdc7e5e18801a0e54e8efa9238a78141c9d08aac0edfff421fcb7`. The four previously documented historical Phase 174 source-guard failures remain outside the active-suite claim; this gate does not resolve or count them as passing. The separate R11G3/R11G3R1 focused-suite results are not added to the active-suite count.
+
+The next development candidate is a source-first inventory of registered unstable 8-stem targets, with separate consideration of the three deferred renderer hardening tasks in [the roadmap](docs/roadmap.md). No next-phase feature is implemented by this closeout. Earlier status sections below are historical checkpoints; this section takes precedence for the current status.
+
+
 <!-- PHASE179_FINAL_CLOSEOUT_20261201 -->
 
-## Current development status — Phase 179 formally closed (active scope)
+## Historical checkpoint — Phase 179 formally closed (active scope)
 
 Phase 179 completes the seven registered unstable 7-stem groups and the stable-range base groups for the 6-stem and 7-stem. The project computes the free part and the 2-primary component; odd-primary torsion is outside this claim.
 
@@ -28,7 +43,7 @@ The source-first typed search retains first-success termination and does not req
 
 The active `tests/` suite was run once at the end of this phase: **3546 passed in 59.29s** (exit code 0). Test HEAD: `8acd1e9d7a2cb4ba0c8f3862e0054daa0e3002e1`. Saved measurement SHA-256: `ac13cd8ad9141e7a90187321a37456ee7722160889f1e5847e4cd42598b1b83d`; pytest stdout SHA-256: `a1af0b6104e976559394db2b7952b04fff24f3407301a578df590b553dee3023`; stderr SHA-256: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; JUnit XML SHA-256: `092ee196ad33f8e9672aabddef2e8a92835ec17829d916427a6e226afee40d10`. The four previously documented historical Phase 174 source-guard failures are outside the active suite and are not counted as passing or resolved by this gate.
 
-Phase 180 may begin with a source-first inventory of the registered unstable 8-stem targets. No next-phase mathematics is implemented by this closeout. Sections below describe historical checkpoints, not the current open status of the two stable bases.
+At the Phase 179 checkpoint, an 8-stem source-first inventory was proposed. Phase 180 instead carried out the audit and consolidation described above. This historical checkpoint does not describe the current open status of the two stable bases.
 
 <!-- PHASE178_FINAL_CLOSEOUT_20261127 -->
 
