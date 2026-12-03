@@ -114,11 +114,10 @@ def _certified_hopf_lift(model):
 
 
 def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
-    """Explain generator-surjectivity/isomorphism and hide one duplicate.
+    """Explain the certified Hopf lift, with or without a duplicate conclusion.
 
-    The isomorphism is the direct verbal consequence of the *existing* typed
-    general lift's proved injectivity + proved finite cyclic target + proved
-    generator image. This function creates neither MapSurjective nor a theorem.
+    This is a presentation consequence of the existing typed premises, not a
+    new MapSurjective or MapIsomorphism proof step. Ambiguous anchors fail closed.
     """
     original = list(lines)
     if original.count("証明") != 1 or original.count("□") != 1:
@@ -130,11 +129,6 @@ def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
     injective_step, codomain_step, image_step = cyclic_step.premises
     group_relation = root.conclusion
     codomain_relation = codomain_step.conclusion
-    image_relation = image_step.conclusion
-    # The existing lift's typed generator identity is already checked by
-    # hopf_lift_inputs().  Its internal CyclicStructureStatement may use a
-    # different generator spelling from the published root Relation.  Match
-    # the two *displayed* copies of the root's certified conclusion instead.
     root_latex, root_fallback = _group_proof_statement_latex(group_relation)
     codomain_latex, codomain_fallback = _group_proof_statement_latex(codomain_relation)
     if (root_fallback is not None or codomain_fallback is not None
@@ -144,10 +138,6 @@ def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
     target_group = group_tex(codomain_relation.lhs)
     if not source_group or not target_group:
         return original
-    # The general Hopf-lift premise already certifies the *typed* generator
-    # identity. A source generator can have a different internal spelling from
-    # the canonical public group generator; do not compare their TeX strings.
-    # Use the same public generator renderer as the cited codomain equation.
     try:
         generator_tex = render_toda_public_group_generator_latex(
             codomain_relation.rhs.generator,
@@ -157,35 +147,31 @@ def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
     if not generator_tex:
         return original
     boundary = original.index("証明")
+    end = original.index("□")
+    if end <= boundary or any(line.strip() for line in original[end + 1:]):
+        return original
     final = f"以上より, ${root_latex}$."
     intermediate = f"${root_latex}$."
     intermediate_indices = [
-        i for i in range(boundary + 1, len(original))
+        i for i in range(boundary + 1, end)
         if original[i] == intermediate
     ]
     final_indices = [
-        i for i in range(boundary + 1, len(original))
+        i for i in range(boundary + 1, end)
         if original[i] == final
     ]
-    # R3R11 has already certified every equality in its compact Hopf chain.
-    # Match the source numbers of the actual proved image step, not a guessed
-    # generator-name spelling or a narrative line from an unrelated proof.
     image_sources = _source_numbers(model, positions[2], scope)
     image_prefix = (
         ", ".join(f"[R{number}]" for number in image_sources)
         + "より, $H("
     )
     image_indices = [
-        i for i in range(boundary + 1, len(original))
+        i for i in range(boundary + 1, end)
         if len(image_sources) >= 2
         and original[i].startswith(image_prefix)
         and original[i].endswith(f"={generator_tex}$.")
         and original[i].count("$") == 2
     ]
-    # The common renderer inserts spacing after "H:" and decorates the
-    # sentence using the proved exactness premises. Reuse that same typed
-    # sentence instead of guessing its textual punctuation or whitespace.
-    # The certificate has already identified this exact MapInjective step.
     injectivity_sentence = typed_sentence(
         injective_step.conclusion, injective_step,
     )
@@ -193,37 +179,43 @@ def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
             or not injectivity_sentence.endswith("は単射.")):
         return original
     injection_indices = [
-        i for i in range(boundary + 1, len(original))
+        i for i in range(boundary + 1, end)
         if original[i] == injectivity_sentence
     ]
-    if (len(intermediate_indices) != 1 or len(final_indices) != 1
+    if (len(intermediate_indices) > 1 or len(final_indices) != 1
             or len(image_indices) != 1 or len(injection_indices) != 1):
         return original
-    duplicate_at = intermediate_indices[0]
     final_at = final_indices[0]
-    if not (injection_indices[0] < image_indices[0] < duplicate_at < final_at):
+    if not (injection_indices[0] < image_indices[0] < final_at):
+        return original
+    if any(line.strip() for line in original[final_at + 1:end]):
+        return original
+    duplicate_at = intermediate_indices[0] if intermediate_indices else None
+    if duplicate_at is not None and not image_indices[0] < duplicate_at < final_at:
         return original
     source_numbers = _source_numbers(model, positions[1], scope)
-    # The target group structure must already be displayed with its real
-    # unique source. Without that source binding, leave all text untouched.
     if len(source_numbers) != 1:
         return original
     expected = f"[R{source_numbers[0]}]より, ${codomain_latex}$."
     if original.count(expected) != 1:
         return original
-    # Existing typed premises certify surjectivity and, together with
-    # injectivity, an isomorphism.  Render only their short common
-    # consequences; do not manufacture MapSurjective/MapIsomorphism steps.
+    target_at = original.index(expected)
+    if not boundary < target_at < image_indices[0]:
+        return original
     symbol = map_symbol_tex(injective_step.conclusion.map)
     if not symbol:
         return original
     map_tex = rf"{symbol}: {source_group}\to {target_group}"
     surjective = f"よって, ${map_tex}$ は全射."
     isomorphism = f"よって, ${map_tex}$ は同型."
-    changed = []
-    for index, line in enumerate(original):
-        if index == duplicate_at:
-            changed.extend((surjective, "", isomorphism))
-        else:
-            changed.append(line)
-    return changed
+    # Do not append a second explanation or complete a partially displayed one.
+    if any(line in (surjective, isomorphism) for line in original[boundary + 1:end]):
+        return original
+    if duplicate_at is not None:
+        return original[:duplicate_at] + [surjective, "", isomorphism] + original[duplicate_at + 1:]
+    # The common simplifier may already have removed the intermediate group
+    # conclusion. Preserve every other line and insert before the final root.
+    prefix = original[:final_at]
+    if prefix and prefix[-1] != "":
+        prefix.append("")
+    return prefix + [surjective, "", isomorphism, ""] + original[final_at:]
