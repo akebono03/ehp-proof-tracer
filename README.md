@@ -1,8 +1,24 @@
 # EHP Proof Tracer
 
+<!-- PHASE181_FINAL_CLOSEOUT_20261204 -->
+
+## Current development status — Phase 181 formally closed (2026-12-04)
+
+Phase 181 adds navigation to existing completed proofs, not new mathematical results. The scope remains the free part and 2-primary component of sphere homotopy groups. The measured catalog covers 33 coordinates: 28 unstable groups through the 7-stem, two stable bases $(8,6),(9,7)$ and three stable regression coordinates $(3,1),(5,3),(6,4)$. This is not a catalog of all registered groups or all previously verified historical targets.
+
+The Completed Group Explorer on the home page provides 33 links without performing proof searches. A direct URL such as `/?n=9&k=7#group-proof-heading` opens the ordinary typed proof search once, checks the current exact registered group result for complete proofs, and passes the existing complete-tree trust boundary. The catalog records historical measurement, not a proof certificate. If a current search is incomplete, the result remains incomplete; an invalid or unmeasured catalog request is rejected. Ordinary Group query remains available independently of the catalog.
+
+A completed canonical proof can link its actually used, verified prior database citations to measured completed groups. Link destinations come from typed statements and citation ownership, not mathematical display text. The R5 measurement confirmed 52 prior-DB associations, 35 eligible links to 24 distinct destinations, and 17 associations outside the measured scope (not necessarily incomplete). For example, the fourth citation of $\pi_{16}^{9}=\mathbb Z/16\{\sigma_9\}$ links to the completed proof of $\pi_{14}^{7}=\mathbb Z/8\{\sigma'\}$. No recursive destination search occurs during link projection; no new proof step, inference rule or GIVEN is introduced.
+
+R5 compared the R1 historical presentation modules with the current route and verified all 33 real Flask GET requests: 33 searches, 33 trust checks, 553 proof steps, 161 citations and 359 nonblank proof-body lines including the end marker. Historical and current proof output matched exactly (including Markdown, citation metadata and rendered Web lines); open goals, direct target-group GIVENs and unused citations were all zero. Protected sources and the repository were unchanged during verification.
+
+Verification HEAD: `b684168e25a5c24262b6a26f793266824b6eaafa`; baseline HEAD: `04a23899559f6e712121a7a85efc8a2411315f94`. Gate: `PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`. The end-of-phase active `tests/` suite passed **3890 tests in 287.28s** (zero failures, errors or skips; exit code 0). The R4R1 focused suite separately passed 73 tests, including the repaired historical Flask test outside `tests/`. Counts are not added together. R5 summary SHA-256: `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`. Previously documented historical Phase 174 source-guard failures remain outside the active-suite claim.
+
+Local launch: `python -m flask --app web_app:create_app run`. The next phase (182) is a trial deployment to Render, followed by Phase 183's source-first inventory and proof development for the 8-stem. Neither is implemented in Phase 181. The deferred renderer hardening candidates 05/06/07 remain in the roadmap. Earlier status sections are historical; this section takes precedence.
+
 <!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
 
-## Current development status — Phase 180 formally closed (active scope)
+## Historical checkpoint — Phase 180 formally closed (active scope)
 
 Phase 180 was a consolidation and audit phase, not an extension to the 8-stem. The project computes the free part and the 2-primary component of sphere homotopy groups; odd-primary torsion is outside this claim. The closing measurement independently replayed 33 registered coordinates: all 28 unstable groups through the 7-stem, the 6- and 7-stem stable bases, and three additional stable regression coordinates $(3,1),(5,3),(6,4)$ in $(n,k)$ notation. The exact measured coordinates are listed in the proof records. No new completed group is claimed for this phase.
 
@@ -12,7 +28,7 @@ The canonical path retains source-first typed search, first-success termination 
 
 The initial end-of-phase active `tests/` run had 3843 passes and one failed legacy composition-notation assertion (96.80s). R11G3R1 corrected only that test and passed 28 focused tests; the full active suite was rerun once at the corrected HEAD: **3844 passed in 96.83s** (exit code 0). Measurement HEAD: `533462636320f71ba21956377bc33894e488981c`; final test HEAD: `60e189766bddd1e4ee5177099c199fe6a4966160`. The verified commit delta is exactly the reviewed test file; the 33-group measurement is reused, not rerun. Measurement summary SHA-256: `3a76f80f629966a609fa64509189b3a65f516bbb039a2e6c5cc8985260b836bc`; pytest stdout SHA-256: `791a5dd1578b1ac4bf705a9c099ca78a7da012a6e8de46c38a5d8381e452e0bb`; stderr SHA-256: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; JUnit XML SHA-256: `00c140ebd90bdc7e5e18801a0e54e8efa9238a78141c9d08aac0edfff421fcb7`. The four previously documented historical Phase 174 source-guard failures remain outside the active-suite claim; this gate does not resolve or count them as passing. The separate R11G3/R11G3R1 focused-suite results are not added to the active-suite count.
 
-The next development candidate is a source-first inventory of registered unstable 8-stem targets, with separate consideration of the three deferred renderer hardening tasks in [the roadmap](docs/roadmap.md). No next-phase feature is implemented by this closeout. Earlier status sections below are historical checkpoints; this section takes precedence for the current status.
+At the Phase 180 checkpoint, the next development candidate was a source-first inventory of registered unstable 8-stem targets, with separate consideration of the three deferred renderer hardening tasks in [the roadmap](docs/roadmap.md). No next-phase feature is implemented by this closeout. This section records the Phase 180 checkpoint; the Phase 181 section above takes precedence for current status.
 
 
 <!-- PHASE179_FINAL_CLOSEOUT_20261201 -->

@@ -15,7 +15,9 @@ from phase165_r54_explicit_web_goal import build_explicit_free_cyclic_eta_web_vi
 
 from web_group_proof import (
   WebGroupProofView,
+  build_standard_web_group_proof_view,
 )
+from web_group_navigation import completed_group_grid, prior_group_link_rows
 from web_group_query import (
   WebGroupQueryView,
   build_standard_web_group_query_view,
@@ -138,6 +140,22 @@ def create_app(
       | None
     ) = None
     error_message: str | None = None
+
+    if request.method == "GET" and ("n" in request.args or "k" in request.args):
+      n_value = request.args.get("n", "")
+      k_value = request.args.get("k", "")
+      try:
+        if len(request.args.getlist("n")) != 1 or len(request.args.getlist("k")) != 1:
+          raise ValueError("Catalog navigation requires exactly one n and one k.")
+        n = _parse_integer_form_value(n_value, "n")
+        k = _parse_integer_form_value(k_value, "k")
+        group_proof_view = build_standard_web_group_proof_view(
+          n=n, k=k, require_catalog_match=True,
+        )
+        if group_proof_view.partial_result:
+          error_message = "The current search did not complete; the catalog records an earlier measurement."
+      except (TypeError, ValueError) as error:
+        error_message = str(error)
 
     if request.method == "POST":
       try:
@@ -270,8 +288,12 @@ def create_app(
           error
         )
 
+    catalog_columns, catalog_rows = completed_group_grid()
     return render_template(
       "index.html",
+      catalog_columns=catalog_columns,
+      catalog_rows=catalog_rows,
+      prior_group_link_rows=prior_group_link_rows(group_proof_view),
       n_value=n_value,
       k_value=k_value,
       operation_query_value=(

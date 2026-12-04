@@ -31,9 +31,21 @@
     <style id="phase165-group-proof-only-layout">
       /* Keep group input, its result, and the existing group proof visible. */
       main > nav,
-      main > section:not(#group-query):not([aria-labelledby="result-heading"]):not([aria-labelledby="group-proof-heading"]) {
+      main > section:not(#group-query):not(#completed-group-explorer):not([aria-labelledby="result-heading"]):not([aria-labelledby="group-proof-heading"]) {
         display: none !important;
       }
+      .completed-group-grid-scroll { overflow-x: auto; }
+      .completed-group-grid { border-collapse: collapse; }
+      .completed-group-grid th, .completed-group-grid td {
+        border: 1px solid #bbb; padding: .35rem; text-align: center;
+        min-width: 2.25rem;
+      }
+      .completed-group-link { display: block; padding: .25rem; font-weight: bold; }
+      .completed-group-link.unstable { background: #dcefe2; color: #14532d; }
+      .completed-group-link.stable_base { background: #dbeafe; color: #1e40af; }
+      .completed-group-link.stable_regression { background: #eee7ff; color: #4c1d95; }
+      .unmeasured-group { color: #777; }
+      .prior-group-proof-link { margin-left: .6em; font-size: .9em; }
     </style>
     <!-- /R52-R6: group proof only -->
 </head>
@@ -166,6 +178,46 @@
           Calculate
         </button>
       </form>
+    </section>
+
+    <section id="completed-group-explorer" aria-labelledby="completed-group-explorer-heading">
+      <details{% if not group_proof_view %} open{% endif %}>
+        <summary id="completed-group-explorer-heading">Completed Group Explorer</summary>
+        <p>Previously verified group proofs (free part plus 2-primary component).
+          Select a cell to run the current canonical proof search.</p>
+        <div class="completed-group-grid-scroll">
+          <table class="completed-group-grid">
+            <caption>Rows: stem k; columns: sphere dimension n</caption>
+            <thead>
+              <tr>
+                <th scope="col">k / n</th>
+                {% for n in catalog_columns %}<th scope="col">{{ n }}</th>{% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for k, cells in catalog_rows %}
+                <tr>
+                  <th scope="row">{{ k }}</th>
+                  {% for entry in cells %}
+                    <td>
+                      {% if entry %}
+                        <a class="completed-group-link {{ entry.category.value }}"
+                           data-n="{{ entry.n }}" data-k="{{ entry.k }}"
+                           aria-label="Verified {{ entry.category.value }} group, n={{ entry.n }}, k={{ entry.k }}"
+                           href="{{ url_for('index', n=entry.n, k=entry.k) }}#group-proof-heading">{% if entry.category.value == 'unstable' %}U{% elif entry.category.value == 'stable_base' %}B{% else %}R{% endif %}</a>
+                      {% else %}
+                        <span class="unmeasured-group" title="Not measured in this catalog">—</span>
+                      {% endif %}
+                    </td>
+                  {% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p>U: non-stable (unstable) &middot; B: stable base &middot; R: additional stable regression.
+          —: not measured in this catalog, not necessarily incomplete.</p>
+      </details>
     </section>
 
     <section
@@ -692,6 +744,13 @@
                         data-latex="{{ segment.value }}"
                       >{{ segment.value }}</div>
                     {% endif %}
+                  {% endfor %}
+                  {% for link in prior_group_link_rows.get(loop.index0, ()) %}
+                    <a class="prior-group-proof-link"
+                       data-citation-number="{{ link.citation_number }}"
+                       data-step-index="{{ link.step_index }}"
+                       data-n="{{ link.n }}" data-k="{{ link.k }}"
+                       href="{{ url_for('index', n=link.n, k=link.k) }}#group-proof-heading">View group proof (n={{ link.n }}, k={{ link.k }})</a>
                   {% endfor %}
                 </div>
               {% endif %}

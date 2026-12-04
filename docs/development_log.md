@@ -8250,3 +8250,25 @@ HEAD `533462636320f71ba21956377bc33894e488981c` で実探索を再実行し、�
 初回の Phase 末尾の全体 pytest は3843件成功・1件失敗（96.80秒）。R11G3R1 で旧合成表記のテスト1関数を訂正し、限定28件に合格した。修正後の現行アクティブ `tests/` 全体 pytest を1回再実行し、**3844 passed in 96.83s**（終了コード0）。測定 HEAD `533462636320f71ba21956377bc33894e488981c`、最終テスト HEAD `60e189766bddd1e4ee5177099c199fe6a4966160`（差分は検証済みのテスト1ファイルのみ。33群の測定を再利用）。測定 summary SHA-256 `3a76f80f629966a609fa64509189b3a65f516bbb039a2e6c5cc8985260b836bc`、stdout SHA-256 `791a5dd1578b1ac4bf705a9c099ca78a7da012a6e8de46c38a5d8381e452e0bb`、stderr SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`、JUnit XML SHA-256 `00c140ebd90bdc7e5e18801a0e54e8efa9238a78141c9d08aac0edfff421fcb7`。主要5文書を全文出力し、現在地・設計・計画を更新、開発記録と証明記録に追記する。最終工程では本番コード・テストを変更しない。Phase 174 の履歴専用 Source Guard 4件は現行アクティブ範囲外の既知失敗であり、PASS または解決済みとしない。R11G3 の52件を全体 pytest の件数に加算しない。
 
 Phase 180 の終了範囲は今回の33群・現行アクティブテスト・監査結果に限る。将来課題05/06/07はロードマップに記録し、8-stem の Source-first 監査は次の開発候補とする。全登録群・全入力・全文献命題の独立数学検証を認定しない。
+
+<!-- PHASE181_FINAL_CLOSEOUT_20261204 -->
+
+## Phase 181 — 完成群カタログと先行群証明の閲覧機能（2026-12-04）
+
+Phase 180 の完成証明・数学的推論規則・文献 DB・群 DB・共通 Renderer を維持して、先行群の完成証明を辿る閲覧経路を追加した。
+
+- R1：HEAD `04a23899559f6e712121a7a85efc8a2411315f94` で33群を再検証。延べ52の型付き先行 DB 引用対応のうち35件が既測定の完成群へ接続可能、17件が測定範囲外。`PASS_PHASE181_R1_PRIOR_GROUP_EXPLORER_AUDIT`。
+- R2：`web_completed_group_catalog.py` と関連テストを追加。33群（非安定28、安定基点2、追加安定回帰3）の明示的・不変のカタログを実装し、範囲外を UNMEASURED とする。限定 pytest 31 passed in 6.27s。`PASS_PHASE181_R2_COMPLETED_GROUP_CATALOG`。反映 HEAD `145b638810aa4c00c6be8b5f431e67c0b650a06d`。
+- R3：`web_prior_group_proof_links.py` と関連テストを追加。実 ProofStep・引用所有・根の祖先・先行 DB 採用の再検証を経て、35件（24異なる行先）のリンク情報を投影。探索や証明段階を追加しない。限定 pytest 54 passed in 84.52s。`PASS_PHASE181_R3_TYPED_PRIOR_GROUP_PROOF_LINK`。反映 HEAD `da517cc67c4639cddab407c32d8afdb87cf5614f`。
+- R4：完成群一覧、引用位置のリンク、GET 直接閲覧、現行型付き結果の照合を実装。初回限定 pytest は72件合格・1件失敗（186.64秒）。失敗した旧 Flask テストの Mock は現在使用されない `search_group_structure_automatically()` を置換していた。適用前 R3 基準でも同一失敗を再現（1 failed in 6.05s）。
+- R4R1：`test_phase165_r52_r4_flask_connection.py::test_group_progress_runs_automatic_search_outside_112` を現行 `search_group_from_registered_goal()` の Mock へ訂正。未完成表示と探索回数・診断を検査し、R4 の製品コードを維持した。限定 pytest **73 passed in 181.91s**、`PASS_PHASE181_R4_WEB_NAVIGATION`。反映 HEAD `b684168e25a5c24262b6a26f793266824b6eaafa`（`181-4`）。ユーザーのブラウザ貼付内容で $(9,7)$ の R4 と $(8,7)$ の R2 にリンク、後者の R3 はリンクなしを確認した。実ブラウザの画素・クリック操作は独立測定していない。
+
+### R5 最終測定と全体 pytest
+
+2026-12-04、R1 の旧表示3モジュールを別プロセスで読み込んだ33群と現行の実 GET 33群を比較。探索33回・信頼境界33回、完成33群、延べ553 ProofStep・161出典、証明終了記号を含む非空本文359行。Markdown・引用所有・表示行等の比較は完全一致。未解決 Goal・対象群直接 GIVEN・未使用引用は各0。完成群一覧33リンク、先行 DB 引用52対応、リンク可能35対応（24行先）、測定範囲外17対応。`PASS_PHASE181_R5_MEASUREMENT`。リポジトリと保護対象ソースに変更なし。
+
+同一 HEAD で Phase 末尾の現行アクティブ `tests/` 全体 pytest を1回実施。**3890 passed in 287.28s (0:04:47)**、終了コード0、JUnit の失敗・エラー・スキップ各0。`PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`。Phase 180 の3844件に46件増加。R4R1 の限定73件は別枠で、全体件数に加算しない。ルートの訂正済みテストは `tests/` の収集範囲外だが限定検証に含む。旧 Phase 174 履歴専用 Source Guard 4件は現行アクティブ範囲外の既知失敗として維持する。
+
+R5 証拠（ローカル `r5_output_20261204_083452`）：summary SHA-256 `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`、measurement SHA-256 `66c038f69ce01c4d8d52fe84f040d6e0fdb48f3fb03a7c9aa8ef0057528deb82`、pytest.log SHA-256 `59acc2b4be5e82347500c79b3d91bee3f1535fdd99b478830c3757981485c73c`、JUnit XML SHA-256 `59a06ff83844b9c89647f3d58f108080a6707e332fa178da44b97ffb04bc5f35`、旧証明記録 SHA-256 `378fcadcb9d7cba1ee9ba1237229b276c574ee702226a12891d8480e4b93333c`、現行証明記録 SHA-256 `dd3ed80363f961cb73791b902ab8df443d2bed24383acfd4b281e96891ccee68`。主要5文書の更新はこの検証済み HEAD に対する文書のみの終了工程で行う。全体 pytest を再実行しない。
+
+Phase 181 の終了範囲は実測33群の閲覧機能・正規経路・現行アクティブテストである。新たな数学的完成群はない。次 Phase 182 は Render 試験デプロイ、Phase 183 は8-stem の出典優先の監査・証明構築とし、今回には含めない。

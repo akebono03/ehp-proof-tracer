@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from toda_conclusion_latex_renderer import render_repository_conclusion_latex
 from toda_human_readable_renderer import render_toda_public_group_relation_latex
 from toda_proof_narrative_renderer import render_toda_proof_statement_latex
@@ -239,6 +239,8 @@ class WebGroupProofView:
   ] = ()
   partial_result: bool = False
   abstract_structure_certified: bool = False
+  # Browsing metadata is deliberately outside the existing view comparison.
+  prior_group_links: tuple = field(default=(), compare=False)
 
   def __post_init__(
     self,
@@ -403,6 +405,15 @@ class WebGroupProofView:
         "outline and narrative modes require "
         "rendered_lines"
       )
+
+    if not isinstance(self.prior_group_links, tuple):
+      raise TypeError("prior_group_links must be a tuple")
+    if self.prior_group_links:
+      from web_prior_group_proof_links import PriorGroupProofLink
+      if self.partial_result or self.mode == "trace":
+        raise ValueError("prior group links require a complete narrative")
+      if not all(isinstance(link, PriorGroupProofLink) for link in self.prior_group_links):
+        raise TypeError("prior_group_links must contain PriorGroupProofLink values")
 
 def _group_proof_rule_name(
   proof_step,

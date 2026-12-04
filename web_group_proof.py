@@ -32,12 +32,14 @@ def build_standard_web_group_proof_view(
   *,
   goal=None,
   citation_source: str = "model",
+  require_catalog_match: bool = False,
 ) -> WebGroupProofView:
   """Render canonical Web proofs; reject unverifiable complete proof trees.
 
   Complete model narratives must cross the searched/screened proof boundary.
   Partial and explicitly requested legacy/trace routes retain their old APIs
-  without being marked as verified.
+  without being marked as verified. Catalog navigation also checks the current
+  exact typed DB conclusion, without supplying it as a new search goal.
   """
   query = TodaGroupQuery(n=n, k=k)
   domain = classify_toda_group_query_domain(query)
@@ -51,6 +53,14 @@ def build_standard_web_group_proof_view(
     raise ValueError("mode must be trace, outline, or narrative")
   if citation_source not in ("legacy", "model"):
     raise ValueError("citation_source must be legacy or model")
+  if type(require_catalog_match) is not bool:
+    raise TypeError("require_catalog_match must be a bool")
+  if require_catalog_match:
+    from web_completed_group_catalog import find_completed_group
+    if goal is not None or citation_source != "model" or mode == "trace":
+      raise ValueError("catalog navigation requires the ordinary verified proof route")
+    if find_completed_group(n, k) is None:
+      raise ValueError("Group is outside the measured completed catalog; use Group query.")
 
   from phase165_r55_nk_only_goal import search_group_from_registered_goal
   from phase165_r52_r3_web_adapter import build_partial_web_group_proof_view
@@ -71,6 +81,16 @@ def build_standard_web_group_proof_view(
     n=n, k=k, goal=goal, bridge=bridge,
     context_sink=search_contexts.append,
   )
+  if require_catalog_match:
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase169_r10e4_ordered_db_prior.db_prior import exact_prior_database_result
+    if result.target != query.target:
+      raise ValueError("Catalog search returned a different group target.")
+    if result.status is ProofSearchStatus.COMPLETE:
+      expected = exact_prior_database_result(n, k)
+      if (expected is None or type(result.conclusion) is not type(expected)
+          or result.conclusion != expected or result.open_goals):
+        raise ValueError("Current proof does not match the exact registered group result.")
   return build_screened_web_group_proof_view(
     result, bridge=bridge, search_contexts=search_contexts,
     max_depth=max_depth, mode=mode,
@@ -129,11 +149,18 @@ def build_screened_web_group_proof_view(
         result, model_bridge, citing_assertion_id=citing_id,
       )
   model = build_linked_proof_narrative_model(result, model_bridge)
+  adapter_kwargs = {}
+  if result.status is ProofSearchStatus.COMPLETE:
+    from web_prior_group_proof_links import project_prior_group_proof_links
+    links = project_prior_group_proof_links(result, model, screened_bridge=model_bridge)
+    if links:
+      adapter_kwargs["prior_group_links"] = links
   return build_partial_web_group_proof_view(
     result,
     max_depth=max_depth,
     mode=mode,
     narrative_model=model,
+    **adapter_kwargs,
   )
 
 
