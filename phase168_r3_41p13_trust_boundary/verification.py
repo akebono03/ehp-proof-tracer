@@ -23,6 +23,72 @@ class UnverifiedProofTree(ValueError):
     """A proposed proof tree has no valid screened and positioned derivation."""
 
 
+def verify_proof_forest(roots, accept_given, accept_hypothesis=None):
+    """Shared ancestry/replay mechanism; callers own their evidence policy.
+
+    The return counts are diagnostic, not a transferable certificate.
+    Group callers do not supply a hypothesis policy and reject those leaves.
+    """
+    checked: set[int] = set()
+    active: set[int] = set()
+    inference_count = 0
+    given_count = 0
+
+    def visit(step: ProofStep) -> None:
+        nonlocal inference_count, given_count
+        if not isinstance(step, ProofStep):
+            raise UnverifiedProofTree("a proof premise is not a ProofStep")
+        identity = id(step)
+        if identity in checked:
+            return
+        if identity in active:
+            raise UnverifiedProofTree("cyclic proof ancestry")
+        active.add(identity)
+        try:
+            if step.rule is ProofRule.GIVEN:
+                if step.premises:
+                    raise UnverifiedProofTree("GIVEN has unproved premises")
+                if not accept_given(step):
+                    raise UnverifiedProofTree("GIVEN is not screened, fixed and prior")
+                given_count += 1
+            elif step.rule is ProofRule.HYPOTHESIS and accept_hypothesis is not None:
+                if (step.premises or step.inference_rule is not None
+                        or step.foundational_reference is not None
+                        or not accept_hypothesis(step)):
+                    raise UnverifiedProofTree("HYPOTHESIS is not owned by this scope")
+            elif step.rule is ProofRule.INFERENCE:
+                if not isinstance(step.inference_rule, InferenceRule):
+                    raise UnverifiedProofTree("inference has no typed rule")
+                for premise in step.premises:
+                    visit(premise)
+                try:
+                    matches = find_inference_matches_for_rule(
+                        step.inference_rule, step.premises
+                    )
+                    accepted = any(
+                        len(match.premises) == len(step.premises)
+                        and all(a is b for a, b in zip(match.premises, step.premises))
+                        and type(derived.conclusion) is type(step.conclusion)
+                        and derived.conclusion == step.conclusion
+                        for match in matches
+                        for derived in (apply_inference_match(match),)
+                    )
+                except (TypeError, ValueError, AttributeError, IndexError) as exc:
+                    raise UnverifiedProofTree("inference replay failed") from exc
+                if not accepted:
+                    raise UnverifiedProofTree("inference has no matching derivation")
+                inference_count += 1
+            else:
+                raise UnverifiedProofTree("unsupported proof-step origin")
+            checked.add(identity)
+        finally:
+            active.remove(identity)
+
+    for step in roots:
+        visit(step)
+    return inference_count, given_count
+
+
 def verify_proof_tree_for_narrative(
     result: PartialProofResult,
     bridge: RegistryBridgeResult,
@@ -73,93 +139,45 @@ def verify_proof_tree_for_narrative(
         )
         return source_group is not None and source_group == target_group
 
-    checked: set[int] = set()
-    active: set[int] = set()
-    inference_count = 0
-    given_count = 0
+    def accept_given(step):
+        # R10E4: the DB assumption is authenticated by a fresh
+        # exact-row read and the target-dependent lexicographic gate.
+        # It is NOT promoted to a Toda FIXED_STATEMENT.
+        from phase169_r10e4_ordered_db_prior.db_prior import verified_db_step
+        accepted = verified_db_step(
+            step, proof_target=result.conclusion, bridge=bridge,
+        )
+        for link in bridge.proof_links:
+            if link.step is None or link.step != step:
+                continue
+            assertion = bridge.registry.assertion(link.assertion_id)
+            if (assertion.origin is AssertionOrigin.FIXED_STATEMENT
+                    and type(assertion.content) is type(step.conclusion)
+                    and assertion.content == step.conclusion
+                    and (
+                        (
+                            derived_target_without_citing_id
+                            and bridge.registry.reference(
+                                assertion.reference_id
+                            ).publication_position is not None
+                            and assertion.content != result.conclusion
+                            and not _same_group_as_derived_target(
+                                assertion.content, result.conclusion
+                            )
+                        )
+                        or (
+                            not derived_target_without_citing_id
+                            and precedes_citing_assertion(
+                                bridge, link.assertion_id,
+                                citing_assertion_id,
+                            )
+                        )
+                    )):
+                accepted = True
+                break
+        return accepted
 
-    def visit(step: ProofStep) -> None:
-        nonlocal inference_count, given_count
-        if not isinstance(step, ProofStep):
-            raise UnverifiedProofTree("a proof premise is not a ProofStep")
-        identity = id(step)
-        if identity in checked:
-            return
-        if identity in active:
-            raise UnverifiedProofTree("cyclic proof ancestry")
-        active.add(identity)
-        try:
-            if step.rule is ProofRule.GIVEN:
-                if step.premises:
-                    raise UnverifiedProofTree("GIVEN has unproved premises")
-                # R10E4: the DB assumption is authenticated by a fresh
-                # exact-row read and the target-dependent lexicographic gate.
-                # It is NOT promoted to a Toda FIXED_STATEMENT.
-                from phase169_r10e4_ordered_db_prior.db_prior import verified_db_step
-                accepted = verified_db_step(
-                    step, proof_target=result.conclusion, bridge=bridge,
-                )
-                for link in bridge.proof_links:
-                    if link.step is None or link.step != step:
-                        continue
-                    assertion = bridge.registry.assertion(link.assertion_id)
-                    if (assertion.origin is AssertionOrigin.FIXED_STATEMENT
-                            and type(assertion.content) is type(step.conclusion)
-                            and assertion.content == step.conclusion
-                            and (
-                                (
-                                    derived_target_without_citing_id
-                                    and bridge.registry.reference(
-                                        assertion.reference_id
-                                    ).publication_position is not None
-                                    and assertion.content != result.conclusion
-                                    and not _same_group_as_derived_target(
-                                        assertion.content, result.conclusion
-                                    )
-                                )
-                                or (
-                                    not derived_target_without_citing_id
-                                    and precedes_citing_assertion(
-                                        bridge, link.assertion_id,
-                                        citing_assertion_id,
-                                    )
-                                )
-                            )):
-                        accepted = True
-                        break
-                if not accepted:
-                    raise UnverifiedProofTree("GIVEN is not screened, fixed and prior")
-                given_count += 1
-            elif step.rule is ProofRule.INFERENCE:
-                if not isinstance(step.inference_rule, InferenceRule):
-                    raise UnverifiedProofTree("inference has no typed rule")
-                for premise in step.premises:
-                    visit(premise)
-                try:
-                    matches = find_inference_matches_for_rule(
-                        step.inference_rule, step.premises
-                    )
-                    accepted = any(
-                        len(match.premises) == len(step.premises)
-                        and all(a is b for a, b in zip(match.premises, step.premises))
-                        and type(derived.conclusion) is type(step.conclusion)
-                        and derived.conclusion == step.conclusion
-                        for match in matches
-                        for derived in (apply_inference_match(match),)
-                    )
-                except (TypeError, ValueError, AttributeError, IndexError) as exc:
-                    raise UnverifiedProofTree("inference replay failed") from exc
-                if not accepted:
-                    raise UnverifiedProofTree("inference has no matching derivation")
-                inference_count += 1
-            else:
-                raise UnverifiedProofTree("unsupported proof-step origin")
-            checked.add(identity)
-        finally:
-            active.remove(identity)
-
-    for step in result.proven_steps:
-        visit(step)
+    inference_count, given_count = verify_proof_forest(result.proven_steps, accept_given)
     if result.status is ProofSearchStatus.COMPLETE:
         if result.conclusion is None or not any(
             type(step.conclusion) is type(result.conclusion)
