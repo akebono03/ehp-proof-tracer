@@ -1,0 +1,168 @@
+"""Scoped conditional statement proofs on the existing recursive search.
+
+Only trusted application code may construct a scope/provider. This is not a
+certificate for arbitrary caller-defined mathematical inference rules.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from phase163_r4_registry_bridge import RegistryBridgeResult
+from phase166_r3c_publication_order import precedes_citing_assertion
+from proof import ProofRule, ProofStep
+from unified_statement_registry import AssertionOrigin
+
+
+def same_statement(a, b):
+    return type(a) is type(b) and a == b
+
+
+@dataclass(frozen=True, eq=False)
+class StatementProofScope:
+    citing_assertion_id: str
+    hypotheses: tuple[object, ...]
+    conclusions: tuple[object, ...]
+    _hypothesis_steps: tuple[ProofStep, ...] = field(init=False, repr=False)
+
+    def __post_init__(self):
+        if not isinstance(self.citing_assertion_id, str) or not self.citing_assertion_id.strip():
+            raise ValueError("a positioned statement identity is required")
+        for values in (self.hypotheses, self.conclusions):
+            if not isinstance(values, tuple):
+                raise TypeError("hypotheses and conclusions must be tuples")
+            if any(value is None or isinstance(value, ProofStep) for value in values):
+                raise ValueError("invalid statement")
+            if any(same_statement(a, b) for i, a in enumerate(values) for b in values[:i]):
+                raise ValueError("duplicate statement")
+        if not self.conclusions:
+            raise ValueError("at least one conclusion is required")
+        if any(self.is_conclusion(h) for h in self.hypotheses):
+            raise ValueError("a target conclusion cannot be a hypothesis")
+        object.__setattr__(self, "_hypothesis_steps", tuple(
+            ProofStep(conclusion=h, premises=(), rule=ProofRule.HYPOTHESIS)
+            for h in self.hypotheses
+        ))
+
+    def is_conclusion(self, value):
+        return any(same_statement(value, goal) for goal in self.conclusions)
+
+    def hypothesis_step(self, value):
+        return next((step for step in self._hypothesis_steps
+                     if same_statement(step.conclusion, value)), None)
+
+    def owns_hypothesis(self, step):
+        return any(step is h for h in self._hypothesis_steps)
+
+    def validate(self, bridge):
+        if not isinstance(bridge, RegistryBridgeResult):
+            raise TypeError("bridge must be RegistryBridgeResult")
+        anchor = bridge.registry.assertion(self.citing_assertion_id)
+        reference = bridge.registry.reference(anchor.reference_id)
+        if reference.publication_position is None or reference.publication_order_domain is None:
+            raise ValueError("statement anchor must have a publication position and domain")
+
+    def source_allowed(self, bridge, assertion_id):
+        """Prior fixed sources only, with registered dependencies screened.
+
+        Missing dependency metadata is not a claim of mathematical independence.
+        Reject explicit missing dependencies, cycles and target-related aliases.
+        """
+        anchor = bridge.registry.assertion(self.citing_assertion_id)
+        target_ref = bridge.registry.reference(anchor.reference_id)
+        active = set()
+        checked = set()
+
+        def visit(key):
+            if key in active:
+                return False
+            if key in checked:
+                return True
+            try:
+                a = bridge.registry.assertion(key)
+                ref = bridge.registry.reference(a.reference_id)
+            except KeyError:
+                return False
+            if (a.origin is not AssertionOrigin.FIXED_STATEMENT
+                    or a.reference_id == anchor.reference_id
+                    or (ref.locator == target_ref.locator
+                        and ref.publication_order_domain == target_ref.publication_order_domain)
+                    or self.is_conclusion(a.content)
+                    or not precedes_citing_assertion(bridge, key, self.citing_assertion_id)):
+                return False
+            active.add(key)
+            try:
+                if not all(visit(dep) for dep in a.dependencies):
+                    return False
+                checked.add(key)
+                return True
+            finally:
+                active.remove(key)
+
+        return visit(assertion_id)
+
+    def given_steps(self, bridge, goal):
+        if self.is_conclusion(goal):
+            return ()
+        options = []
+        for a in bridge.registry._assertions.values():
+            if not same_statement(a.content, goal) or not self.source_allowed(bridge, a.assertion_id):
+                continue
+            links = tuple(x for x in bridge.proof_links if x.assertion_id == a.assertion_id)
+            if len(links) != 1 or links[0].step is None:
+                continue
+            step = links[0].step
+            if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
+                    or step.premises or step.inference_rule is not None
+                    or not same_statement(step.conclusion, goal)):
+                raise ValueError("invalid scoped source proof link")
+            options.append(step)
+        return tuple(options)
+
+
+@dataclass(frozen=True)
+class StatementProof:
+    scope: StatementProofScope
+    roots: tuple[ProofStep, ...]
+
+
+def verify_statement_proof(result, bridge, *, scope):
+    """Bind every root and hypothesis to the original task; replay shared rules."""
+    from phase168_r3_41p13_trust_boundary.verification import (
+        UnverifiedProofTree, verify_proof_forest,
+    )
+    if not isinstance(result, StatementProof) or result.scope is not scope:
+        raise UnverifiedProofTree("statement proof scope mismatch")
+    if not isinstance(scope, StatementProofScope):
+        raise TypeError("scope must be StatementProofScope")
+    scope.validate(bridge)
+    if not isinstance(result.roots, tuple) or len(result.roots) != len(scope.conclusions):
+        raise UnverifiedProofTree("statement conclusions missing or extra")
+    for root, goal in zip(result.roots, scope.conclusions):
+        if (not isinstance(root, ProofStep) or root.rule is not ProofRule.INFERENCE
+                or not same_statement(root.conclusion, goal)):
+            raise UnverifiedProofTree("statement root must infer the exact conclusion")
+
+    def accept_given(step):
+        options = scope.given_steps(bridge, step.conclusion)
+        return len(options) == 1 and options[0] is step
+
+    return verify_proof_forest(result.roots, accept_given, scope.owns_hypothesis)
+
+
+def reconstruct_statement_proof(scope, bridge, expansion_provider):
+    """Use first-success backward search for each declared conclusion.
+
+    An unresolved conclusion raises RegisteredGoalUnresolved; no partial result
+    is promoted to a complete conditional proof.
+    """
+    from phase165_r3_recursive_search import reconstruct_registered_goal
+    if not isinstance(scope, StatementProofScope):
+        raise TypeError("scope must be StatementProofScope")
+    scope.validate(bridge)
+    roots = tuple(reconstruct_registered_goal(
+        goal, bridge, scope.citing_assertion_id, expansion_provider,
+        lookup_mode="typed_reference_publication", statement_scope=scope,
+    ) for goal in scope.conclusions)
+    result = StatementProof(scope, roots)
+    verify_statement_proof(result, bridge, scope=scope)
+    return result

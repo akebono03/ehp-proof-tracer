@@ -104,6 +104,7 @@ class ProofRule(Enum):
   KERNEL_COMPUTATION = "kernel_computation"
   IMAGE_COMPUTATION = "image_computation"
   COKERNEL_COMPUTATION = "cokernel_computation"
+  HYPOTHESIS = "hypothesis"
 
 
 @dataclass(frozen=True)

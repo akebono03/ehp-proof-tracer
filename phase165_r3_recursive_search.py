@@ -14,6 +14,7 @@ from phase164_r8_proofstep_factory import derive_inference_proof_step
 from proof import ProofStep, ProofRule, find_inference_matches_for_rule
 from phase165_r6_2_r4_r8_dedup import append_unique_verified_derivation
 from unified_statement_registry import AssertionOrigin
+from statement_proof_scope import StatementProofScope
 
 
 class RegisteredGoalUnresolved(ValueError):
@@ -25,6 +26,7 @@ class GoalExpansion:
     rule: object
     subgoals: tuple[object, ...]
 
+
 @dataclass(frozen=True)
 class SourceBoundGoal:
     """Require an inferred conclusion derived from this specific cited source.
@@ -34,7 +36,6 @@ class SourceBoundGoal:
     """
     conclusion: object
     source: object
-
 
 
 def _typed_reference_steps(bridge: RegistryBridgeResult, goal: object) -> tuple[ProofStep, ...]:
@@ -70,11 +71,13 @@ def reconstruct_registered_goal(
     lookup_mode: str = "legacy",
     progress_observer: Callable[[str, object, ProofStep | None], None] | None = None,
     completed_internal_proofs: tuple = (),
+    statement_scope: StatementProofScope | None = None,
 ) -> ProofStep:
     """Return the first completed, checked proof in deterministic proposal order.
 
     Existing citation gates and scoped obligations are unchanged. Distinct
     eligible direct reference links remain ambiguous and fail closed.
+    Statement scopes admit only their own hypotheses and screened fixed sources.
     """
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
@@ -87,6 +90,14 @@ def reconstruct_registered_goal(
     if progress_observer is not None and not callable(progress_observer):
         raise TypeError("progress_observer must be callable or None")
     bridge.registry.assertion(citing_assertion_id)
+    if statement_scope is not None:
+        if not isinstance(statement_scope, StatementProofScope):
+            raise TypeError("statement_scope must be StatementProofScope")
+        statement_scope.validate(bridge)
+        if (lookup_mode != "typed_reference_publication" or verified_assertion_ids
+                or completed_internal_proofs or citing_assertion_id != statement_scope.citing_assertion_id
+                or not statement_scope.is_conclusion(goal)):
+            raise ValueError("invalid scoped search configuration")
     active: list[object] = []
     solved: list[tuple[object, ProofStep]] = []
 
@@ -102,6 +113,9 @@ def reconstruct_registered_goal(
     from phase176_r3r46r1_prior_group_availability.pruning import contradiction_witness
 
     def contradicted(target: object) -> bool:
+        if statement_scope is not None:
+            # The group-specific pruning gate has not been reviewed for scopes.
+            return False
         return contradiction_witness(
             target, bridge=bridge, citing_id=citing_assertion_id,
             lookup_mode=lookup_mode, verified_assertion_ids=verified_assertion_ids,
@@ -124,6 +138,11 @@ def reconstruct_registered_goal(
                 # A scoped obligation MUST derive its conclusion by inference
                 # using the cited source. Never reuse a direct GIVEN or alias.
                 options = []
+            elif statement_scope is not None:
+                hypothesis = statement_scope.hypothesis_step(target)
+                if hypothesis is not None:
+                    return accept(target, hypothesis)
+                options = list(statement_scope.given_steps(bridge, target))
             elif lookup_mode == "typed_reference_publication":
                 from phase166_r3c_publication_order import precedes_citing_assertion
                 options = []
@@ -156,7 +175,7 @@ def reconstruct_registered_goal(
                 options = [x.proof_step for x in candidates if x.proof_step is not None]
             # R10E4: earlier DB results may be adopted premises; do not
             # manufacture a Toda citation from a database result.
-            if (not bound and not options and lookup_mode in
+            if (statement_scope is None and not bound and not options and lookup_mode in
                     ("typed_reference", "typed_reference_ordered", "typed_reference_publication")):
                 from phase169_r10e4_ordered_db_prior.db_prior import admitted_db_step
                 db_step = admitted_db_step(actual, proof_target=goal, bridge=bridge)
@@ -173,7 +192,7 @@ def reconstruct_registered_goal(
                     ("typed_reference", "typed_reference_ordered", "typed_reference_publication")
                     and options):
                 return accept(target, options[0])
-            if not bound and lookup_mode == "typed_reference_publication" and not options:
+            if statement_scope is None and not bound and lookup_mode == "typed_reference_publication" and not options:
                 from phase169_r3n_prior_result_alias import resolve_prior_result_alias_step
                 alias_step = resolve_prior_result_alias_step(
                     target, bridge, citing_assertion_id,
@@ -206,6 +225,10 @@ def reconstruct_registered_goal(
                 try:
                     premises = tuple(resolve(child) for child in expansion.subgoals)
                 except RegisteredGoalUnresolved:
+                    continue
+                if statement_scope is not None and bound and any(
+                    p.rule is not ProofRule.GIVEN for p in premises
+                ):
                     continue
                 matches = tuple(
                     match for match in find_inference_matches_for_rule(expansion.rule, premises)
