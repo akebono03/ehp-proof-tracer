@@ -171,7 +171,7 @@ def _project_certified_general_reference_body(assertion: object, registry: objec
         )
     return None
 
-def project_reference_bodies(registry, assertion_ids):
+def project_reference_bodies(registry, assertion_ids, *, scoped=False):
     """Project only cited, typed source statements, including registered composite fields.
 
     Composite expansion follows the assertion's registered field scope. It does
@@ -345,10 +345,11 @@ def project_reference_bodies(registry, assertion_ids):
                 sentence = project_cited_universal_toda_reference_body(
                     assertion, registry, statement,
                 )
-            if sentence is None:
+            if sentence is None and not scoped:
                 sentence = typed_sentence(statement, None)
             if sentence is None:
-                latex, fallback = _group_proof_statement_latex(statement)
+                latex, fallback = (_group_proof_statement_latex(statement, scoped=True)
+                                   if scoped else _group_proof_statement_latex(statement))
                 if latex is not None and fallback is None:
                     sentence = "$" + latex + "$."
             if (sentence is not None and r"\pi_{n}^{n}" in sentence

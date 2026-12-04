@@ -717,45 +717,9 @@
             id="group-proof-rendered-lines"
             data-proof-mode="{{ group_proof_view.mode }}"
           >
-            {% for line in group_proof_view.rendered_lines %}
-              {% if line.kind == "heading" %}
-                <h4>
-                  {{ line.prefix }}
-                </h4>
-              {% elif line.kind == "separator" %}
-                <hr class="group-proof-section-separator">
-              {% else %}
-                <div
-                  class="group-proof-rendered-line"
-                  style="margin-left: {{ line.indent_level * 2 }}em;"
-                >
-                  {% for segment in line.segments %}
-                    {% if segment.kind == "text" %}
-                      <span>{{ segment.value }}</span>
-                    {% elif segment.kind == "strong" %}
-                      <strong>{{ segment.value }}</strong>
-                    {% elif segment.kind == "inline_math" %}
-                      <span
-                        class="group-proof-rendered-math group-proof-rendered-inline-math"
-                        data-latex="{{ segment.value }}"
-                      >{{ segment.value }}</span>
-                    {% elif segment.kind == "display_math" %}
-                      <div
-                        class="group-proof-rendered-math group-proof-rendered-display-math"
-                        data-latex="{{ segment.value }}"
-                      >{{ segment.value }}</div>
-                    {% endif %}
-                  {% endfor %}
-                  {% for link in prior_group_link_rows.get(loop.index0, ()) %}
-                    <a class="prior-group-proof-link"
-                       data-citation-number="{{ link.citation_number }}"
-                       data-step-index="{{ link.step_index }}"
-                       data-n="{{ link.n }}" data-k="{{ link.k }}"
-                       href="{{ url_for('index', n=link.n, k=link.k) }}#group-proof-heading">View group proof (n={{ link.n }}, k={{ link.k }})</a>
-                  {% endfor %}
-                </div>
-              {% endif %}
-            {% endfor %}
+            {% with rendered_lines=group_proof_view.rendered_lines %}
+              {% include 'proof_rendered_lines.html' %}
+            {% endwith %}
           </div>
         {% endif %}
       </section>

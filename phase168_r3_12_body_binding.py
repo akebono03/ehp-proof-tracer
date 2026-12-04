@@ -4,6 +4,11 @@ This module never infers citations from mathematical text or rule names.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from statement_proof_scope import StatementProof
+
 from dataclasses import dataclass
 
 from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
@@ -21,7 +26,7 @@ class NarrativeBodyLine:
 
 
 def build_narrative_body_lines(
-    result: PartialProofResult,
+    result: PartialProofResult | StatementProof,
     model: ProofNarrativeModel,
 ) -> tuple[NarrativeBodyLine, ...]:
     """Bind renderable conclusions to their exact Proof Tree citation indices.
@@ -29,15 +34,28 @@ def build_narrative_body_lines(
     Unrenderable conclusions are not replaced with guessed prose. Citation
     membership is validated in both directions; a malformed model fails closed.
     """
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    from statement_proof_scope import StatementProof
+    from phase168_r3_3_proof_narrative_model import scoped_narrative_indices
+    scoped = isinstance(result, StatementProof)
+    if not scoped and not isinstance(result, PartialProofResult):
+        raise TypeError("result must be PartialProofResult or StatementProof")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
-    if model.steps != verified_narrative_steps(result):
+    expected = verified_narrative_steps(result)
+    if scoped:
+        if tuple(map(id, model.steps)) != tuple(map(id, expected)):
+            raise ValueError("scoped model must retain exact proof identities")
+        roots, hypotheses = scoped_narrative_indices(result, expected)
+        if (model.root_indices != roots or model.hypothesis_indices != hypotheses
+                or model.root_index is not None or model.target is not None
+                or model.status is not ProofSearchStatus.COMPLETE
+                or model.open_goals or model.diagnostics or model.abstract_structure is not None):
+            raise ValueError("scoped model does not match the verified result")
+    elif model.steps != expected:
         raise ValueError("model steps must match the verified searched and certified trees")
     if len(model.step_citation_numbers) != len(model.steps):
         raise ValueError("step citation mapping has the wrong length")
-    if result.status is ProofSearchStatus.COMPLETE and model.root_index is None:
+    if not scoped and result.status is ProofSearchStatus.COMPLETE and model.root_index is None:
         raise ValueError("complete result requires a root step")
     if model.root_index is not None and not 0 <= model.root_index < len(model.steps):
         raise ValueError("root step index is invalid")
@@ -60,11 +78,15 @@ def build_narrative_body_lines(
         for number in numbers:
             if number not in known or index not in known[number].step_indices:
                 raise ValueError("step cites a missing or unrelated source")
-        latex, fallback_type = _group_proof_statement_latex(step.conclusion)
+        latex, fallback_type = (_group_proof_statement_latex(step.conclusion, scoped=True)
+                                if scoped else _group_proof_statement_latex(step.conclusion))
         if latex is None or fallback_type is not None:
+            if scoped and index in roots + hypotheses:
+                raise ValueError("scoped hypothesis or conclusion is not renderable")
             continue
         role = "given" if step.rule is ProofRule.GIVEN else (
-            "root" if index == model.root_index else "inference"
+            "hypothesis" if scoped and index in hypotheses else
+            "root" if (index in roots if scoped else index == model.root_index) else "inference"
         )
         lines.append(NarrativeBodyLine(index, latex, numbers, role))
     return tuple(lines)

@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from statement_proof_scope import StatementProof
 from homotopy_groups import TodaPrimaryGroup
 
 from phase165_r52_partial_proof import CertifiedAbstractStructure, PartialProofResult, ProofSearchStatus
@@ -30,6 +34,10 @@ class ProofNarrativeModel:
     open_goals: tuple[object, ...] = ()
     diagnostics: tuple[str, ...] = ()
     abstract_structure: CertifiedAbstractStructure | None = None
+    # Group callers keep the original single-root API; scoped proofs carry
+    # the exact ordered roots and declared hypotheses separately.
+    root_indices: tuple[int, ...] = ()
+    hypothesis_indices: tuple[int, ...] = ()
 
 
 def root_ancestor_step_indices(
@@ -59,15 +67,43 @@ def root_ancestor_step_indices(
     return frozenset(visited)
 
 
-def verified_narrative_steps(result: PartialProofResult) -> tuple[ProofStep, ...]:
+def verified_narrative_steps(result: PartialProofResult | StatementProof) -> tuple[ProofStep, ...]:
     """Join actual searched steps and a separately certified tree without inference.
 
     Search results remain immutable. A certified inference root contributes its
     actual guarded ancestry once, with original ProofStep identities retained.
     The returned sequence is presentation data, never a named proof result.
     """
+    from statement_proof_scope import StatementProof
+    if isinstance(result, StatementProof):
+        # The Web handoff verifies the forest and scope first. This traversal
+        # is presentation only: no rule replay, synthesis or structural merge.
+        nodes = []
+        seen = set()
+        active = set()
+
+        def visit(step):
+            if not isinstance(step, ProofStep):
+                raise TypeError("invalid scoped proof step")
+            key = id(step)
+            if key in active:
+                raise ValueError("cyclic proof ancestry")
+            if key in seen:
+                return
+            active.add(key)
+            for premise in step.premises:
+                visit(premise)
+            active.remove(key)
+            seen.add(key)
+            nodes.append(step)
+
+        for root in result.roots:
+            visit(root)
+        for hypothesis in result.scope.hypotheses:
+            visit(result.scope.hypothesis_step(hypothesis))
+        return tuple(nodes)
     if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+        raise TypeError("result must be PartialProofResult or StatementProof")
     existing = list(result.proven_steps)
     structure = result.abstract_structure
     if structure is None:
@@ -84,8 +120,31 @@ def verified_narrative_steps(result: PartialProofResult) -> tuple[ProofStep, ...
     return tuple(existing)
 
 
+def scoped_narrative_indices(result, steps):
+    """Bind displayed root and hypothesis indices to exact scoped identities."""
+    from statement_proof_scope import StatementProof, same_statement
+    if not isinstance(result, StatementProof):
+        raise TypeError("expected StatementProof")
+    positions = {id(step): index for index, step in enumerate(steps)}
+    if len(positions) != len(steps) or len(result.roots) != len(result.scope.conclusions):
+        raise ValueError("invalid scoped narrative forest")
+    for root, goal in zip(result.roots, result.scope.conclusions):
+        if root.rule is not ProofRule.INFERENCE or not same_statement(root.conclusion, goal):
+            raise ValueError("scoped root does not match its conclusion")
+    roots = tuple(positions[id(root)] for root in result.roots)
+    hypotheses = tuple(positions[id(result.scope.hypothesis_step(h))]
+                       for h in result.scope.hypotheses)
+    if (not roots or len(set(roots)) != len(roots)
+            or set(roots) & set(hypotheses)):
+        raise ValueError("invalid scoped narrative roots")
+    if any(step.rule is ProofRule.HYPOTHESIS and not result.scope.owns_hypothesis(step)
+           for step in steps):
+        raise ValueError("foreign scoped hypothesis")
+    return roots, hypotheses
+
+
 def build_proof_narrative_model(
-    result: PartialProofResult,
+    result: PartialProofResult | StatementProof,
     *,
     registry: UnifiedStatementRegistry | None = None,
     proof_links: tuple[ProofStepLink, ...] = (),
@@ -97,8 +156,10 @@ def build_proof_narrative_model(
     remain eligible. Neither a root conclusion nor an unused registry assertion
     becomes a premise through this projection.
     """
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    from statement_proof_scope import StatementProof
+    scoped = isinstance(result, StatementProof)
+    if not scoped and not isinstance(result, PartialProofResult):
+        raise TypeError("result must be PartialProofResult or StatementProof")
     if registry is not None and not isinstance(registry, UnifiedStatementRegistry):
         raise TypeError("registry must be UnifiedStatementRegistry or None")
     if not isinstance(proof_links, tuple) or not all(
@@ -109,18 +170,24 @@ def build_proof_narrative_model(
         raise ValueError("registry is required for proof_links")
 
     steps = verified_narrative_steps(result)
-    root_index = next(
-        (i for i in range(len(steps) - 1, -1, -1)
-         if result.conclusion is not None and steps[i].conclusion == result.conclusion),
-        None,
-    )
-    # Complete proofs cite only the actual final-root ancestry. Preserve all
-    # steps and the full (including unrelated) verified search record.
-    citation_scope = (
-        root_ancestor_step_indices(steps, root_index)
-        if result.status is ProofSearchStatus.COMPLETE
-        else frozenset(range(len(steps)))
-    )
+    roots, hypotheses = (), ()
+    if scoped:
+        roots, hypotheses = scoped_narrative_indices(result, steps)
+        root_index = None
+        citation_scope = frozenset().union(*(root_ancestor_step_indices(steps, i) for i in roots))
+    else:
+        root_index = next(
+            (i for i in range(len(steps) - 1, -1, -1)
+             if result.conclusion is not None and steps[i].conclusion == result.conclusion),
+            None,
+        )
+        # Complete proofs cite only the actual final-root ancestry. Preserve all
+        # steps and the full (including unrelated) verified search record.
+        citation_scope = (
+            root_ancestor_step_indices(steps, root_index)
+            if result.status is ProofSearchStatus.COMPLETE
+            else frozenset(range(len(steps)))
+        )
     # Locator is the printed source position. Labels are presentation metadata,
     # not independent source identities. Exact matching avoids conflating nearby
     # propositions or components with different locators.
@@ -139,7 +206,7 @@ def build_proof_narrative_model(
         linked: list[tuple[LiteratureReference, str | None, str | None]] = []
         if registry is not None:
             for link in proof_links:
-                if link.step is None or link.step != step:
+                if link.step is None or (link.step is not step if scoped else link.step != step):
                     continue
                 assertion = registry.assertion(link.assertion_id)
                 entry = registry.reference(assertion.reference_id)
@@ -149,7 +216,8 @@ def build_proof_narrative_model(
 
         located = list(linked)
         inference_rule = step.inference_rule
-        if inference_rule is not None and inference_rule.literature_reference is not None:
+        if (inference_rule is not None and inference_rule.literature_reference is not None
+                and (not scoped or step.rule is ProofRule.GIVEN)):
             rule_reference = inference_rule.literature_reference
             rule_locator = rule_reference.locator or rule_reference.label
             # A registry heading may include a descriptive title following the
@@ -216,7 +284,8 @@ def build_proof_narrative_model(
             assertion_ids=tuple(assertion_ids[i]),
             reference_ids=tuple(reference_ids[i]),
             statement_bodies=(
-                project_reference_bodies(registry, tuple(assertion_ids[i]))
+                (project_reference_bodies(registry, tuple(assertion_ids[i]), scoped=True)
+                 if scoped else project_reference_bodies(registry, tuple(assertion_ids[i])))
                 or project_cited_proof_step_reference_bodies(
                     reference, tuple(steps[j] for j in associations[i]),
                 )
@@ -229,9 +298,11 @@ def build_proof_narrative_model(
         citations=citations,
         step_citation_numbers=tuple(per_step),
         root_index=root_index,
-        status=result.status,
-        target=result.target,
-        open_goals=result.open_goals,
-        diagnostics=result.diagnostics,
-        abstract_structure=result.abstract_structure,
+        status=ProofSearchStatus.COMPLETE if scoped else result.status,
+        target=None if scoped else result.target,
+        open_goals=() if scoped else result.open_goals,
+        diagnostics=() if scoped else result.diagnostics,
+        abstract_structure=None if scoped else result.abstract_structure,
+        root_indices=roots,
+        hypothesis_indices=hypotheses,
     )
