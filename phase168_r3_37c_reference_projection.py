@@ -75,6 +75,137 @@ def project_cited_proof_step_reference_bodies(
     return project_verified_cited_toda_given_reference_body(reference, cited_steps)
 
 
+def _project_reviewed_source_schema(assertion, registry, statement):
+    """Render the reviewed part of a registered source, never an entire chapter.
+
+    This is presentation only. No archive entry becomes a proof premise.
+    The canonical schema, locator, position and adopted text digest must agree.
+    """
+    scope = assertion.scope
+    if not (isinstance(scope, tuple) and len(scope) == 3
+            and scope[0] == 'reviewed adopted source schema'):
+        return None
+    from hashlib import sha256
+    from phase182_lemma52_hopf import (
+        REVIEWED, Toda21CompositionSchema, Toda26HopfBracketSchema,
+        Toda45SuspensionCompositionSchema,
+    )
+    from phase182_lemma52_double import (
+        DOUBLE_REVIEWED, Toda11CosetSchema, Toda12ZeroEntrySchema,
+        Toda13SuspensionSchema, Toda14CompositionSchema,
+        Toda37RepresentativeSchema,
+    )
+    from phase182_lemma52_closure import (
+        PRIMARY_ID, PRIMARY_DIGEST, Toda43PrimaryGroupDefinition,
+    )
+    from unified_statement_registry import AssertionKind, AssertionOrigin
+
+    reviewed = REVIEWED + DOUBLE_REVIEWED + (
+        (PRIMARY_ID.removeprefix('phase182:typed:'), '(4.3)', 6600,
+         PRIMARY_DIGEST, Toda43PrimaryGroupDefinition()),
+    )
+    matches = tuple(row for row in reviewed if row[0] == scope[1])
+    if len(matches) != 1:
+        return None
+    source_id, locator, position, digest, canonical = matches[0]
+    if (scope[2] != digest
+            or assertion.assertion_id != 'phase182:typed:' + source_id
+            or assertion.kind is not AssertionKind.STATEMENT
+            or assertion.origin is not AssertionOrigin.FIXED_STATEMENT
+            or assertion.dependencies or assertion.content is not statement
+            or type(statement) is not type(canonical) or statement != canonical):
+        return None
+    reference = registry.reference(assertion.reference_id)
+    if (reference.locator != locator or reference.publication_position != position
+            or reference.publication_order_domain is None):
+        return None
+    archives = tuple(entry for entry in registry.assertions_for(assertion.reference_id)
+                     if entry.origin is AssertionOrigin.SOURCE_ARCHIVE
+                     and isinstance(entry.content, dict)
+                     and entry.content.get('source_statement_id') == source_id)
+    if len(archives) != 1:
+        return None
+    archived = archives[0].content
+    source_text = archived.get('source_text')
+    if (not isinstance(source_text, str)
+            or archived.get('source_sha256') != digest
+            or archived.get('proof_eligible') is not False
+            or sha256(source_text.encode('utf-8')).hexdigest() != digest):
+        return None
+
+    if type(statement) is Toda26HopfBracketSchema:
+        return (
+            r'$\alpha\in[K,S^m]$, $\beta\in\pi_k(K)$, '
+            r'$\gamma\in\pi_i(S^k)$ とする.' '\n'
+            r'$E(\alpha\circ\beta)=\beta\circ\gamma=0$ のとき,' '\n'
+            r'$H\{E\alpha,E\beta,E\gamma\}_1='
+            r'-\Delta^{-1}(\alpha\circ\beta)\circ E^2\gamma$.'
+        )
+    if type(statement) is Toda45SuspensionCompositionSchema:
+        return (
+            r'$n=2,4,8$ のとき, 任意の $i$ に対して,' '\n'
+            r'$E:\pi_{i-1}(S^{n-1})\to\pi_i(S^n)$ は単射である.' '\n'
+            r'任意の整数 $r$ と $\beta\in\pi_{i-1}(S^{n-1})$ に対して,' '\n'
+            r'$(r\iota_{n-1})\circ\beta=r\beta$.'
+        )
+    if type(statement) is Toda21CompositionSchema:
+        return (
+            r'合成が定義されるとき,' '\n'
+            r'$\alpha\circ(\beta_1\pm\beta_2)='
+            r'\alpha\circ\beta_1\pm\alpha\circ\beta_2$.' '\n'
+            r'$(\alpha_1\pm\alpha_2)\circ E\beta='
+            r'\alpha_1\circ E\beta\pm\alpha_2\circ E\beta$.'
+        )
+    if type(statement) is Toda13SuspensionSchema:
+        return (
+            r'懸垂に関する条項: $n\ge0$ に対して,' '\n'
+            r'$-E\{\alpha,E^n\beta,E^n\gamma\}_n'
+            r'\subset\{E\alpha,E^{n+1}\beta,E^{n+1}\gamma\}_{n+1}$.'
+        )
+    if type(statement) is Toda14CompositionSchema:
+        return (
+            r'$\alpha\circ E^n\beta=\beta\circ\gamma='
+            r'\gamma\circ\delta=0$ のとき,' '\n'
+            r'$\{\alpha,E^n\beta,E^n\gamma\}_n\circ E^{n+1}\delta'
+            r'=(-1)^{n+1}\alpha\circ E^n\{\beta,\gamma,\delta\}$.'
+        )
+    if type(statement) is Toda37RepresentativeSchema:
+        return (
+            r'$r\equiv2\pmod{4}$ の場合のみを引用する.' '\n'
+            r'整数 $r$ と $\beta\in\pi_{m+k}(S^m)$, '
+            r'$k>0$, $r\beta=0$ に対して,' '\n'
+            r'$E\beta\circ\eta_{m+k+1}\in'
+            r'\{r\iota_{m+1},E\beta,r\iota_{m+k+1}\}_1$.' '\n'
+            r'ここで $\eta_{m+k+1}$ は '
+            r'$\pi_{m+k+2}(S^{m+k+1})\cong\mathbb{Z}/2$ の生成元である.'
+        )
+    if type(statement) is Toda12ZeroEntrySchema:
+        return (
+            r'0) の条項を引用する.' '\n'
+            r'定義された Toda bracket において '
+            r'$\alpha,\beta,\gamma$ のいずれかが $0$ ならば,' '\n'
+            r'$0\in\{\alpha,E^n\beta,E^n\gamma\}_n$.'
+        )
+    if type(statement) is Toda11CosetSchema:
+        return (
+            r'$n>0$ の場合を引用する.' '\n'
+            r'定義された $\{\alpha,E^n\beta,E^n\gamma\}_n$ は '
+            r'$[E^{n+1}W,Z]$ の中で次の部分群の剰余類である.' '\n'
+            r'$[E^{n+1}X,Z]\circ E^{n+1}\gamma'
+            r'+\alpha\circ E^n([EW,Y])$.'
+        )
+    if type(statement) is Toda43PrimaryGroupDefinition:
+        return (
+            r'$\pi_i(S^n;2)$ を通常のホモトピー群の $2$-primary 成分とする.' '\n'
+            r'$\pi_i^n:=\begin{cases}'
+            r'\pi_n(S^n)&i=n,\\'
+            r'E^{-1}(\pi_{2n}(S^{n+1};2))&i=2n-1,\\'
+            r'\pi_i(S^n;2)&i\ne n,2n-1'
+            r'\end{cases}$.'
+        )
+    return None
+
+
 def _project_certified_general_reference_body(assertion: object, registry: object,
                                          statement: object) -> str | None:
     """Show already-cited general laws when source identity and typed data agree."""
@@ -104,6 +235,10 @@ def _project_certified_general_reference_body(assertion: object, registry: objec
             or not isinstance(reference.publication_position, int)
             or reference.publication_position <= 0):
         return None
+
+    reviewed_sentence = _project_reviewed_source_schema(assertion, registry, statement)
+    if reviewed_sentence is not None:
+        return reviewed_sentence
 
     if type(statement) is CitedFamilyAnnihilator:
         if (statement != CitedFamilyAnnihilator(
