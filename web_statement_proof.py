@@ -87,50 +87,30 @@ def _source_locator(bridge, key):
 
 
 def _project_verified_forest(result, bridge, scope, model, inference_count, given_count):
-    """Display-only sharing by conclusion, origin, exact ordered premises and rule label.
+    """Build the detailed trace from the same scoped display projection as prose.
 
-    Does not modify or replace any ProofStep. Separate rules with different
-    explanations or citations are not merged. The R7 measured counts are
-    checked on this single measured task before publication.
+    Verify every actual GIVEN identity and the R7 measured source/count contract
+    before publishing. No original ProofStep or premise is replaced.
     """
+    from phase168_r3_29_order_projection import project_scoped_step_representatives
+
     positions = {id(step): index for index, step in enumerate(model.steps)}
     numbers_by_identity = {key: model.step_citation_numbers[index] for key, index in positions.items()}
-    nodes, parent_rows, source_rows, by_identity, buckets = [], [], [], {}, {}
-    active = set()
-
-    def visit(step):
-        identity = id(step)
-        if identity in by_identity:
-            return by_identity[identity]
-        if identity in active:
-            raise ValueError('cyclic proof ancestry')
-        active.add(identity)
-        parents = tuple(visit(p) for p in step.premises)
-        active.remove(identity)
-        source = None
+    sources = {}
+    for index, step in enumerate(model.steps):
         if step.rule is ProofRule.GIVEN:
             ids = tuple(link.assertion_id for link in bridge.proof_links if link.step is step)
             if len(ids) != 1 or not scope.source_allowed(bridge, ids[0]):
                 raise ValueError('invalid statement source')
-            source, = ids
-        rule = step.inference_rule
-        signature = (step.rule, type(step.conclusion), repr(step.conclusion), parents, source,
-                     rule.name if rule else None, rule.description if rule else None,
-                     repr(rule.literature_reference) if rule else None, numbers_by_identity[identity])
-        for old in buckets.get(signature, ()):
-            if nodes[old-1].conclusion == step.conclusion:
-                by_identity[identity] = old
-                return old
-        number = len(nodes) + 1
-        nodes.append(step)
-        parent_rows.append(parents)
-        source_rows.append(source)
-        buckets.setdefault(signature, []).append(number)
-        by_identity[identity] = number
-        return number
-
-    roots = tuple(visit(root) for root in result.roots)
-    source_ids = frozenset(k for k in source_rows if k is not None)
+            sources[index], = ids
+    representatives = project_scoped_step_representatives(model)
+    representative_indices = tuple(dict.fromkeys(representatives))
+    nodes = tuple(model.steps[index] for index in representative_indices)
+    number_by_index = {index: n for n, index in enumerate(representative_indices, 1)}
+    by_identity = {id(step): number_by_index[representatives[index]]
+                   for index, step in enumerate(model.steps)}
+    roots = tuple(by_identity[id(root)] for root in result.roots)
+    source_ids = frozenset(sources.values())
     if source_ids != _EXPECTED_SOURCES:
         raise ValueError('current proof sources differ from R7 measured proof')
     if (inference_count, given_count) != (204, 16):
@@ -139,7 +119,12 @@ def _project_verified_forest(result, bridge, scope, model, inference_count, give
     if distinct != 76 or sum(s.rule is ProofRule.HYPOTHESIS for s in nodes) != 3:
         raise ValueError('current proof projection differs from R7 measured proof')
     rows = []
-    for n, (step, parents, source) in enumerate(zip(nodes, parent_rows, source_rows), 1):
+    for n, index in enumerate(representative_indices, 1):
+        step = model.steps[index]
+        parents = tuple(by_identity[id(p)] for p in step.premises)
+        if any(parent >= n for parent in parents):
+            raise ValueError('invalid display premise order')
+        source = sources.get(index)
         rule = step.inference_rule
         if source is not None:
             text = _source_locator(bridge, source) + '（引用した型付き結果）'
@@ -151,8 +136,7 @@ def _project_verified_forest(result, bridge, scope, model, inference_count, give
         rows.append(StatementTraceRow(n, step.rule.value, latex, text,
                      parents, numbers_by_identity[id(step)],
                      repr(step.conclusion) if not latex else None))
-    # Every displayed mathematical conclusion is taken from an actual verified step.
-    return tuple(nodes), tuple(rows), roots, distinct
+    return nodes, tuple(rows), roots, distinct
 
 
 def build_standard_web_statement_proof_view(entry):

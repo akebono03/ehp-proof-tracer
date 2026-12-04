@@ -190,8 +190,14 @@ def render_model_backed_narrative_markdown(
         root_scope = frozenset().union(*(root_ancestor_step_indices(model.steps, i)
                                          for i in model.root_indices))
         chains = ()
-        order = tuple(entry.step_index for entry in project_narrative_order(model)
-                      if entry.step_index in root_scope)
+        from phase168_r3_29_order_projection import project_scoped_step_representatives
+        representatives = project_scoped_step_representatives(model)
+        # Every original premise precedes its consumer in the existing order.
+        # A representative is emitted at its first equivalent occurrence;
+        # all original indices and citation associations remain in the model.
+        order = tuple(dict.fromkeys(representatives[entry.step_index]
+                                    for entry in project_narrative_order(model)
+                                    if entry.step_index in root_scope))
         lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each

@@ -177,3 +177,56 @@ def project_narrative_order(
         for index in ordered
         if index not in suppressed_exactness
     )
+
+
+def project_scoped_step_representatives(model: ProofNarrativeModel) -> tuple[int, ...]:
+    """Map every scoped node to its first structurally equivalent display node.
+
+    The input is the verified identity-preserving postorder, not rendered text.
+    Keep all GIVEN and HYPOTHESIS identities separate, even when their typed
+    values compare equal. Share INFERENCE prose only when typed conclusions,
+    ordered premise representatives, citation numbers, and rule presentation
+    metadata agree. This is not equality of executable inference rules and
+    never changes or certifies a ProofStep.
+    """
+    from proof import ProofRule
+
+    if not isinstance(model, ProofNarrativeModel):
+        raise TypeError('model must be ProofNarrativeModel')
+    if not model.root_indices or model.root_index is not None:
+        raise ValueError('scoped narrative forest required')
+    if len(model.step_citation_numbers) != len(model.steps):
+        raise ValueError('invalid step citation map')
+    positions = {id(step): i for i, step in enumerate(model.steps)}
+    if len(positions) != len(model.steps):
+        raise ValueError('duplicate ProofStep identities')
+    representatives: list[int] = []
+    buckets: dict[tuple, list[int]] = {}
+    for index, step in enumerate(model.steps):
+        parents = tuple(positions.get(id(p)) for p in step.premises)
+        if any(p is None or p >= index for p in parents):
+            raise ValueError('scoped proof must be in exact identity postorder')
+        if step.rule is not ProofRule.INFERENCE or step.inference_rule is None:
+            representatives.append(index)
+            continue
+        rule = step.inference_rule
+        key = (
+            type(step.conclusion), repr(step.conclusion),
+            tuple(representatives[p] for p in parents),
+            rule.name, rule.description, repr(rule.literature_reference),
+            model.step_citation_numbers[index], step.note,
+            repr(step.foundational_reference),
+        )
+        match = None
+        for old in buckets.get(key, ()):
+            previous = model.steps[old]
+            if (previous.conclusion == step.conclusion
+                    and previous.foundational_reference == step.foundational_reference
+                    and previous.inference_rule.literature_reference == rule.literature_reference):
+                match = old
+                break
+        if match is None:
+            buckets.setdefault(key, []).append(index)
+            match = index
+        representatives.append(match)
+    return tuple(representatives)
