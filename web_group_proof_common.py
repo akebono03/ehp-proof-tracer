@@ -423,12 +423,125 @@ def _group_proof_rule_name(
 
   return proof_step.rule.value
 
+def _ordinary_group(dimension, sphere):
+    from toda_human_readable_renderer import _render_scalar_latex
+    return rf'\pi_{{{_render_scalar_latex(dimension)}}}(S^{{{_render_scalar_latex(sphere)}}})'
+
+
+def _bracket_projection(statement):
+    from toda_human_readable_renderer import render_toda_expression_latex
+    expr = render_toda_expression_latex
+    bracket = expr(statement.bracket)
+    if statement.bracket_suspension_exponent:
+        exponent = statement.bracket_suspension_exponent
+        bracket = ('E' if exponent == 1 else rf'E^{{{exponent}}}') + bracket
+    if statement.bracket_sign == -1:
+        bracket = '-' + bracket
+    return expr(statement.outer_left) + r'\circ\left(' + bracket + r'\right)'
+
+
+def _expression_latex(value):
+    from expression import Multiple
+    from toda_human_readable_renderer import render_toda_expression_latex, _render_scalar_latex
+    if isinstance(value, Multiple) and isinstance(value.expression, Multiple):
+        return _render_scalar_latex(value.coefficient) + r"\left(" + _expression_latex(value.expression) + r"\right)"
+    return render_toda_expression_latex(value)
+
+
+def _scoped_typed_statement_latex(statement):
+    """Use typed expressions and distinguish ordinary groups from Toda groups."""
+    from barratt_hilton_rules import HomotopyGroupMembershipStatement
+    from expression import Expression
+    from homotopy_groups import PrimaryComponentMembershipStatement, TodaPrimaryGroupMembershipStatement, TodaSuspensionMap, TodaDeltaMap
+    from phase165_r14_r6_generic_iso import MapInjective
+    from phase182_lemma52_hopf import HopfValueUpToSign
+    from phase182_lemma52_double import CaseClaim, DefinedBracket, UniversalGroupClaim, ProjectedBracketCoset, ProjectedBracketSingleton
+    from proof import Relation, RelationType
+    from toda_human_readable_renderer import render_toda_expression_latex, _render_scalar_latex
+    from toda_proof_narrative_renderer import render_toda_primary_group_latex
+    from toda_rules import (
+        TodaBracketMembershipStatement, TodaLemma52BracketCompositionMembershipStatement,
+        TodaLemma52BracketRepresentativeStatement, TodaProp26HopfBracketConsequenceStatement,
+        TodaDeltaPreimageUpToSignStatement, TodaDeltaImageUpToSignStatement,
+        TodaProp42ExactnessStatement,
+    )
+    expr = _expression_latex
+    group = render_toda_primary_group_latex
+    if isinstance(statement, Relation) and isinstance(statement.lhs, Expression) and isinstance(statement.rhs, Expression) and statement.relation_type in (RelationType.EQUALITY, RelationType.ZERO):
+        return expr(statement.lhs) + " = " + expr(statement.rhs)
+    if isinstance(statement, HomotopyGroupMembershipStatement):
+        return expr(statement.element) + r'\in ' + _ordinary_group(statement.group_dimension, statement.sphere_dimension)
+    if isinstance(statement, TodaPrimaryGroupMembershipStatement):
+        return expr(statement.element) + r'\in ' + group(statement.group)
+    if isinstance(statement, PrimaryComponentMembershipStatement):
+        c = statement.component
+        return expr(statement.element) + r'\in ' + rf'\pi_{{{_render_scalar_latex(c.group_dimension)}}}(S^{{{_render_scalar_latex(c.sphere_dimension)}}};{c.prime})'
+    if isinstance(statement, TodaBracketMembershipStatement):
+        return expr(statement.element) + r'\in ' + render_toda_expression_latex(statement.bracket)
+    if isinstance(statement, CaseClaim):
+        latex = _group_proof_statement_latex(statement.statement, scoped=True)[0]
+        if latex is None:
+            return None
+        variable = _render_scalar_latex(statement.index)
+        condition = variable + '>3' if statement.case.value == 'i > 3' else r'1\le ' + variable + r'\le3'
+        return condition + r'\quad\Longrightarrow\quad ' + latex
+    if isinstance(statement, UniversalGroupClaim):
+        latex = _group_proof_statement_latex(statement.relation, scoped=True)[0]
+        if latex is None:
+            return None
+        return r'\forall\,' + _group_proof_statement_latex(statement.binding, scoped=True)[0] + r':\quad ' + latex
+    if isinstance(statement, TodaLemma52BracketCompositionMembershipStatement):
+        return expr(statement.element) + r'\in ' + _bracket_projection(statement)
+    if isinstance(statement, TodaLemma52BracketRepresentativeStatement):
+        return expr(statement.representative) + r'\in ' + _bracket_projection(statement.membership)
+    if isinstance(statement, DefinedBracket):
+        return expr(statement.bracket) + r'\ne\varnothing'
+    if isinstance(statement, ProjectedBracketCoset):
+        first = r'\{' + expr(statement.first_image) + r'\mid ' + _group_proof_statement_latex(statement.first_binding, scoped=True)[0] + r'\}'
+        second = r'\{' + expr(statement.second_image) + r'\mid ' + _group_proof_statement_latex(statement.second_binding, scoped=True)[0] + r'\}'
+        return r'\operatorname{Ind}\left(' + _bracket_projection(statement.membership) + r'\right)=' + first + '+' + second
+    if isinstance(statement, ProjectedBracketSingleton):
+        return r'\left|' + _bracket_projection(statement.membership) + r'\right|=1'
+    if isinstance(statement, HopfValueUpToSign):
+        return 'H(' + expr(statement.element) + r')=\pm ' + expr(statement.positive_value)
+    if isinstance(statement, TodaProp26HopfBracketConsequenceStatement):
+        return 'H(' + expr(statement.bracket_element) + r')\in ' + ('-' if statement.sign == -1 else '') + r'\Delta^{-1}\left(' + expr(statement.delta_preimage_value) + r'\right)\circ ' + expr(statement.right_factor)
+    if isinstance(statement, TodaDeltaPreimageUpToSignStatement):
+        return r'\Delta^{-1}(' + expr(statement.value) + r')=\{\varepsilon ' + expr(statement.positive_preimage) + r'\},\quad\varepsilon\in\{1,-1\}'
+    if isinstance(statement, TodaDeltaImageUpToSignStatement):
+        return r'\Delta(' + expr(statement.element) + r')=\pm ' + expr(statement.positive_value)
+    if isinstance(statement, MapInjective):
+        m = statement.map
+        if isinstance(m, TodaSuspensionMap):
+            return 'E:' + _ordinary_group(m.source_group.group_dimension, m.source_group.sphere_dimension) + r'\hookrightarrow ' + _ordinary_group(m.target_group.group_dimension, m.target_group.sphere_dimension)
+        if isinstance(m, TodaDeltaMap):
+            return r'\Delta:' + group(m.source_group) + r'\hookrightarrow ' + group(m.target_group)
+    if isinstance(statement, TodaProp42ExactnessStatement):
+        w = statement.window
+        names = {'H': 'H', 'E': 'E', 'Δ': r'\Delta'}
+        return group(w.source_term) + r'\xrightarrow{' + names[w.first_map.name] + '}' + group(w.middle_term) + r'\xrightarrow{' + names[w.second_map.name] + '}' + group(w.target_term) + r'\quad\text{ is exact}'
+    return None
+
+
+
 def _group_proof_statement_latex(
   statement,
+  *, scoped=False,
 ) -> tuple[
   str | None,
   str | None,
 ]:
+  if scoped:
+    try:
+      scoped_latex = _scoped_typed_statement_latex(statement)
+    except (TypeError, ValueError, AttributeError, NotImplementedError):
+      return None, type(statement).__name__
+    if scoped_latex is not None:
+      return scoped_latex, None
+    try:
+      return _group_proof_statement_latex(statement)
+    except (TypeError, ValueError, AttributeError, NotImplementedError):
+      return None, type(statement).__name__
   from expression import Expression
   from homotopy_groups import FiniteCyclicGroup, FreeCyclicGroup, TodaPrimaryGroup
   from phase165_r12_r2_quotient_rules import CyclicStructureStatement

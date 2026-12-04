@@ -48,40 +48,33 @@
     {% for row in view.hypotheses %}<div class="statement-math statement-hypothesis" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
     <h3>Conclusions — 結論</h3>
     {% for row in view.conclusions %}<div class="statement-math statement-conclusion" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
-    <h3>使用する結果</h3>
-    <ol id="statement-references">
-      {% for citation in view.citations %}<li id="statement-ref-{{ citation.number }}">[R{{ citation.number }}] {{ citation.locator }}{% if citation.locator == 'Corollary 3.7' %}（文献引用のみ）{% endif %}
-        <details><summary>型付き出典 ID</summary><ul>{% for sid in citation.source_ids %}<li><code>{{ sid }}</code></li>{% endfor %}</ul></details></li>{% endfor %}
-    </ol>
-    <h3>Proof — 証明</h3>
-    {% for section in view.sections %}
-      <h4>{{ loop.index }}. {{ section.heading }}</h4>
-      <p>{{ section.text }}</p>
-      {% for row in section.rows %}
-        <div class="statement-math" data-latex="{{ row.latex }}">{{ row.latex }}</div>
-        <small><a href="#statement-step-{{ row.number }}" class="statement-trace-link" data-step="{{ row.number }}">証明ステップ {{ row.number }}</a></small>
-      {% endfor %}
-    {% endfor %}
-    <p>以上より、4結論が成り立つ。</p>
+    <h3>Proof</h3>
+    <div id="statement-proof-rendered-lines" class="proof-rendered-lines" data-proof-mode="narrative">
+      {% with rendered_lines=view.rendered_lines, prior_group_link_rows={} %}
+        {% include 'proof_rendered_lines.html' %}
+      {% endwith %}
+    </div>
     <details id="statement-trace">
       <summary>詳細な証明記録（{{ view.distinct_inference_count }} 推論、{{ view.given_count }} 型付き出典、3 仮定）</summary>
       <p>{{ view.inference_count }} 件の再構成済み推論から、同じ前提構造の重複を表示上だけ整理しています。検証済みの証明木は変更していません。</p>
+      <details><summary>型付き出典 ID</summary>
+        <ol>{% for citation in view.citations %}
+          <li id="statement-ref-{{ citation.number }}">[R{{ citation.number }}] {{ citation.reference.locator or citation.reference.label }}
+            <ul>{% for sid in citation.assertion_ids %}<li><code>{{ sid }}</code></li>{% endfor %}</ul>
+          </li>
+        {% endfor %}</ol>
+      </details>
       <ol>{% for row in view.trace %}
         <li class="statement-proof-step" id="statement-step-{{ row.number }}" data-origin="{{ row.origin }}">
           <span>{{ row.text }}</span>
           {% if row.latex %}<div class="statement-math" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% elif row.fallback %}<details><summary>型付き結果</summary><code>{{ row.fallback }}</code></details>{% endif %}
-          {% if row.citation_number %}<small><a href="#statement-ref-{{ row.citation_number }}">[R{{ row.citation_number }}]</a></small>{% endif %}
+          {% for number in row.citation_numbers %}<small><a href="#statement-ref-{{ number }}">[R{{ number }}]</a></small>{% endfor %}
           {% if row.premise_numbers %}<small>前提: {% for p in row.premise_numbers %}<a href="#statement-step-{{ p }}">{{ p }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}
         </li>
       {% endfor %}</ol>
     </details>
     <p><small>出典：採用日本語 TeX。原版照合の完了を意味しません。信頼された型付き推論規則の再検証に基づきます。</small></p>
   </section>
-  <script>
-    document.querySelectorAll('.statement-trace-link').forEach(function (link) {
-      link.addEventListener('click', function () { document.getElementById('statement-trace').open = true; });
-    });
-  </script>
   {% endif %}
 </main>
 </body>

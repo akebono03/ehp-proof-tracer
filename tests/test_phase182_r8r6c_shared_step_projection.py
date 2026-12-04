@@ -1,0 +1,108 @@
+"""Shared display equivalence never replaces a verified scoped ProofStep."""
+from collections import Counter
+from dataclasses import replace
+
+import pytest
+
+from expression import ScalarSymbol
+from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
+from phase168_r3_12_body_binding import build_narrative_body_lines
+from phase168_r3_29_order_projection import project_scoped_step_representatives
+from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
+from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
+from phase182_lemma52_closure import (
+    build_lemma52_closure_bridge, lemma52_closure_scope, reconstruct_lemma52_closure,
+)
+from phase182_lemma52_double import CaseClaim, IndexCase
+from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep
+from statement_proof_scope import verify_statement_proof
+from web_statement_proof import _project_verified_forest
+
+
+def model_for(steps, citations=None):
+    return ProofNarrativeModel(
+        steps=tuple(steps), citations=(),
+        step_citation_numbers=tuple(citations if citations is not None else [()] * len(steps)),
+        root_index=None, root_indices=(len(steps) - 1,),
+    )
+
+
+def test_structural_sharing_preserves_ordered_premises_and_exact_leaf_identity():
+    rule = InferenceRule('same displayed rule')
+    a = ProofStep('A', (), ProofRule.HYPOTHESIS)
+    a_other = ProofStep('A', (), ProofRule.HYPOTHESIS)
+    g = ProofStep('G', (), ProofRule.GIVEN)
+    g_other = ProofStep('G', (), ProofRule.GIVEN)
+    x = ProofStep('X', (a, g), ProofRule.INFERENCE, inference_rule=rule)
+    x_copy = replace(x)
+    y = ProofStep('Y', (x,), ProofRule.INFERENCE, inference_rule=rule)
+    y_copy = replace(y, premises=(x_copy,))
+    x_other_hypothesis = replace(x, premises=(a_other, g))
+    x_other_given = replace(x, premises=(a, g_other))
+    x_reversed = replace(x, premises=(g, a))
+    x_other_note = replace(x, note='different note')
+    x_other_rule = replace(x, inference_rule=replace(rule, name='different rule'))
+    x_other_description = replace(x, inference_rule=replace(rule, description='different description'))
+    x_other_reference = replace(x, inference_rule=replace(rule, literature_reference=LiteratureReference('different source')))
+    x_other_citation = replace(x)
+    steps = (a, a_other, g, g_other, x, x_copy, y, y_copy,
+             x_other_hypothesis, x_other_given, x_reversed, x_other_note,
+             x_other_rule, x_other_description, x_other_reference, x_other_citation)
+    model = model_for(steps, [()] * 15 + [(1,)])
+    assert project_scoped_step_representatives(model) == (0, 1, 2, 3, 4, 4, 6, 6, 8, 9, 10, 11, 12, 13, 14, 15)
+    assert all(actual is original for actual, original in zip(model.steps, steps))
+
+
+def test_different_index_cases_are_not_shared():
+    rule = InferenceRule('case rule')
+    a = ProofStep('A', (), ProofRule.HYPOTHESIS)
+    i = ScalarSymbol('i')
+    x = ProofStep(CaseClaim(i, IndexCase.POSITIVE_STEM, 'X'), (a,), ProofRule.INFERENCE, inference_rule=rule)
+    y = replace(x, conclusion=CaseClaim(i, IndexCase.LOW_DIMENSION, 'X'))
+    assert project_scoped_step_representatives(model_for((a, x, y))) == (0, 1, 2)
+
+
+def test_missing_or_reordered_exact_premise_fails_closed():
+    a = ProofStep('A', (), ProofRule.HYPOTHESIS)
+    x = ProofStep('X', (a,), ProofRule.INFERENCE, inference_rule=InferenceRule('r'))
+    with pytest.raises(ValueError, match='exact identity postorder'):
+        project_scoped_step_representatives(model_for((replace(a), x)))
+    with pytest.raises(ValueError, match='exact identity postorder'):
+        project_scoped_step_representatives(model_for((x, a)))
+    with pytest.raises(ValueError, match='duplicate ProofStep identities'):
+        project_scoped_step_representatives(model_for((a, a, x)))
+    with pytest.raises(ValueError, match='scoped narrative forest'):
+        project_scoped_step_representatives(replace(model_for((a, x)), root_indices=(), root_index=1))
+
+
+def test_live_prose_and_trace_share_the_same_representatives():
+    bridge = build_lemma52_closure_bridge()
+    scope = lemma52_closure_scope()
+    result = reconstruct_lemma52_closure(bridge, scope=scope)
+    count, givens = verify_statement_proof(result, bridge, scope=scope)
+    model = build_linked_proof_narrative_model(result, bridge)
+    reps = project_scoped_step_representatives(model)
+    unique = tuple(dict.fromkeys(reps))
+    assert (len(model.steps), count, givens, len(unique)) == (223, 204, 16, 95)
+    assert sum(model.steps[i].rule is ProofRule.INFERENCE for i in unique) == 76
+    assert all(reps[i] == i for i in model.hypothesis_indices)
+    assert all(reps[i] == i for i, s in enumerate(model.steps) if s.rule is ProofRule.GIVEN)
+    nodes, trace, roots, distinct = _project_verified_forest(result, bridge, scope, model, count, givens)
+    assert distinct == 76 and len(trace) == 95
+    assert tuple(map(id, nodes)) == tuple(id(model.steps[i]) for i in unique)
+    assert all(nodes[n-1].conclusion == root.conclusion for n, root in zip(roots, result.roots))
+    for row, index in zip(trace, unique):
+        assert row.citation_numbers == model.step_citation_numbers[index]
+        assert all(p < row.number for p in row.premise_numbers)
+    lines = build_narrative_body_lines(result, model)
+    body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
+    expected = Counter('$' + line.statement_latex + '$.' for line in lines
+                       if line.step_index in unique and line.role != 'hypothesis')
+    actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
+    assert actual == expected
+    for line in lines:
+        if line.role == 'root':
+            assert line.statement_latex in body
+    assert r'\Longrightarrow' in body and r'\forall' in body
+    assert len(model.steps) == 223 and len(model.citations) == 13
+    assert all(c.statement_bodies for c in model.citations)

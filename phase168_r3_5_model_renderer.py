@@ -1,6 +1,11 @@
 """Render an explicitly supplied Proof Narrative Model without source inference."""
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from statement_proof_scope import StatementProof
+
 from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
 from phase168_r3_12_body_binding import build_narrative_body_lines
@@ -61,7 +66,7 @@ def project_typed_open_goal_displays(
 
 
 def render_model_backed_narrative_markdown(
-    result: PartialProofResult, model: ProofNarrativeModel,
+    result: PartialProofResult | StatementProof, model: ProofNarrativeModel,
 ) -> str:
     """Render typed Proof Tree steps; preserve incomplete search state from model."""
     from proof import ProofRule, Relation, RelationType
@@ -81,8 +86,10 @@ def render_model_backed_narrative_markdown(
         project_stable_eta_notation_transition,
     )
 
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    from statement_proof_scope import StatementProof
+    scoped = isinstance(result, StatementProof)
+    if not scoped and not isinstance(result, PartialProofResult):
+        raise TypeError("result must be PartialProofResult or StatementProof")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
     body_lines = build_narrative_body_lines(result, model)
@@ -145,7 +152,7 @@ def render_model_backed_narrative_markdown(
         return tuple(dict.fromkeys(
             number
             for source_index, candidate in enumerate(model.steps)
-            if candidate is given_step or candidate == given_step
+            if candidate is given_step or (not scoped and candidate == given_step)
             for number in model.step_citation_numbers[source_index]
         ))
 
@@ -161,15 +168,16 @@ def render_model_backed_narrative_markdown(
             seen.add(id(ancestor))
             if ancestor.rule is ProofRule.GIVEN:
                 for idx, candidate in enumerate(model.steps):
-                    if candidate is ancestor or candidate == ancestor:
+                    if candidate is ancestor or (not scoped and candidate == ancestor):
                         sources.update(model.step_citation_numbers[idx])
                         break
             pending.extend(ancestor.premises)
         return tuple(sorted(sources)) if len(sources) == 1 else ()
 
-    if model.abstract_structure is not result.abstract_structure:
+    if not scoped and model.abstract_structure is not result.abstract_structure:
         raise ValueError("Narrative Model abstract certificate must match searched result")
-    incomplete = result.status is not ProofSearchStatus.COMPLETE
+    incomplete = not scoped and result.status is not ProofSearchStatus.COMPLETE
+    group_complete = not incomplete and not scoped
     if incomplete and (
         model.status is not result.status
         or model.target != result.target
@@ -178,7 +186,20 @@ def render_model_backed_narrative_markdown(
     ):
         raise ValueError("narrative model partial state must match searched result")
 
-    if incomplete:
+    if scoped:
+        root_scope = frozenset().union(*(root_ancestor_step_indices(model.steps, i)
+                                         for i in model.root_indices))
+        chains = ()
+        from phase168_r3_29_order_projection import project_scoped_step_representatives
+        representatives = project_scoped_step_representatives(model)
+        # Every original premise precedes its consumer in the existing order.
+        # A representative is emitted at its first equivalent occurrence;
+        # all original indices and citation associations remain in the model.
+        order = tuple(dict.fromkeys(representatives[entry.step_index]
+                                    for entry in project_narrative_order(model)
+                                    if entry.step_index in root_scope))
+        lines = ["使用する結果", ""]
+    elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
         # observed step in its recorded order, without claiming a new proof.
         chains = ()
@@ -206,7 +227,9 @@ def render_model_backed_narrative_markdown(
     )
     for citation in model.citations:
         locator = citation.reference.locator or citation.reference.label
-        if not incomplete:
+        if scoped and locator == "LABEL lem:double-coset":
+            locator = "Lemma 1.1"
+        if group_complete:
             displayed = display_prior_reference_locator(citation, model)
             if displayed is not None:
                 locator = displayed
@@ -220,6 +243,8 @@ def render_model_backed_narrative_markdown(
         lines.append("")
         for sentence in citation.statement_bodies:
             lines.extend((sentence, ""))
+        if scoped and not citation.statement_bodies:
+            lines.extend(("（引用内容の数式表示は未対応。詳細な証明記録を参照。）", ""))
     if incomplete:
         if not model.citations:
             lines.extend(("参照情報を持つ ProofStep はありません。", ""))
@@ -233,7 +258,7 @@ def render_model_backed_narrative_markdown(
             lines.extend(("### 確認済み ProofStep（与件を含む）", ""))
     else:
         lines.extend(("証明", ""))
-        if not chains:
+        if group_complete and not chains:
             target_name = group_tex(model.target)
             if target_name is not None:
                 lines.extend((f"${target_name}$の群構造を決定する.", ""))
@@ -272,7 +297,7 @@ def render_model_backed_narrative_markdown(
     # Keep both ProofSteps in the tree; omit prose only when the consumed
     # premise has no distinct citation and no other consumers.
     suppressed_body_indices = set()
-    if not incomplete:
+    if group_complete:
         from expression import IteratedSuspension
         from homotopy_groups import FiniteCyclicGroup, TodaDeltaMap, TodaSuspensionMap
         from phase165_r12_r12_ehp_consequences import EHPImageEqualsKernelStatement
@@ -366,7 +391,7 @@ def render_model_backed_narrative_markdown(
         verified_order_four_summary,
         suppress_exact_duplicate_body_lines,
     )
-    order_summary = verified_order_four_summary(model) if not incomplete else None
+    order_summary = verified_order_four_summary(model) if group_complete else None
     from phase179_r18_common_finite_order_renderer.projection import (
         legacy_summary_covered_ids, finite_statement_sentence,
     )
@@ -375,7 +400,7 @@ def render_model_backed_narrative_markdown(
     # generator-suspension premises. Suppress their separate prose only when
     # they are uncited, used by that image alone, and its eta-square image
     # can actually be displayed. No ProofSteps or citations are discarded.
-    if not incomplete:
+    if group_complete:
         for image_index in order:
             image_step = model.steps[image_index]
             image = image_step.conclusion
@@ -411,7 +436,7 @@ def render_model_backed_narrative_markdown(
     stable_chain_display = (
         (project_verified_stable_image_chain(model, order)
          or project_verified_one_stem_notation_chain(model, order))
-        if not incomplete else None
+        if group_complete else None
     )
     if stable_chain_display is not None:
         suppressed_body_indices.update(stable_chain_display.hidden_indices)
@@ -422,11 +447,11 @@ def render_model_backed_narrative_markdown(
     )
     direct_sum_display = (
         project_verified_direct_sum_transport(model, order)
-        if not incomplete else None
+        if group_complete else None
     )
     if direct_sum_display is not None:
         suppressed_body_indices.update(direct_sum_display.hidden_indices)
-    if not incomplete:
+    if group_complete:
         from phase172_r2_suspension_relation_display.projection import (
             redundant_suspension_relation_indices,
         )
@@ -436,7 +461,7 @@ def render_model_backed_narrative_markdown(
             )
         )
     hopf_display = None
-    if not incomplete:
+    if group_complete:
         from phase172_r3_hopf_chain_display.projection import (
             project_verified_hopf_chain,
         )
@@ -445,7 +470,7 @@ def render_model_backed_narrative_markdown(
         )
         if hopf_display is not None:
             suppressed_body_indices.update(hopf_display.hidden_indices)
-    if not incomplete:
+    if group_complete:
         from phase172_r4_hopf_surjectivity_display.projection import (
             redundant_hopf_surjectivity_indices,
         )
@@ -454,7 +479,7 @@ def render_model_backed_narrative_markdown(
                 model, order, suppressed_body_indices,
             )
         )
-    if not incomplete:
+    if group_complete:
         protected_equalities = set()
         if order_summary is not None:
             protected_equalities.update(order)
@@ -473,7 +498,7 @@ def render_model_backed_narrative_markdown(
     concise_delta_sentences = {}
     prop25_chain_sentences = {}
     retained_cited_equalities = {}
-    if not incomplete:
+    if group_complete:
         from phase177_r17r1_finite_delta_reason_display.projection import project_concise_delta_display
         hidden, concise_delta_sentences = project_concise_delta_display(
             model, order, suppressed_body_indices,
@@ -539,7 +564,7 @@ def render_model_backed_narrative_markdown(
         # The existing verified Phase 171 summary covers these exact nodes.
         if id(step) in covered_order_steps:
             continue
-        if not incomplete:
+        if group_complete:
             from phase169_r3k_narrative_projection import duplicate_group_relation_notice
             notice = duplicate_group_relation_notice(model, index, displayed_cyclic_math)
             if notice is not None:
@@ -556,17 +581,24 @@ def render_model_backed_narrative_markdown(
                 latex, problem = _group_proof_statement_latex(statement)
                 if latex is not None and problem is None:
                     displayed_cyclic_math.add(latex)
-        if incomplete:
+        if incomplete or scoped:
             body_line = body_by_step.get(index)
+            if scoped and step.rule is ProofRule.HYPOTHESIS:
+                # The declared hypotheses are displayed by the query view.
+                continue
             # R18R1: prefer the checked finite-order sentence for accepted
             # steps. Other statements retain the existing display priority.
-            finite_sentence = finite_statement_sentence(statement, step)
+            finite_sentence = None if scoped else finite_statement_sentence(statement, step)
             if isinstance(statement, str):
                 statement_text = statement
             elif finite_sentence is not None:
                 statement_text = finite_sentence
             elif body_line is not None:
                 statement_text = f"${body_line.statement_latex}$"
+            elif scoped:
+                # Unrenderable intermediate nodes stay in the verified trace.
+                # Never strip a condition/binder to obtain a display string.
+                continue
             else:
                 sentence = typed_sentence(statement, step)
                 if sentence is not None:
@@ -587,7 +619,14 @@ def render_model_backed_narrative_markdown(
                 source_prefix = f"{tags}より, " if step.rule is ProofRule.GIVEN else f"{tags}を用いて, "
             else:
                 source_prefix = ""
-            lines.append(f"- {role}: {source_prefix}{statement_text}")
+            if scoped:
+                if not tags:
+                    sources = direct_given_premise_citation_numbers(step) or single_source_ancestor_numbers(step)
+                    if sources:
+                        source_prefix = ", ".join(f"[R{number}]" for number in sources) + "より, "
+                lines.extend((f"{source_prefix}{statement_text}.", ""))
+            else:
+                lines.append(f"- {role}: {source_prefix}{statement_text}")
             continue
         # The symbolic circle theorem belongs in Reference; the proof uses
         # its certified integer specialization and must not lose i > 1.
@@ -802,7 +841,7 @@ def render_model_backed_narrative_markdown(
                 lines.append(f"{prefix}{projected}" if projected is not None
                              else f"{prefix}${statement_latex}$.")
             lines.append("")
-        if (not incomplete and len(lines) == cited_equality_start + 2
+        if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
             from phase177_r17r5_duplicate_cited_equality.projection import (
                 omit_duplicate_cited_equality,
@@ -838,10 +877,13 @@ def render_model_backed_narrative_markdown(
             lines.extend(("", render_certified_abstract_model_section(model)))
         lines.extend(("", "未解決 Goal は証明済みの結論ではありません。"))
     else:
+        if scoped and any(i not in body_by_step and model.steps[i].rule is ProofRule.INFERENCE
+                          for i in order):
+            lines.extend(("（数式表示未対応の中間推論は詳細な証明記録に保持しています。）", ""))
         lines.append("□")
     if order_summary is not None:
         lines = suppress_exact_duplicate_body_lines(lines)
-    if not incomplete:
+    if group_complete:
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
