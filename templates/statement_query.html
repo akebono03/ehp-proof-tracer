@@ -48,7 +48,8 @@
     {% for row in view.hypotheses %}<div class="statement-math statement-hypothesis" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
     <h3>Conclusions — 結論</h3>
     {% for row in view.conclusions %}<div class="statement-math statement-conclusion" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
-    <div id="statement-proof-rendered-lines" data-proof-mode="narrative">
+    <h3>Proof</h3>
+    <div id="statement-proof-rendered-lines" class="proof-rendered-lines" data-proof-mode="narrative">
       {% with rendered_lines=view.rendered_lines, prior_group_link_rows={} %}
         {% include 'proof_rendered_lines.html' %}
       {% endwith %}
