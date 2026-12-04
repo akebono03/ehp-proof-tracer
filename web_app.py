@@ -18,6 +18,7 @@ from web_group_proof import (
   build_standard_web_group_proof_view,
 )
 from web_group_navigation import completed_group_grid, prior_group_link_rows
+from web_statement_proof import register_statement_routes
 from web_group_query import (
   WebGroupQueryView,
   build_standard_web_group_query_view,
@@ -354,4 +355,5 @@ def create_app(
       error_message=error_message,
     )
 
+  register_statement_routes(app)
   return app

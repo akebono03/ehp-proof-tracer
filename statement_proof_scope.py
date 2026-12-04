@@ -9,12 +9,25 @@ from dataclasses import dataclass, field
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
 from phase166_r3c_publication_order import precedes_citing_assertion
-from proof import ProofRule, ProofStep
+from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep
 from unified_statement_registry import AssertionOrigin
 
 
 def same_statement(a, b):
     return type(a) is type(b) and a == b
+
+
+def _is_citation_only_metadata(rule, locator):
+    """Accept legacy cited GIVEN metadata, not an executable inference rule."""
+    if rule is None:
+        return True
+    return (isinstance(rule, InferenceRule)
+            and isinstance(rule.literature_reference, LiteratureReference)
+            and rule.literature_reference.locator == locator
+            and rule.premise_patterns == ()
+            and rule.conclusion_builder is None
+            and rule.conclusion_pattern is None
+            and rule.match_guard is None)
 
 
 @dataclass(frozen=True, eq=False)
@@ -111,8 +124,10 @@ class StatementProofScope:
             if len(links) != 1 or links[0].step is None:
                 continue
             step = links[0].step
+            reference = bridge.registry.reference(a.reference_id)
             if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
-                    or step.premises or step.inference_rule is not None
+                    or step.premises
+                    or not _is_citation_only_metadata(step.inference_rule, reference.locator)
                     or not same_statement(step.conclusion, goal)):
                 raise ValueError("invalid scoped source proof link")
             options.append(step)

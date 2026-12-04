@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Statement query — EHP Proof Tracer</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.18.7/dist/katex.min.css"
+        integrity="sha384-JctiRyLzXCrSoOOzFlSoWLdyzQl7OrrRnhyeBmzB6ZWtcjccUyc8lCQJqIbs3uQX" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.18.7/dist/katex.min.js"
+        integrity="sha384-+7Keh381hSkXmXqnjC0JBM/kzsN6TFj+wMKychSLjTvJ8/0ElMde2uKl8i6p6Buj" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='web_style.css') }}">
+  <script defer src="{{ url_for('static', filename='web_math.js') }}"></script>
+  <style>
+    .statement-math { overflow-x:auto; padding:.15rem 0; }
+    .statement-navigation { display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; }
+    .statement-proof-step { margin:.55rem 0; overflow-wrap:anywhere; }
+    .statement-proof-step small { color:#666; }
+    .statement-proof-step code { white-space:pre-wrap; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>EHP Proof Tracer</h1>
+  <div class="statement-navigation"><a href="{{ url_for('index') }}">Group query</a><a href="{{ url_for('statement_query') }}" aria-current="page">Statement query</a></div>
+  <section aria-labelledby="statement-query-heading">
+    <h2 id="statement-query-heading">Statement query</h2>
+    <p>完成済み命題の一覧です。選択時に現在の証明を再構成・検証します。</p>
+    <form method="get" action="{{ url_for('statement_query') }}">
+      <p><label for="chapter">Chapter</label>
+        <select name="chapter" id="chapter"><option value="5">Chapter V</option></select></p>
+      <p><label for="statement">Statement</label>
+        <select name="statement" id="statement">
+          {% for entry in catalog %}<option value="{{ entry.key }}">{{ entry.title }}</option>{% endfor %}
+        </select></p>
+      <button type="submit">Show proof</button>
+    </form>
+    <h3>Completed Statement Explorer</h3>
+    <ul>{% for entry in catalog %}<li><a class="completed-statement-link" href="{{ url_for('statement_query', chapter=entry.chapter, statement=entry.key) }}#statement-proof-heading">Chapter {{ entry.chapter }}, {{ entry.title }}</a></li>{% endfor %}</ul>
+  </section>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if view %}
+  <section id="statement-proof" aria-labelledby="statement-proof-heading">
+    <h2 id="statement-proof-heading">Statement proof — {{ view.entry.title }}</h2>
+    <p id="statement-proof-status">Verified proof（先行文献を引用した証明）</p>
+    <p>添字の範囲：{{ view.index_domain }}。</p>
+    {% if view.cor37_cited_only %}<p id="statement-dependency-status">Corollary 3.7 は先行結果として引用しています。その独立証明および引用先まで含めた依存関係の完全な解消は未完了です。</p>{% endif %}
+    <h3>Hypotheses — 仮定</h3>
+    {% for row in view.hypotheses %}<div class="statement-math statement-hypothesis" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
+    <h3>Conclusions — 結論</h3>
+    {% for row in view.conclusions %}<div class="statement-math statement-conclusion" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
+    <h3>使用する結果</h3>
+    <ol id="statement-references">
+      {% for citation in view.citations %}<li id="statement-ref-{{ citation.number }}">[R{{ citation.number }}] {{ citation.locator }}{% if citation.locator == 'Corollary 3.7' %}（文献引用のみ）{% endif %}
+        <details><summary>型付き出典 ID</summary><ul>{% for sid in citation.source_ids %}<li><code>{{ sid }}</code></li>{% endfor %}</ul></details></li>{% endfor %}
+    </ol>
+    <h3>Proof — 証明</h3>
+    {% for section in view.sections %}
+      <h4>{{ loop.index }}. {{ section.heading }}</h4>
+      <p>{{ section.text }}</p>
+      {% for row in section.rows %}
+        <div class="statement-math" data-latex="{{ row.latex }}">{{ row.latex }}</div>
+        <small><a href="#statement-step-{{ row.number }}" class="statement-trace-link" data-step="{{ row.number }}">証明ステップ {{ row.number }}</a></small>
+      {% endfor %}
+    {% endfor %}
+    <p>以上より、4結論が成り立つ。</p>
+    <details id="statement-trace">
+      <summary>詳細な証明記録（{{ view.distinct_inference_count }} 推論、{{ view.given_count }} 型付き出典、3 仮定）</summary>
+      <p>{{ view.inference_count }} 件の再構成済み推論から、同じ前提構造の重複を表示上だけ整理しています。検証済みの証明木は変更していません。</p>
+      <ol>{% for row in view.trace %}
+        <li class="statement-proof-step" id="statement-step-{{ row.number }}" data-origin="{{ row.origin }}">
+          <span>{{ row.text }}</span>
+          {% if row.latex %}<div class="statement-math" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% elif row.fallback %}<details><summary>型付き結果</summary><code>{{ row.fallback }}</code></details>{% endif %}
+          {% if row.citation_number %}<small><a href="#statement-ref-{{ row.citation_number }}">[R{{ row.citation_number }}]</a></small>{% endif %}
+          {% if row.premise_numbers %}<small>前提: {% for p in row.premise_numbers %}<a href="#statement-step-{{ p }}">{{ p }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}
+        </li>
+      {% endfor %}</ol>
+    </details>
+    <p><small>出典：採用日本語 TeX。原版照合の完了を意味しません。信頼された型付き推論規則の再検証に基づきます。</small></p>
+  </section>
+  <script>
+    document.querySelectorAll('.statement-trace-link').forEach(function (link) {
+      link.addEventListener('click', function () { document.getElementById('statement-trace').open = true; });
+    });
+  </script>
+  {% endif %}
+</main>
+</body>
+</html>
