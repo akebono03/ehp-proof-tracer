@@ -158,7 +158,7 @@ def _project_reviewed_source_schema(assertion, registry, statement):
         )
     if type(statement) is Toda13SuspensionSchema:
         return (
-            r'懸垂に関する条項: $n\ge0$ に対して,' '\n'
+            r'$n\ge0$ に対して,' '\n'
             r'$-E\{\alpha,E^n\beta,E^n\gamma\}_n'
             r'\subset\{E\alpha,E^{n+1}\beta,E^{n+1}\gamma\}_{n+1}$.'
         )
@@ -171,9 +171,9 @@ def _project_reviewed_source_schema(assertion, registry, statement):
         )
     if type(statement) is Toda37RepresentativeSchema:
         return (
-            r'$r\equiv2\pmod{4}$ の場合のみを引用する.' '\n'
-            r'整数 $r$ と $\beta\in\pi_{m+k}(S^m)$, '
-            r'$k>0$, $r\beta=0$ に対して,' '\n'
+            r'$r$ を整数, $\beta\in\pi_{m+k}(S^m)$, '
+            r'$k>0$, $r\beta=0$ とする.' '\n'
+            r'$r\equiv2\pmod{4}$ のとき,' '\n'
             r'$E\beta\circ\eta_{m+k+1}\in'
             r'\{r\iota_{m+1},E\beta,r\iota_{m+k+1}\}_1$.' '\n'
             r'ここで $\eta_{m+k+1}$ は '
@@ -181,15 +181,13 @@ def _project_reviewed_source_schema(assertion, registry, statement):
         )
     if type(statement) is Toda12ZeroEntrySchema:
         return (
-            r'0) の条項を引用する.' '\n'
-            r'定義された Toda bracket において '
             r'$\alpha,\beta,\gamma$ のいずれかが $0$ ならば,' '\n'
             r'$0\in\{\alpha,E^n\beta,E^n\gamma\}_n$.'
         )
     if type(statement) is Toda11CosetSchema:
         return (
-            r'$n>0$ の場合を引用する.' '\n'
-            r'定義された $\{\alpha,E^n\beta,E^n\gamma\}_n$ は '
+            r'$[E^{n+1}W,Z]$ がアーベル群, 特に $n>0$ の場合,' '\n'
+            r'$\{\alpha,E^n\beta,E^n\gamma\}_n$ は '
             r'$[E^{n+1}W,Z]$ の中で次の部分群の剰余類である.' '\n'
             r'$[E^{n+1}X,Z]\circ E^{n+1}\gamma'
             r'+\alpha\circ E^n([EW,Y])$.'

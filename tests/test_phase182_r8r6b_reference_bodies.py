@@ -24,8 +24,8 @@ EXPECTED_FRAGMENTS = {
     'Proposition 2.6': (r'\beta\in\pi_k(K)', r'E(\alpha\circ\beta)=\beta\circ\gamma=0',
                         r'-\Delta^{-1}(\alpha\circ\beta)\circ E^2\gamma'),
     'Lemma 4.5': ('n=2,4,8', r'\pi_{i-1}(S^{n-1})', '単射', r'(r\iota_{n-1})\circ\beta=r\beta'),
-    'LABEL lem:double-coset': ('n>0', '剰余類', r'[E^{n+1}X,Z]\circ E^{n+1}\gamma', r'\alpha\circ E^n([EW,Y])'),
-    'Proposition 1.2': ('0) の条項', '定義された', r'0\in\{\alpha,E^n\beta,E^n\gamma\}_n'),
+    'LABEL lem:double-coset': (r'$[E^{n+1}W,Z]$ がアーベル群, 特に $n>0$ の場合,', '剰余類', r'[E^{n+1}X,Z]\circ E^{n+1}\gamma', r'\alpha\circ E^n([EW,Y])'),
+    'Proposition 1.2': (r'\alpha,\beta,\gamma$ のいずれかが $0$', r'0\in\{\alpha,E^n\beta,E^n\gamma\}_n'),
     'Proposition 1.3': ('n\\ge0', r'-E\{\alpha,E^n\beta,E^n\gamma\}_n', r'\subset'),
     'Proposition 1.4': (r'\gamma\circ\delta=0', r'(-1)^{n+1}', r'\circ E^{n+1}\delta'),
     'Corollary 3.7': (r'r\equiv2\pmod{4}', 'k>0', r'r\beta=0', r'E\beta\circ\eta_{m+k+1}\in'),
@@ -47,8 +47,13 @@ def test_reviewed_clause_has_body_in_common_projection(bridge, row):
     assert all(fragment in body[0] for fragment in EXPECTED_FRAGMENTS[locator])
     assert project_reference_bodies(bridge.registry, (key,)) == body
     assert body[0].count('$') % 2 == 0
+    for redundant in ('懸垂に関する条項', 'のみを引用する', 'の条項を引用する',
+                      '定義された Toda bracket', 'の場合を引用する', '定義された $'):
+        assert redundant not in body[0]
     if locator == 'Corollary 3.7':
         assert r'r\not\equiv' not in body[0]
+        assert r'$r\equiv2\pmod{4}$ のとき,' in body[0]
+        assert body[0].index(r'$r\beta=0$') < body[0].index(r'$r\equiv2\pmod{4}$')
     if locator == 'Proposition 1.3':
         assert r'\Omega_0' not in body[0]
 
@@ -94,3 +99,7 @@ def test_all_live_reference_bodies_and_original_proof_counts():
     assert '引用内容の数式表示は未対応' not in html
     assert '独立証明' in html
     assert 'Corollary 3.7' in html
+    for redundant in ('懸垂に関する条項', 'のみを引用する', 'の条項を引用する',
+                      '定義された Toda bracket', 'の場合を引用する'):
+        assert redundant not in html
+    assert 'がアーベル群, 特に' in html
