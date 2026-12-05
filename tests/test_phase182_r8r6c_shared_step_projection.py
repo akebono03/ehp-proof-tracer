@@ -7,6 +7,7 @@ import pytest
 from expression import ScalarSymbol
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
 from phase168_r3_12_body_binding import build_narrative_body_lines
+from phase169_r3k_narrative_projection import project_exactness_sentence, project_proven_map_property
 from phase168_r3_29_order_projection import project_scoped_step_representatives
 from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
 from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
@@ -96,8 +97,24 @@ def test_live_prose_and_trace_share_the_same_representatives():
         assert all(p < row.number for p in row.premise_numbers)
     lines = build_narrative_body_lines(result, model)
     body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
-    expected = Counter('$' + line.statement_latex + '$.' for line in lines
-                       if line.step_index in unique and line.role != 'hypothesis')
+    representatives = reps
+    from phase176_r3r55_equality_display_isolated.projection import (
+        project_zero_transfer_chains, project_quantified_zero_chains,
+    )
+    from phase168_r3_29_order_projection import project_narrative_order
+    order = tuple(dict.fromkeys(representatives[entry.step_index]
+                                for entry in project_narrative_order(model)))
+    hidden, chains = project_zero_transfer_chains(model, order, {line.step_index: line for line in lines})
+    quantified_hidden, quantified_chains = project_quantified_zero_chains(model, order, {line.step_index: line for line in lines})
+    hidden = hidden | quantified_hidden
+    chains.update(quantified_chains)
+    expected = Counter(
+        chains.get(line.step_index)
+        or project_exactness_sentence(model.steps[line.step_index], line.statement_latex)
+        or project_proven_map_property(model.steps[line.step_index], line.statement_latex, typed_arrow=True)
+        or '$' + line.statement_latex + '$.'
+        for line in lines if line.step_index in unique and line.step_index not in hidden and line.role != 'hypothesis'
+    )
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected
     for line in lines:

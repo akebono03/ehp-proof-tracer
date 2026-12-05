@@ -24,7 +24,7 @@ _PROPERTY_PATTERN = re.compile(
 )
 
 
-def project_proven_map_property(step, latex: str) -> str | None:
+def project_proven_map_property(step, latex: str, *, typed_arrow=False) -> str | None:
     """Translate a known suffix without changing the map or its proof.
 
     The renderer uses the returned *whole sentence* only for derived ProofSteps.
@@ -32,6 +32,16 @@ def project_proven_map_property(step, latex: str) -> str | None:
     """
     if step.rule is not ProofRule.INFERENCE or not isinstance(latex, str):
         return None
+    if typed_arrow:
+        # The scoped formatter can express injectivity by a typed arrow.
+        # Do not replace its ordinary sphere groups by Toda groups.
+        from phase165_r14_r6_generic_iso import MapInjective
+        if (isinstance(step.conclusion, MapInjective)
+                and latex.count(r"\hookrightarrow") == 1):
+            math = latex.replace(r"\hookrightarrow", r"\to", 1)
+            return f"${math}$ は単射."
+        if r"\Longrightarrow" in latex or r"\forall" in latex:
+            return None
     match = _PROPERTY_PATTERN.search(latex)
     if match is None:
         return None
@@ -40,6 +50,36 @@ def project_proven_map_property(step, latex: str) -> str | None:
     if not math:
         return None
     return f"${math}$ は{_PROPERTY_WORDS[words]}."
+
+
+
+def project_exactness_sentence(step, latex: str) -> str | None:
+    """Verbalize an already certified EHP window, including symbolic indices."""
+    from toda_rules import TodaProp42ExactnessStatement
+    if not isinstance(step.conclusion, TodaProp42ExactnessStatement) or not isinstance(latex, str):
+        return None
+    for suffix in (r"\quad\text{ is exact}", r" \text{ is exact}", r" \quad\text{is exact}"):
+        if latex.endswith(suffix):
+            sequence = latex[:-len(suffix)].rstrip()
+            if sequence:
+                return f"${sequence}$ は完全."
+    return None
+
+
+def direct_premise_citation_numbers(model, step) -> tuple[int, ...]:
+    """Only exact direct GIVEN premises own these source numbers.
+
+    The caller supplies a validated Narrative Model. Ancestors of a derived
+    premise are not citations of the current inference.
+    """
+    if step.rule is not ProofRule.INFERENCE:
+        return ()
+    direct = {id(parent) for parent in step.premises if parent.rule is ProofRule.GIVEN}
+    return tuple(dict.fromkeys(
+        number for index, candidate in enumerate(model.steps)
+        if id(candidate) in direct
+        for number in model.step_citation_numbers[index]
+    ))
 
 
 def duplicate_group_relation_notice(model, step_index: int, previous_latex: set[str]) -> str | None:
@@ -65,3 +105,116 @@ def duplicate_group_relation_notice(model, step_index: int, previous_latex: set[
         return ""
     references = ", ".join(f"[R{number}]" for number in numbers)
     return references + "による導出も同じ群構造を示す."
+
+def project_eta_definition_citation_numbers(model, step):
+    """Cite a checked eta suspension via its actual canonical definitions.
+
+    Only a one-level specialization of the general definition is eligible.
+    A generic ancestor or equal-looking expression is not evidence.
+    """
+    from expression import Multiple, Suspension
+    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
+    from phase165_r12_r28_presentation_connection import _matching_eta_name
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase179_r33_common_equality_chain_renderer.projection import source_number
+    from toda_rules import TodaEtaFamilyDefinitionStatement, toda_eta_family_definition_statement
+
+    rel = step.conclusion
+    if (step.rule is not ProofRule.INFERENCE or type(rel) is not Relation
+            or rel.relation_type is not RelationType.EQUALITY
+            or type(rel.lhs) is not Suspension):
+        return ()
+    left, right = rel.lhs.expression, rel.rhs
+    if type(left) is Multiple or type(right) is Multiple:
+        if (type(left) is not Multiple or type(right) is not Multiple
+                or type(left.coefficient) is not int or left.coefficient != right.coefficient):
+            return ()
+        left, right = left.expression, right.expression
+    n = getattr(getattr(right, 'generator', None), 'index', None)
+    if type(n) is not int or n < 3:
+        return ()
+    older, newer = (toda_eta_family_definition_statement(k) for k in (n - 1, n))
+    if not (_matching_eta_name(left, older.element) and _matching_eta_name(right, newer.element)):
+        return ()
+    expected = (newer,) if n == 3 else (older, newer)
+    if n == 3 and len(step.premises) == 2:
+        expected = (older, newer)
+    if (len(step.premises) != len(expected)
+            or not replayable_inference(rel, step)):
+        return ()
+    numbers = []
+    for parent, definition in zip(step.premises, expected):
+        if (parent.rule is not ProofRule.INFERENCE
+                or type(parent.conclusion) is not TodaEtaFamilyDefinitionStatement
+                or parent.conclusion != definition or len(parent.premises) != 1
+                or parent.inference_rule is None
+                or parent.inference_rule.name != 'specialize cited eta-family general definition'
+                or not replayable_inference(definition, parent)):
+            return ()
+        source = parent.premises[0]
+        if (type(source.conclusion) is not TodaEtaFamilyGeneralDefinition
+                or source.conclusion != TodaEtaFamilyGeneralDefinition()):
+            return ()
+        number = source_number(model, source)
+        if number is None or not any(
+                c.number == number and c.reference.locator == 'Chapter V, i)'
+                for c in model.citations):
+            return ()
+        numbers.append(number)
+    return tuple(dict.fromkeys(numbers))
+
+
+def project_specialization_citation_numbers(model, step, hidden=frozenset()):
+    """Carry a checked definition citation into its exclusive zero chain.
+
+    The caller passes hidden indices only for a chain already projected by
+    the common equality display. Never assign a general ancestor citation.
+    """
+    numbers = project_eta_definition_citation_numbers(model, step)
+    if numbers or not hidden:
+        return numbers
+    from expression import Zero
+    from phase168_r3_29_order_projection import project_scoped_step_representatives
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+
+    rel = step.conclusion
+    if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+            or step.inference_rule.name != 'zero equality implies zero'
+            or len(step.premises) != 2 or type(rel) is not Relation
+            or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+            or not replayable_inference(rel, step)):
+        return ()
+    zero, eq = step.premises
+    if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
+            or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
+            or type(zero.conclusion.rhs) is not Zero
+            or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
+        return ()
+    lookup = {id(s): i for i, s in enumerate(model.steps)}
+    if id(eq) not in lookup:
+        return ()
+    reps = project_scoped_step_representatives(model)
+    if reps[lookup[id(eq)]] not in hidden:
+        return ()
+    return project_eta_definition_citation_numbers(model, eq)
+
+
+def project_generator_order_reason(step):
+    """Name the already displayed finite cyclic presentation as the reason."""
+    from expression import Multiple, Zero
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+
+    rel = step.conclusion
+    if (step.rule is not ProofRule.INFERENCE or type(rel) is not Relation
+            or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+            or type(rel.lhs) is not Multiple or len(step.premises) != 1):
+        return None
+    parent = step.premises[0].conclusion
+    if (type(parent) is Relation and parent.relation_type is RelationType.EQUALITY
+            and type(parent.lhs) is TodaPrimaryGroup and type(parent.rhs) is FiniteCyclicGroup
+            and type(parent.rhs.order) is int and parent.rhs.order >= 2
+            and rel.lhs.coefficient == parent.rhs.order
+            and rel.lhs.expression == parent.rhs.generator
+            and replayable_inference(rel, step)):
+        return '生成元の位数より, '
+    return None

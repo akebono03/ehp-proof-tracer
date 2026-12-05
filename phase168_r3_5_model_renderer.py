@@ -198,6 +198,14 @@ def render_model_backed_narrative_markdown(
         order = tuple(dict.fromkeys(representatives[entry.step_index]
                                     for entry in project_narrative_order(model)
                                     if entry.step_index in root_scope))
+        from phase176_r3r55_equality_display_isolated.projection import (
+            project_zero_transfer_chains, project_zero_reason,
+            project_quantified_zero_chains, project_equality_reason,
+        )
+        zero_hidden, zero_sentences = project_zero_transfer_chains(model, order, body_by_step)
+        quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
+        zero_hidden = zero_hidden | quantified_hidden
+        zero_sentences.update(quantified_sentences)
         lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
@@ -583,7 +591,7 @@ def render_model_backed_narrative_markdown(
                     displayed_cyclic_math.add(latex)
         if incomplete or scoped:
             body_line = body_by_step.get(index)
-            if scoped and step.rule is ProofRule.HYPOTHESIS:
+            if scoped and (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden):
                 # The declared hypotheses are displayed by the query view.
                 continue
             # R18R1: prefer the checked finite-order sentence for accepted
@@ -620,11 +628,34 @@ def render_model_backed_narrative_markdown(
             else:
                 source_prefix = ""
             if scoped:
+                from phase169_r3k_narrative_projection import (
+                    direct_premise_citation_numbers, project_exactness_sentence,
+                    project_proven_map_property, project_specialization_citation_numbers,
+                    project_generator_order_reason,
+                )
                 if not tags:
-                    sources = direct_given_premise_citation_numbers(step) or single_source_ancestor_numbers(step)
+                    sources = direct_premise_citation_numbers(model, step)
+                    specialization = () if sources else project_specialization_citation_numbers(
+                        model, step, zero_hidden if index in zero_sentences else frozenset(),
+                    )
+                    if specialization:
+                        connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
+                        source_prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
                     if sources:
-                        source_prefix = ", ".join(f"[R{number}]" for number in sources) + "より, "
-                lines.extend((f"{source_prefix}{statement_text}.", ""))
+                        connector = "より, " if len(step.premises) == 1 else "を用いて, "
+                        source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
+                projected = None
+                if body_line is not None:
+                    projected = project_exactness_sentence(step, body_line.statement_latex)
+                    if projected is None:
+                        projected = project_proven_map_property(
+                            step, body_line.statement_latex, typed_arrow=True,
+                        )
+                sentence = zero_sentences.get(index, projected if projected is not None
+                                              else statement_text + ".")
+                reason = (project_zero_reason(step) or project_equality_reason(step)
+                          or project_generator_order_reason(step) or "")
+                lines.extend((source_prefix + reason + sentence, ""))
             else:
                 lines.append(f"- {role}: {source_prefix}{statement_text}")
             continue
@@ -833,8 +864,12 @@ def render_model_backed_narrative_markdown(
                         prefix = ", ".join(
                             f"[R{number}]" for number in source_numbers
                         ) + "より, "
-                statement_latex = statement_latex.replace(r" \text{ is exact}", "")
-                lines.append(f"{prefix}${statement_latex}$ は完全.")
+                from phase169_r3k_narrative_projection import project_exactness_sentence
+                projected = project_exactness_sentence(step, statement_latex)
+                if projected is None:
+                    statement_latex = statement_latex.replace(r" \text{ is exact}", "")
+                    projected = f"${statement_latex}$ は完全."
+                lines.append(prefix + projected)
             else:
                 from phase169_r3k_narrative_projection import project_proven_map_property
                 projected = project_proven_map_property(step, statement_latex)

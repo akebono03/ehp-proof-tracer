@@ -1,0 +1,87 @@
+"""Zero-transfer presentation does not replace proof nodes or their citations."""
+from dataclasses import replace
+from types import SimpleNamespace
+
+from expression import HomotopyElement, Zero
+from phase165_r52_partial_proof import ProofSearchStatus
+from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
+from phase176_r3r55_equality_display_isolated.projection import project_zero_transfer_chains, project_zero_reason
+from proof import InferenceRule, ProofRule, ProofStep, Relation, RelationType
+from relation_rules import zero_equality_implies_zero_inference_rule
+
+
+def fixture():
+    a, b = (HomotopyElement(s, 3, 4, 3) for s in ('a', 'b'))
+    zero = ProofStep(Relation(b, Zero(), RelationType.ZERO), (), ProofRule.GIVEN)
+    eq = ProofStep(Relation(a, b, RelationType.EQUALITY), (), ProofRule.INFERENCE,
+                   inference_rule=InferenceRule('already verified equality'))
+    transfer = ProofStep(Relation(a, Zero(), RelationType.ZERO), (zero, eq), ProofRule.INFERENCE,
+                         inference_rule=zero_equality_implies_zero_inference_rule())
+    root = ProofStep('root', (transfer,), ProofRule.INFERENCE, inference_rule=InferenceRule('root'))
+    model = ProofNarrativeModel(steps=(zero, eq, transfer, root), citations=(),
+                                step_citation_numbers=((1,), (), (), ()), root_index=None,
+                                root_indices=(3,), status=ProofSearchStatus.COMPLETE)
+    # A direct source premise must remain separate rather than disappear into
+    # a chain. Use an already-derived zero for the positive test below.
+    derived = replace(zero, rule=ProofRule.INFERENCE, inference_rule=InferenceRule('known zero'))
+    transfer = replace(transfer, premises=(derived, eq))
+    root = replace(root, premises=(transfer,))
+    model = replace(model, steps=(derived, eq, transfer, root), step_citation_numbers=((), (), (), ()))
+    body = {j: SimpleNamespace(statement_latex=s) for j, s in enumerate(('b = 0', 'a = b', 'a = 0'))}
+    return model, body
+
+
+def test_exclusive_zero_transfer_chain_and_protection():
+    model, body = fixture()
+    assert project_zero_transfer_chains(model, range(4), body) == (frozenset({1}), {2: '$a = b = 0$.'})
+    assert project_zero_transfer_chains(replace(model, root_indices=(1, 3)), range(4), body) == (frozenset(), {})
+    assert project_zero_transfer_chains(replace(model, root_indices=(2, 3)), range(4), body) == (frozenset(), {})
+    assert project_zero_transfer_chains(replace(model, step_citation_numbers=((), (1,), (), ())), range(4), body) == (frozenset(), {})
+    consumer = replace(model.steps[3], premises=(model.steps[2], model.steps[1]))
+    assert project_zero_transfer_chains(replace(model, steps=model.steps[:3] + (consumer,)), range(4), body) == (frozenset(), {})
+    misleading = dict(body)
+    misleading[1] = SimpleNamespace(statement_latex='a = c')
+    assert project_zero_transfer_chains(model, range(4), misleading) == (frozenset(), {})
+    # Same displayed text does not justify a different typed middle term.
+    a = model.steps[1].conclusion.lhs
+    c = HomotopyElement('c', 3, 4, 3)
+    wrong_eq = replace(model.steps[1], conclusion=Relation(a, c, RelationType.EQUALITY))
+    wrong_transfer = replace(model.steps[2], premises=(model.steps[0], wrong_eq))
+    wrong_root = replace(model.steps[3], premises=(wrong_transfer,))
+    wrong_model = replace(model, steps=(model.steps[0], wrong_eq, wrong_transfer, wrong_root))
+    assert project_zero_transfer_chains(wrong_model, range(4), body) == (frozenset(), {})
+    # A structurally shared equality still has a consumer even if it appears
+    # through a different original object.
+    eq_copy = replace(model.steps[1])
+    other = ProofStep('other root', (eq_copy,), ProofRule.INFERENCE, inference_rule=InferenceRule('other root'))
+    shared = replace(model, steps=model.steps + (eq_copy, other),
+                     step_citation_numbers=model.step_citation_numbers + ((), ()), root_indices=(3, 5))
+    assert project_zero_transfer_chains(shared, (0, 1, 2, 3, 5), body) == (frozenset(), {})
+    assert project_zero_reason(model.steps[2]) is None
+
+
+def test_live_chain_and_reasons():
+    from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
+    from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
+    from phase168_r3_12_body_binding import build_narrative_body_lines
+    from phase168_r3_29_order_projection import project_narrative_order, project_scoped_step_representatives
+    from phase182_lemma52_closure import build_lemma52_closure_bridge, lemma52_closure_scope, reconstruct_lemma52_closure
+    from statement_proof_scope import verify_statement_proof
+    bridge = build_lemma52_closure_bridge()
+    scope = lemma52_closure_scope()
+    result = reconstruct_lemma52_closure(bridge, scope=scope)
+    assert verify_statement_proof(result, bridge, scope=scope) == (204, 16)
+    model = build_linked_proof_narrative_model(result, bridge)
+    reps = project_scoped_step_representatives(model)
+    order = tuple(dict.fromkeys(reps[e.step_index] for e in project_narrative_order(model)))
+    lines = {line.step_index: line for line in build_narrative_body_lines(result, model)}
+    hidden, chains = project_zero_transfer_chains(model, order, lines)
+    assert hidden and len(hidden) == len(chains)
+    assert not hidden.intersection(model.root_indices + model.hypothesis_indices)
+    assert all(not model.step_citation_numbers[i] for i in hidden)
+    body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
+    assert all(sentence in body for sentence in chains.values())
+    assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())
+    assert '単射性より, ' in body and '完全性より, ' in body
+    assert all(lines[i].statement_latex in body for i in model.root_indices)
+    assert r'\Longrightarrow' in body and r'\forall' in body
