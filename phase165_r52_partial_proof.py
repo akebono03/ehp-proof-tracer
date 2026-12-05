@@ -216,13 +216,16 @@ class ProofResult:
 
 
 def normalize_proof_result(result: object) -> ProofResult:
-    """Project legacy results without changing the originals or certifying them.
+    """Return a common result or project legacy results without certifying them.
 
     Keep the original record order and node identities. The group search
     record is not reduced to final-root ancestry. Statement records retain
     their original forest and scope-owned hypothesis objects. Existing trust
     boundaries must still be called with their original bridge and scope.
     """
+    if isinstance(result, ProofResult):
+        return result
+
     from statement_proof_scope import StatementProof, StatementProofScope
 
     if isinstance(result, PartialProofResult):
@@ -265,4 +268,4 @@ def normalize_proof_result(result: object) -> ProofResult:
             recorded_steps=result.roots,
             source_scope=scope,
         )
-    raise TypeError("expected PartialProofResult or StatementProof")
+    raise TypeError("expected ProofResult, PartialProofResult or StatementProof")
