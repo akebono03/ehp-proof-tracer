@@ -164,13 +164,18 @@ def verify_statement_proof(result, bridge, *, scope):
     return verify_proof_forest(result.roots, accept_given, scope.owns_hypothesis)
 
 
-def reconstruct_statement_proof(scope, bridge, expansion_provider):
-    """Use first-success backward search for each declared conclusion.
+def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_common=False):
+    """Build a common result using the existing first-success search.
 
-    An unresolved conclusion raises RegisteredGoalUnresolved; no partial result
-    is promoted to a complete conditional proof.
+    Preserve the legacy return type by default. Verification still uses the
+    original scope, bridge, and exact roots. An unresolved conclusion raises
+    RegisteredGoalUnresolved; no partial result is promoted to completion.
     """
     from phase165_r3_recursive_search import reconstruct_registered_goal
+    from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
+
+    if not isinstance(return_common, bool):
+        raise TypeError("return_common must be a bool")
     if not isinstance(scope, StatementProofScope):
         raise TypeError("scope must be StatementProofScope")
     scope.validate(bridge)
@@ -178,6 +183,15 @@ def reconstruct_statement_proof(scope, bridge, expansion_provider):
         goal, bridge, scope.citing_assertion_id, expansion_provider,
         lookup_mode="typed_reference_publication", statement_scope=scope,
     ) for goal in scope.conclusions)
-    result = StatementProof(scope, roots)
+    common = ProofResult(
+        status=ProofSearchStatus.COMPLETE,
+        declared_goals=scope.conclusions,
+        hypothesis_steps=tuple(scope.hypothesis_step(h) for h in scope.hypotheses),
+        conclusions=scope.conclusions,
+        roots=roots,
+        recorded_steps=roots,
+        source_scope=scope,
+    )
+    result = StatementProof(common.source_scope, common.roots)
     verify_statement_proof(result, bridge, scope=scope)
-    return result
+    return common if return_common else result

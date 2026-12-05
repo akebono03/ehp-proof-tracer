@@ -157,6 +157,7 @@ def build_proof_narrative_model(
     becomes a premise through this projection.
     """
     from statement_proof_scope import StatementProof
+    from phase165_r52_partial_proof import normalize_proof_result
     scoped = isinstance(result, StatementProof)
     if not scoped and not isinstance(result, PartialProofResult):
         raise TypeError("result must be PartialProofResult or StatementProof")
@@ -173,21 +174,20 @@ def build_proof_narrative_model(
     roots, hypotheses = (), ()
     if scoped:
         roots, hypotheses = scoped_narrative_indices(result, steps)
-        root_index = None
-        citation_scope = frozenset().union(*(root_ancestor_step_indices(steps, i) for i in roots))
-    else:
-        root_index = next(
-            (i for i in range(len(steps) - 1, -1, -1)
-             if result.conclusion is not None and steps[i].conclusion == result.conclusion),
-            None,
-        )
-        # Complete proofs cite only the actual final-root ancestry. Preserve all
-        # steps and the full (including unrelated) verified search record.
-        citation_scope = (
-            root_ancestor_step_indices(steps, root_index)
-            if result.status is ProofSearchStatus.COMPLETE
-            else frozenset(range(len(steps)))
-        )
+    common = normalize_proof_result(result)
+    # The legacy public model fields stay unchanged until the model migration.
+    # Select conclusion roots from the common result, not by proof kind.
+    positions = {id(step): index for index, step in enumerate(steps)}
+    canonical_roots = tuple(positions[id(root)] for root in common.roots)
+    if scoped and roots != canonical_roots:
+        raise ValueError("scoped narrative roots differ from common result")
+    root_index = None if scoped or not canonical_roots else canonical_roots[0]
+    # Preserve the full search record; only completed root ancestry is cited.
+    citation_scope = (
+        frozenset().union(*(root_ancestor_step_indices(steps, i) for i in canonical_roots))
+        if common.status is ProofSearchStatus.COMPLETE
+        else frozenset(range(len(steps)))
+    )
     # Locator is the printed source position. Labels are presentation metadata,
     # not independent source identities. Exact matching avoids conflating nearby
     # propositions or components with different locators.
@@ -298,11 +298,11 @@ def build_proof_narrative_model(
         citations=citations,
         step_citation_numbers=tuple(per_step),
         root_index=root_index,
-        status=ProofSearchStatus.COMPLETE if scoped else result.status,
-        target=None if scoped else result.target,
-        open_goals=() if scoped else result.open_goals,
-        diagnostics=() if scoped else result.diagnostics,
-        abstract_structure=None if scoped else result.abstract_structure,
+        status=common.status,
+        target=common.search_request,
+        open_goals=common.open_goals,
+        diagnostics=common.diagnostics,
+        abstract_structure=common.abstract_structure,
         root_indices=roots,
         hypothesis_indices=hypotheses,
     )
