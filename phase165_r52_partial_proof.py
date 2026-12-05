@@ -135,3 +135,134 @@ def render_partial_proof_markdown(result: PartialProofResult) -> str:
         return render_completed_shared_narrative(result)
     from toda_group_proof_narrative_renderer import render_toda_partial_proof_narrative_markdown
     return render_toda_partial_proof_narrative_markdown(result)
+
+
+@dataclass(frozen=True)
+class ProofResult:
+    """Common structural result, not a proof-verification certificate.
+
+    A search request can have an unknown conclusion. Declared goals are
+    separate from the conclusions actually recorded by the search. The full
+    recorded forest is retained even when only some entries are final roots.
+    Scope and auxiliary evidence are retained without replay or new inference.
+    """
+
+    status: ProofSearchStatus
+    search_request: object | None = None
+    declared_goals: tuple[object, ...] = ()
+    hypothesis_steps: tuple[ProofStep, ...] = ()
+    conclusions: tuple[object, ...] = ()
+    roots: tuple[ProofStep, ...] = ()
+    recorded_steps: tuple[ProofStep, ...] = ()
+    open_goals: tuple[object, ...] = ()
+    diagnostics: tuple[str, ...] = ()
+    references: tuple[str, ...] = ()
+    source_scope: object | None = None
+    structure_status: GroupStructureStatus | None = None
+    abstract_structure: CertifiedAbstractStructure | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.status, ProofSearchStatus):
+            raise TypeError("status must be ProofSearchStatus")
+        for name in ("declared_goals", "hypothesis_steps", "conclusions", "roots",
+                     "recorded_steps", "open_goals", "diagnostics", "references"):
+            if not isinstance(getattr(self, name), tuple):
+                raise TypeError(f"{name} must be a tuple")
+        for name in ("hypothesis_steps", "roots", "recorded_steps"):
+            if not all(isinstance(step, ProofStep) for step in getattr(self, name)):
+                raise TypeError(f"{name} must contain ProofStep objects")
+        if any(step.rule is not ProofRule.HYPOTHESIS or step.premises
+               for step in self.hypothesis_steps):
+            raise ValueError("invalid hypothesis step")
+        if not all(isinstance(value, str) and value
+                   for value in self.references + self.diagnostics):
+            raise ValueError("invalid references or diagnostics")
+        if any(value is None or isinstance(value, ProofStep)
+               for value in self.declared_goals + self.conclusions):
+            raise ValueError("invalid typed goal or conclusion")
+        if len(self.roots) != len(self.conclusions):
+            raise ValueError("roots and conclusions must correspond")
+        if len({id(root) for root in self.roots}) != len(self.roots):
+            raise ValueError("duplicate conclusion root")
+        recorded_ids = {id(step) for step in self.recorded_steps}
+        for root, conclusion in zip(self.roots, self.conclusions):
+            if (id(root) not in recorded_ids or type(root.conclusion) is not type(conclusion)
+                    or root.conclusion != conclusion):
+                raise ValueError("root must match the recorded exact conclusion")
+        if self.status is ProofSearchStatus.COMPLETE:
+            if not self.roots or self.open_goals:
+                raise ValueError("complete result requires roots and no open goals")
+            if self.declared_goals and (
+                    len(self.declared_goals) != len(self.conclusions)
+                    or any(type(a) is not type(b) or a != b for a, b in
+                           zip(self.declared_goals, self.conclusions))):
+                raise ValueError("complete result must cover all declared goals")
+        if self.status is ProofSearchStatus.NOT_SEARCHED and (self.recorded_steps or self.roots):
+            raise ValueError("not-searched result cannot contain searched steps")
+        if self.status is ProofSearchStatus.SEARCH_FAILED and not self.diagnostics:
+            raise ValueError("failed search requires a diagnostic")
+        if self.structure_status is not None and not isinstance(self.structure_status, GroupStructureStatus):
+            raise TypeError("invalid structure status")
+        if self.abstract_structure is not None:
+            if (not isinstance(self.abstract_structure, CertifiedAbstractStructure)
+                    or self.abstract_structure.group != self.search_request
+                    or self.status not in (ProofSearchStatus.PARTIAL, ProofSearchStatus.SEARCH_FAILED)
+                    or self.structure_status is GroupStructureStatus.KNOWN):
+                raise ValueError("abstract-only evidence cannot certify a named group")
+
+    @property
+    def hypotheses(self) -> tuple[object, ...]:
+        return tuple(step.conclusion for step in self.hypothesis_steps)
+
+
+def normalize_proof_result(result: object) -> ProofResult:
+    """Project legacy results without changing the originals or certifying them.
+
+    Keep the original record order and node identities. The group search
+    record is not reduced to final-root ancestry. Statement records retain
+    their original forest and scope-owned hypothesis objects. Existing trust
+    boundaries must still be called with their original bridge and scope.
+    """
+    from statement_proof_scope import StatementProof, StatementProofScope
+
+    if isinstance(result, PartialProofResult):
+        conclusions = ()
+        roots = ()
+        if result.status is ProofSearchStatus.COMPLETE:
+            root = next((step for step in reversed(result.proven_steps)
+                         if type(step.conclusion) is type(result.conclusion)
+                         and step.conclusion == result.conclusion), None)
+            if root is None:
+                raise ValueError("completed result has no exact conclusion root")
+            conclusions = (result.conclusion,)
+            roots = (root,)
+        return ProofResult(
+            status=result.status,
+            search_request=result.target,
+            conclusions=conclusions,
+            roots=roots,
+            recorded_steps=result.proven_steps,
+            open_goals=result.open_goals,
+            diagnostics=result.diagnostics,
+            references=result.references,
+            structure_status=result.structure_status,
+            abstract_structure=result.abstract_structure,
+        )
+    if isinstance(result, StatementProof):
+        scope = result.scope
+        if not isinstance(scope, StatementProofScope):
+            raise TypeError("invalid statement scope")
+        if not isinstance(result.roots, tuple) or any(
+                not isinstance(root, ProofStep) or root.rule is not ProofRule.INFERENCE
+                for root in result.roots):
+            raise ValueError("invalid statement roots")
+        return ProofResult(
+            status=ProofSearchStatus.COMPLETE,
+            declared_goals=scope.conclusions,
+            hypothesis_steps=tuple(scope.hypothesis_step(h) for h in scope.hypotheses),
+            conclusions=scope.conclusions,
+            roots=result.roots,
+            recorded_steps=result.roots,
+            source_scope=scope,
+        )
+    raise TypeError("expected PartialProofResult or StatementProof")
