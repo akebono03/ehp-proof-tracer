@@ -8,6 +8,7 @@ from map_facts import EHP_H_MAP, EHP_DELTA_MAP
 from phase165_r14_r6_generic_iso import MapInjective
 from phase169_r3k_narrative_projection import (
     direct_premise_citation_numbers, project_exactness_sentence, project_proven_map_property,
+    project_specialization_citation_numbers,
 )
 from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
 from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
@@ -99,6 +100,9 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
             assert r'\hookrightarrow' in line.statement_latex
             sentence = '$' + line.statement_latex.replace(r'\hookrightarrow', r'\to') + '$ は単射.'
             injections += 1
+        citations = citations or project_specialization_citation_numbers(
+            model, step, hidden if line.step_index in chains else frozenset(),
+        )
         expected[(tuple(citations), chains.get(line.step_index, sentence))] += 1
     actual = Counter()
     for sentence in body.splitlines():

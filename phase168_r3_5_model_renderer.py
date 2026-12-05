@@ -630,10 +630,17 @@ def render_model_backed_narrative_markdown(
             if scoped:
                 from phase169_r3k_narrative_projection import (
                     direct_premise_citation_numbers, project_exactness_sentence,
-                    project_proven_map_property,
+                    project_proven_map_property, project_specialization_citation_numbers,
+                    project_generator_order_reason,
                 )
                 if not tags:
                     sources = direct_premise_citation_numbers(model, step)
+                    specialization = () if sources else project_specialization_citation_numbers(
+                        model, step, zero_hidden if index in zero_sentences else frozenset(),
+                    )
+                    if specialization:
+                        connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
+                        source_prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
                     if sources:
                         connector = "より, " if len(step.premises) == 1 else "を用いて, "
                         source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
@@ -646,7 +653,8 @@ def render_model_backed_narrative_markdown(
                         )
                 sentence = zero_sentences.get(index, projected if projected is not None
                                               else statement_text + ".")
-                reason = project_zero_reason(step) or project_equality_reason(step) or ""
+                reason = (project_zero_reason(step) or project_equality_reason(step)
+                          or project_generator_order_reason(step) or "")
                 lines.extend((source_prefix + reason + sentence, ""))
             else:
                 lines.append(f"- {role}: {source_prefix}{statement_text}")
