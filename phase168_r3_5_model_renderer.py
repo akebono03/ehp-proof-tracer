@@ -200,8 +200,12 @@ def render_model_backed_narrative_markdown(
                                     if entry.step_index in root_scope))
         from phase176_r3r55_equality_display_isolated.projection import (
             project_zero_transfer_chains, project_zero_reason,
+            project_quantified_zero_chains, project_equality_reason,
         )
         zero_hidden, zero_sentences = project_zero_transfer_chains(model, order, body_by_step)
+        quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
+        zero_hidden = zero_hidden | quantified_hidden
+        zero_sentences.update(quantified_sentences)
         lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
@@ -642,7 +646,7 @@ def render_model_backed_narrative_markdown(
                         )
                 sentence = zero_sentences.get(index, projected if projected is not None
                                               else statement_text + ".")
-                reason = project_zero_reason(step) or ""
+                reason = project_zero_reason(step) or project_equality_reason(step) or ""
                 lines.extend((source_prefix + reason + sentence, ""))
             else:
                 lines.append(f"- {role}: {source_prefix}{statement_text}")

@@ -67,11 +67,16 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     lines = build_narrative_body_lines(result, model)
     body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
     representatives = project_scoped_step_representatives(model)
-    from phase176_r3r55_equality_display_isolated.projection import project_zero_transfer_chains
+    from phase176_r3r55_equality_display_isolated.projection import (
+        project_zero_transfer_chains, project_quantified_zero_chains,
+    )
     from phase168_r3_29_order_projection import project_narrative_order
     order = tuple(dict.fromkeys(representatives[entry.step_index]
                                 for entry in project_narrative_order(model)))
     hidden, chains = project_zero_transfer_chains(model, order, {line.step_index: line for line in lines})
+    quantified_hidden, quantified_chains = project_quantified_zero_chains(model, order, {line.step_index: line for line in lines})
+    hidden = hidden | quantified_hidden
+    chains.update(quantified_chains)
     expected = Counter()
     direct_exactness = 0
     injections = 0

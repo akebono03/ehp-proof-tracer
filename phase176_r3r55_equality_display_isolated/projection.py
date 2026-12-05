@@ -291,3 +291,154 @@ def project_zero_reason(step):
                     and replayable_inference(rel, step)):
                 return '完全性より, '
     return None
+
+def project_quantified_zero_chains(model, order, body_by_step):
+    """Compress two checked pointwise zero transfers with the same binding.
+
+    Keep both cited equalities and the terminal zero witness visible. Only
+    the uncited intermediate zero with an exclusive consumer is omitted.
+    """
+    from expression import Expression, Zero
+    from phase182_lemma52_double import UniversalGroupClaim
+    from phase168_r3_29_order_projection import project_scoped_step_representatives
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+
+    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
+            or model.root_index is not None or not model.root_indices):
+        return frozenset(), {}
+    reps = project_scoped_step_representatives(model)
+    lookup = {id(step): j for j, step in enumerate(model.steps)}
+    order = tuple(order)
+    positions = {j: p for p, j in enumerate(order)}
+    if len(positions) != len(order) or any(j not in reps for j in order):
+        return frozenset(), {}
+    protected = {reps[j] for j in model.root_indices + model.hypothesis_indices}
+    consumers = {j: set() for j in reps}
+    for j, step in enumerate(model.steps):
+        for parent in step.premises:
+            consumers[reps[lookup[id(parent)]]].add(reps[j])
+
+    def zero_relation(rel):
+        return (type(rel) is Relation and rel.relation_type is RelationType.ZERO
+                and isinstance(rel.lhs, Expression) and type(rel.rhs) is Zero)
+
+    def transfer(step):
+        claim = step.conclusion
+        if (step.rule is not ProofRule.INFERENCE or type(claim) is not UniversalGroupClaim
+                or not zero_relation(claim.relation) or len(step.premises) != 2):
+            return None
+        for eq, zero in (step.premises, tuple(reversed(step.premises))):
+            a, b = eq.conclusion, zero.conclusion
+            if (type(a) is UniversalGroupClaim and type(b) is UniversalGroupClaim
+                    and a.binding == claim.binding == b.binding
+                    and equality(a.relation) and zero_relation(b.relation)
+                    and a.relation.lhs == claim.relation.lhs
+                    and a.relation.rhs == b.relation.lhs
+                    and replayable_inference(claim, step)):
+                return reps[lookup[id(eq)]], reps[lookup[id(zero)]], zero
+        return None
+
+    def parts(j):
+        line = body_by_step.get(j)
+        if line is None or not isinstance(line.statement_latex, str):
+            return None
+        latex = line.statement_latex
+        delimiter = r':\quad '
+        if not latex.startswith(r'\forall\,') or latex.count(delimiter) != 1:
+            return None
+        binding, relation = latex.split(delimiter)
+        if relation.count('=') != 1:
+            return None
+        left, right = (s.strip() for s in relation.split('='))
+        return (binding + delimiter, left, right) if left and right else None
+
+    hidden, sentences = set(), {}
+    for j in order:
+        step = model.steps[j]
+        if (j in protected or j in hidden or model.step_citation_numbers[j]
+                or direct_premise_citation_numbers(model, step)):
+            continue
+        first = transfer(step)
+        if first is None:
+            continue
+        a, middle, middle_step = first
+        second = transfer(middle_step)
+        if second is None:
+            continue
+        b, last, _ = second
+        indices = (a, b, last, middle, j)
+        if (len(set(indices)) != 5 or any(k not in positions for k in indices)
+                or not (positions[a] < positions[j] and positions[b] < positions[middle]
+                        and positions[last] < positions[middle] < positions[j])
+                or middle in protected or middle in hidden or middle in sentences
+                or any(k in hidden or model.steps[k].rule is ProofRule.HYPOTHESIS for k in (a, b, last))
+                or model.step_citation_numbers[middle]
+                or direct_premise_citation_numbers(model, middle_step)
+                or consumers[middle] != {j}):
+            continue
+        values = tuple(parts(k) for k in indices)
+        if any(v is None for v in values):
+            continue
+        p, q, z, m, result = values
+        if (len({v[0] for v in values}) != 1 or p[1] != result[1]
+                or p[2] != q[1] or q[1] != m[1] or q[2] != z[1]
+                or z[2] != m[2] or m[2] != result[2] or result[2] != '0'
+                or len({p[1], p[2], q[2], '0'}) != 4):
+            continue
+        hidden.add(middle)
+        sentences[j] = f'${p[0]}{p[1]} = {p[2]} = {q[2]} = 0$.'
+    return frozenset(hidden), sentences
+
+
+def project_equality_reason(step):
+    """Verbalize only exact checked sign, quantified injection, or substitution."""
+    from expression import MapApplication, Multiple, Zero
+    from phase182_lemma52_double import UniversalGroupClaim
+    from phase182_lemma52_hopf import HopfValueUpToSign
+    from phase165_r14_r6_generic_iso import MapInjective
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from map_facts import EHP_H_MAP
+
+    def zero(rel):
+        return type(rel) is Relation and rel.relation_type is RelationType.ZERO and type(rel.rhs) is Zero
+
+    def negative_identity(rel):
+        return equality(rel) and rel.lhs == Multiple(-1, rel.rhs)
+
+    claim = step.conclusion
+    if step.rule is not ProofRule.INFERENCE or step.inference_rule is None:
+        return None
+    ps = tuple(p.conclusion for p in step.premises)
+    reason = None
+    if (negative_identity(claim) and len(ps) == 1 and zero(ps[0])
+            and ps[0].lhs == Multiple(2, claim.rhs)):
+        reason = '2倍が零なので, '
+    elif (equality(claim) and len(ps) == 2 and type(ps[0]) is HopfValueUpToSign
+            and negative_identity(ps[1]) and ps[1].rhs == ps[0].positive_value
+            and claim.lhs == MapApplication(EHP_H_MAP, ps[0].element)
+            and claim.rhs == ps[0].positive_value):
+        reason = '符号を解消して, '
+    elif (equality(claim) and len(ps) == 2 and is_transitivity(claim, *ps)
+            and len(step.premises[1].premises) == 1):
+        sign = step.premises[1].premises[0].conclusion
+        if (negative_identity(sign) and is_composition_transport(ps[1], sign)
+                and replayable_inference(ps[1], step.premises[1])):
+            reason = '符号を解消して, '
+    elif type(claim) is UniversalGroupClaim and zero(claim.relation) and len(ps) == 2:
+        injection, image = ps
+        if (isinstance(injection, MapInjective) and isinstance(injection.map, TodaSuspensionMap)
+                and type(image) is UniversalGroupClaim and image.binding == claim.binding
+                and zero(image.relation) and image.relation.lhs == Suspension(claim.relation.lhs)):
+            reason = '単射性より, '
+    elif (zero(claim) and len(ps) == 2 and zero(ps[0]) and equality(ps[1])
+            and ps[1].lhs == claim.lhs and ps[1].rhs == ps[0].lhs
+            and type(ps[1].lhs) is MapApplication and type(ps[1].rhs) is MapApplication
+            and ps[1].lhs.map == ps[1].rhs.map):
+        eq_step = step.premises[1]
+        if (any(equality(p.conclusion)
+                and ((p.conclusion.lhs, p.conclusion.rhs) == (ps[1].rhs.expression, ps[1].lhs.expression)
+                     or (p.conclusion.lhs, p.conclusion.rhs) == (ps[1].lhs.expression, ps[1].rhs.expression))
+                for p in eq_step.premises) and replayable_inference(ps[1], eq_step)):
+            reason = '既に示した等式を代入して, '
+    return reason if reason and replayable_inference(claim, step) else None
