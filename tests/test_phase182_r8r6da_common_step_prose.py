@@ -1,0 +1,105 @@
+"""Typed prose and direct citation ownership; no proof-model rewrite."""
+from collections import Counter
+from types import SimpleNamespace
+import re
+
+from homotopy_groups import TodaPrimaryGroup, TodaSuspensionMap, TodaEHPExactnessWindow
+from map_facts import EHP_H_MAP, EHP_DELTA_MAP
+from phase165_r14_r6_generic_iso import MapInjective
+from phase169_r3k_narrative_projection import (
+    direct_premise_citation_numbers, project_exactness_sentence, project_proven_map_property,
+)
+from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
+from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
+from phase168_r3_12_body_binding import build_narrative_body_lines
+from phase168_r3_29_order_projection import project_scoped_step_representatives
+from phase182_lemma52_closure import (
+    build_lemma52_closure_bridge, lemma52_closure_scope, reconstruct_lemma52_closure,
+)
+from proof import InferenceRule, ProofRule, ProofStep
+from statement_proof_scope import verify_statement_proof
+from toda_rules import TodaProp42ExactnessStatement
+
+
+def test_citations_are_exact_direct_given_identities_only():
+    given = ProofStep('G', (), ProofRule.GIVEN)
+    other = ProofStep('G', (), ProofRule.GIVEN)
+    hypothesis = ProofStep('H', (), ProofRule.HYPOTHESIS)
+    rule = InferenceRule('r')
+    x = ProofStep('X', (given, hypothesis), ProofRule.INFERENCE, inference_rule=rule)
+    y = ProofStep('Y', (x,), ProofRule.INFERENCE, inference_rule=rule)
+    z = ProofStep('Z', (other, x), ProofRule.INFERENCE, inference_rule=rule)
+    model = SimpleNamespace(steps=(given, other, hypothesis, x, y, z),
+                            step_citation_numbers=((1,), (2,), (), (), (), ()))
+    assert direct_premise_citation_numbers(model, x) == (1,)
+    assert direct_premise_citation_numbers(model, y) == ()
+    assert direct_premise_citation_numbers(model, z) == (2,)
+    assert direct_premise_citation_numbers(model, given) == ()
+
+
+def test_exactness_and_injection_preserve_math_and_types():
+    window = TodaEHPExactnessWindow(TodaPrimaryGroup(6, 3), TodaPrimaryGroup(6, 5),
+                                  TodaPrimaryGroup(4, 2), EHP_H_MAP, EHP_DELTA_MAP)
+    statement = TodaProp42ExactnessStatement(window)
+    step = ProofStep(statement, (), ProofRule.GIVEN)
+    sequence = r'\pi_{6}^{3}\xrightarrow{H}\pi_{6}^{5}\xrightarrow{\Delta}\pi_{4}^{2}'
+    assert project_exactness_sentence(step, sequence + r' \text{ is exact}') == '$' + sequence + '$ は完全.'
+    symbolic = sequence.replace('{6}', '{i+2}').replace('{4}', '{i}')
+    assert project_exactness_sentence(step, symbolic + r'\quad\text{ is exact}') == '$' + symbolic + '$ は完全.'
+    wrong = ProofStep('not an exact window', (), ProofRule.GIVEN)
+    assert project_exactness_sentence(wrong, sequence + r' \text{ is exact}') is None
+    rule = InferenceRule('r')
+    mapping = MapInjective(TodaSuspensionMap(TodaPrimaryGroup(4, 3), TodaPrimaryGroup(5, 4)))
+    injection = ProofStep(mapping, (wrong,), ProofRule.INFERENCE, inference_rule=rule)
+    latex = r'E:\pi_{4}(S^{3})\hookrightarrow \pi_{5}(S^{4})'
+    assert project_proven_map_property(injection, latex, typed_arrow=True) == r'$E:\pi_{4}(S^{3})\to \pi_{5}(S^{4})$ は単射.'
+    assert project_proven_map_property(injection, latex) is None
+    assert project_proven_map_property(wrong, latex, typed_arrow=True) is None
+
+
+def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
+    bridge = build_lemma52_closure_bridge()
+    scope = lemma52_closure_scope()
+    result = reconstruct_lemma52_closure(bridge, scope=scope)
+    assert verify_statement_proof(result, bridge, scope=scope) == (204, 16)
+    model = build_linked_proof_narrative_model(result, bridge)
+    reps = set(project_scoped_step_representatives(model))
+    lines = build_narrative_body_lines(result, model)
+    body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
+    expected = Counter()
+    direct_exactness = 0
+    injections = 0
+    for line in lines:
+        if line.step_index not in reps or line.role == 'hypothesis':
+            continue
+        step = model.steps[line.step_index]
+        citations = line.citation_numbers or tuple(dict.fromkeys(
+            number for j, candidate in enumerate(model.steps)
+            if candidate.rule is ProofRule.GIVEN and any(candidate is p for p in step.premises)
+            for number in model.step_citation_numbers[j]
+        ))
+        sentence = '$' + line.statement_latex + '$.'
+        if isinstance(step.conclusion, TodaProp42ExactnessStatement):
+            assert line.statement_latex.endswith(r'\quad\text{ is exact}')
+            sentence = '$' + line.statement_latex.removesuffix(r'\quad\text{ is exact}') + '$ は完全.'
+            assert citations
+            direct_exactness += 1
+        elif isinstance(step.conclusion, MapInjective) and step.rule is ProofRule.INFERENCE:
+            assert r'\hookrightarrow' in line.statement_latex
+            sentence = '$' + line.statement_latex.replace(r'\hookrightarrow', r'\to') + '$ は単射.'
+            injections += 1
+        expected[(tuple(citations), sentence)] += 1
+    actual = Counter()
+    for sentence in body.splitlines():
+        if '$' not in sentence:
+            continue
+        prefix, math = sentence.split('$', 1)
+        actual[(tuple(int(n) for n in re.findall(r'\[R(\d+)\]', prefix)), '$' + math)] += 1
+    assert actual == expected
+    assert direct_exactness == 2 and injections >= 2
+    assert 'is exact' not in body
+    assert r'\Longrightarrow' in body and r'\forall' in body
+    assert len(model.steps) == 223 and len(model.citations) == 13
+    for line in lines:
+        if line.role == 'root':
+            assert line.statement_latex in body

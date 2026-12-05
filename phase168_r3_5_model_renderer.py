@@ -620,11 +620,24 @@ def render_model_backed_narrative_markdown(
             else:
                 source_prefix = ""
             if scoped:
+                from phase169_r3k_narrative_projection import (
+                    direct_premise_citation_numbers, project_exactness_sentence,
+                    project_proven_map_property,
+                )
                 if not tags:
-                    sources = direct_given_premise_citation_numbers(step) or single_source_ancestor_numbers(step)
+                    sources = direct_premise_citation_numbers(model, step)
                     if sources:
-                        source_prefix = ", ".join(f"[R{number}]" for number in sources) + "より, "
-                lines.extend((f"{source_prefix}{statement_text}.", ""))
+                        connector = "より, " if len(step.premises) == 1 else "を用いて, "
+                        source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
+                projected = None
+                if body_line is not None:
+                    projected = project_exactness_sentence(step, body_line.statement_latex)
+                    if projected is None:
+                        projected = project_proven_map_property(
+                            step, body_line.statement_latex, typed_arrow=True,
+                        )
+                lines.extend((source_prefix + (projected if projected is not None
+                                               else statement_text + "."), ""))
             else:
                 lines.append(f"- {role}: {source_prefix}{statement_text}")
             continue
@@ -833,8 +846,12 @@ def render_model_backed_narrative_markdown(
                         prefix = ", ".join(
                             f"[R{number}]" for number in source_numbers
                         ) + "より, "
-                statement_latex = statement_latex.replace(r" \text{ is exact}", "")
-                lines.append(f"{prefix}${statement_latex}$ は完全.")
+                from phase169_r3k_narrative_projection import project_exactness_sentence
+                projected = project_exactness_sentence(step, statement_latex)
+                if projected is None:
+                    statement_latex = statement_latex.replace(r" \text{ is exact}", "")
+                    projected = f"${statement_latex}$ は完全."
+                lines.append(prefix + projected)
             else:
                 from phase169_r3k_narrative_projection import project_proven_map_property
                 projected = project_proven_map_property(step, statement_latex)
