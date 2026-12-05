@@ -97,11 +97,18 @@ def test_live_prose_and_trace_share_the_same_representatives():
         assert all(p < row.number for p in row.premise_numbers)
     lines = build_narrative_body_lines(result, model)
     body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
+    representatives = reps
+    from phase176_r3r55_equality_display_isolated.projection import project_zero_transfer_chains
+    from phase168_r3_29_order_projection import project_narrative_order
+    order = tuple(dict.fromkeys(representatives[entry.step_index]
+                                for entry in project_narrative_order(model)))
+    hidden, chains = project_zero_transfer_chains(model, order, {line.step_index: line for line in lines})
     expected = Counter(
-        project_exactness_sentence(model.steps[line.step_index], line.statement_latex)
+        chains.get(line.step_index)
+        or project_exactness_sentence(model.steps[line.step_index], line.statement_latex)
         or project_proven_map_property(model.steps[line.step_index], line.statement_latex, typed_arrow=True)
         or '$' + line.statement_latex + '$.'
-        for line in lines if line.step_index in unique and line.role != 'hypothesis'
+        for line in lines if line.step_index in unique and line.step_index not in hidden and line.role != 'hypothesis'
     )
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected

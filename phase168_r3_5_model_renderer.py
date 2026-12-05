@@ -198,6 +198,10 @@ def render_model_backed_narrative_markdown(
         order = tuple(dict.fromkeys(representatives[entry.step_index]
                                     for entry in project_narrative_order(model)
                                     if entry.step_index in root_scope))
+        from phase176_r3r55_equality_display_isolated.projection import (
+            project_zero_transfer_chains, project_zero_reason,
+        )
+        zero_hidden, zero_sentences = project_zero_transfer_chains(model, order, body_by_step)
         lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
@@ -583,7 +587,7 @@ def render_model_backed_narrative_markdown(
                     displayed_cyclic_math.add(latex)
         if incomplete or scoped:
             body_line = body_by_step.get(index)
-            if scoped and step.rule is ProofRule.HYPOTHESIS:
+            if scoped and (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden):
                 # The declared hypotheses are displayed by the query view.
                 continue
             # R18R1: prefer the checked finite-order sentence for accepted
@@ -636,8 +640,10 @@ def render_model_backed_narrative_markdown(
                         projected = project_proven_map_property(
                             step, body_line.statement_latex, typed_arrow=True,
                         )
-                lines.extend((source_prefix + (projected if projected is not None
-                                               else statement_text + "."), ""))
+                sentence = zero_sentences.get(index, projected if projected is not None
+                                              else statement_text + ".")
+                reason = project_zero_reason(step) or ""
+                lines.extend((source_prefix + reason + sentence, ""))
             else:
                 lines.append(f"- {role}: {source_prefix}{statement_text}")
             continue

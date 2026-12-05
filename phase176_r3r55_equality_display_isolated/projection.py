@@ -179,3 +179,115 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
         else:
             retained.add(i)
     return hidden
+
+def project_zero_transfer_chains(model, order, body_by_step):
+    """Project an exclusive equality followed by zero, on a verified forest.
+
+    Match the actual typed zero-transfer premises, never a textual equation.
+    Protect all roots, hypotheses, sources and other consumers, including
+    consumers of structurally shared representatives. No proof nodes change.
+    """
+    from expression import Expression, Zero
+    from phase168_r3_29_order_projection import project_scoped_step_representatives
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+
+    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
+            or model.root_index is not None or not model.root_indices):
+        return frozenset(), {}
+    reps = project_scoped_step_representatives(model)
+    lookup = {id(step): j for j, step in enumerate(model.steps)}
+    order = tuple(order)
+    positions = {j: p for p, j in enumerate(order)}
+    if len(positions) != len(order) or any(j not in reps for j in order):
+        return frozenset(), {}
+    protected = {reps[j] for j in model.root_indices + model.hypothesis_indices}
+    consumers = {j: set() for j in reps}
+    for j, step in enumerate(model.steps):
+        for parent in step.premises:
+            consumers[reps[lookup[id(parent)]]].add(reps[j])
+    hidden, sentences = set(), {}
+
+    def zero_relation(value):
+        return (type(value) is Relation and value.relation_type is RelationType.ZERO
+                and isinstance(value.lhs, Expression) and type(value.rhs) is Zero)
+
+    def parts(j):
+        line = body_by_step.get(j)
+        if line is None or line.statement_latex.count('=') != 1:
+            return None
+        left, right = (s.strip() for s in line.statement_latex.split('='))
+        return (left, right) if left and right else None
+
+    for j in order:
+        step = model.steps[j]
+        if (j in protected or step.rule is not ProofRule.INFERENCE
+                or step.inference_rule is None
+                or step.inference_rule.name != 'zero equality implies zero'
+                or len(step.premises) != 2 or not zero_relation(step.conclusion)
+                or model.step_citation_numbers[j] or direct_premise_citation_numbers(model, step)):
+            continue
+        zero, eq = step.premises
+        z, e = (reps[lookup[id(p)]] for p in step.premises)
+        if (z == e or e in protected or e in hidden or e in sentences or z in hidden
+                or z not in positions or e not in positions
+                or not (positions[z] < positions[j] and positions[e] < positions[j])
+                or eq.rule is not ProofRule.INFERENCE or model.step_citation_numbers[e]
+                or direct_premise_citation_numbers(model, eq) or consumers[e] != {j}
+                or not zero_relation(zero.conclusion) or not equality(eq.conclusion)
+                or eq.conclusion.lhs != step.conclusion.lhs
+                or eq.conclusion.rhs != zero.conclusion.lhs
+                or not replayable_inference(step.conclusion, step)):
+            continue
+        # A visible, earlier zero witness is required; no scoped hypothesis
+        # is silently treated as an already displayed body line.
+        if model.steps[z].rule is ProofRule.HYPOTHESIS:
+            continue
+        ep, zp, jp = parts(e), parts(z), parts(j)
+        if ep is None or zp is None or jp is None:
+            continue
+        if ep[0] != jp[0] or ep[1] != zp[0] or zp[1] != '0' or jp[1] != '0':
+            continue
+        if ep[0] == ep[1] or ep[1] == '0':
+            continue
+        hidden.add(e)
+        sentences[j] = f'${ep[0]} = {ep[1]} = 0$.'
+    return frozenset(hidden), sentences
+
+
+def project_zero_reason(step):
+    """Name a checked reason only for the corresponding actual typed inputs."""
+    from expression import MapApplication, Zero
+    from homotopy_groups import TodaPrimaryGroupMembershipStatement
+    from map_facts import EHP_H_MAP, EHP_DELTA_MAP
+    from phase165_r14_r6_generic_iso import MapInjective
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from toda_rules import TodaProp42ExactnessStatement
+
+    rel = step.conclusion
+    if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+            or type(rel) is not Relation or rel.relation_type is not RelationType.ZERO
+            or type(rel.rhs) is not Zero):
+        return None
+    name = step.inference_rule.name
+    ps = tuple(p.conclusion for p in step.premises)
+    if name == 'zero image under injective suspension' and len(ps) == 2:
+        injection, image = ps
+        if (isinstance(injection, MapInjective) and isinstance(injection.map, TodaSuspensionMap)
+                and type(image) is Relation and image.relation_type is RelationType.ZERO
+                and type(image.rhs) is Zero and image.lhs == Suspension(rel.lhs)
+                and replayable_inference(rel, step)):
+            return '単射性より, '
+    if name == 'exactness kills the Hopf image' and len(ps) == 3:
+        exact, source, image = ps
+        if (isinstance(exact, TodaProp42ExactnessStatement)
+                and isinstance(source, TodaPrimaryGroupMembershipStatement)
+                and isinstance(image, TodaPrimaryGroupMembershipStatement)):
+            w = exact.window
+            hopf = MapApplication(EHP_H_MAP, source.element)
+            if ((w.first_map, w.second_map) == (EHP_H_MAP, EHP_DELTA_MAP)
+                    and source.group == w.source_term and image.group == w.middle_term
+                    and image.element == hopf and rel.lhs == MapApplication(EHP_DELTA_MAP, hopf)
+                    and replayable_inference(rel, step)):
+                return '完全性より, '
+    return None
