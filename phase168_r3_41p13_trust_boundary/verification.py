@@ -9,13 +9,8 @@ from __future__ import annotations
 from phase163_r4_registry_bridge import RegistryBridgeResult
 from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from phase166_r3c_publication_order import precedes_citing_assertion
-from proof import (
-    InferenceRule,
-    ProofRule,
-    ProofStep,
-    apply_inference_match,
-    find_inference_matches_for_rule,
-)
+from phase164_r8_proofstep_factory import first_matching_inference_step
+from proof import InferenceRule, ProofRule, ProofStep
 from unified_statement_registry import AssertionOrigin
 
 
@@ -62,17 +57,10 @@ def verify_proof_forest(roots, accept_given, accept_hypothesis=None):
                 for premise in step.premises:
                     visit(premise)
                 try:
-                    matches = find_inference_matches_for_rule(
-                        step.inference_rule, step.premises
-                    )
-                    accepted = any(
-                        len(match.premises) == len(step.premises)
-                        and all(a is b for a, b in zip(match.premises, step.premises))
-                        and type(derived.conclusion) is type(step.conclusion)
-                        and derived.conclusion == step.conclusion
-                        for match in matches
-                        for derived in (apply_inference_match(match),)
-                    )
+                    accepted = first_matching_inference_step(
+                        step.inference_rule, step.premises, step.conclusion,
+                        replay=True,
+                    ) is not None
                 except (TypeError, ValueError, AttributeError, IndexError) as exc:
                     raise UnverifiedProofTree("inference replay failed") from exc
                 if not accepted:

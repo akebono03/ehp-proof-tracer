@@ -10,8 +10,8 @@ from typing import Callable
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
 from phase165_r2_registry_lookup import find_eligible_goal_candidates, linked_fixed_given_steps
-from phase164_r8_proofstep_factory import derive_inference_proof_step
-from proof import ProofStep, ProofRule, find_inference_matches_for_rule
+from phase164_r8_proofstep_factory import first_matching_inference_step
+from proof import ProofStep, ProofRule
 from phase165_r6_2_r4_r8_dedup import append_unique_verified_derivation
 from statement_proof_scope import StatementProofScope
 
@@ -204,18 +204,12 @@ def reconstruct_registered_goal(
                     p.rule is not ProofRule.GIVEN for p in premises
                 ):
                     continue
-                matches = tuple(
-                    match for match in find_inference_matches_for_rule(expansion.rule, premises)
-                    if len(match.premises) == len(premises)
-                    and all(a is b for a, b in zip(match.premises, premises))
-                )
-                for match in matches:
-                    step = derive_inference_proof_step(match)
-                    if type(step.conclusion) is type(actual) and step.conclusion == actual:
-                        # Keep the existing certified-derivation entry point.
-                        # The list is empty here; the first accepted proof wins.
-                        append_unique_verified_derivation(options, step)
-                        return accept(target, options[0])
+                step = first_matching_inference_step(expansion.rule, premises, actual)
+                if step is not None:
+                    # Keep the existing certified-derivation entry point.
+                    # The list is empty here; the first accepted proof wins.
+                    append_unique_verified_derivation(options, step)
+                    return accept(target, options[0])
             report("unresolved", target)
             raise RegisteredGoalUnresolved(
                 f"expected a verified registered derivation for {target!r}, found 0"

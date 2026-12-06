@@ -9,6 +9,7 @@ from proof import (
     ProofStep,
     Relation,
     apply_inference_match,
+    find_inference_matches_for_rule,
     relation_proof_step,
 )
 
@@ -38,6 +39,29 @@ def derive_inference_proof_step(match: InferenceMatch) -> ProofStep:
     from proof_origin_capture import note_factory_inference
     note_factory_inference(result)
     return result
+
+
+def first_matching_inference_step(rule, premises, conclusion, *, replay=False):
+    """Return the first derivation of the exact typed conclusion, or None.
+
+    Search uses the checked factory and records its generated objects. Replay
+    uses the existing raw rule application without recording search origins.
+    Preserve replay's historical application-before-filter order: an error in
+    an earlier candidate must still reject the replay, even if its premises
+    are not the requested ordered tuple. Search filters before construction.
+    Neither mode searches for another proof after the first success.
+    """
+    for match in find_inference_matches_for_rule(rule, premises):
+        if replay:
+            derived = apply_inference_match(match)
+        if (len(match.premises) != len(premises)
+                or not all(a is b for a, b in zip(match.premises, premises))):
+            continue
+        if not replay:
+            derived = derive_inference_proof_step(match)
+        if type(derived.conclusion) is type(conclusion) and derived.conclusion == conclusion:
+            return derived
+    return None
 
 
 def retain_existing_proof_step(step: ProofStep) -> ProofStep:
