@@ -6,6 +6,7 @@ registered assertion and an exact linked ProofStep, but no independent approval.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Callable
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
@@ -40,6 +41,46 @@ class SourceBoundGoal:
 def _typed_reference_steps(bridge: RegistryBridgeResult, goal: object) -> tuple[ProofStep, ...]:
     """Read exact existing fixed GIVEN links from the supplied registry."""
     return linked_fixed_given_steps(bridge, goal)
+
+
+def registered_source_steps(
+    bridge: RegistryBridgeResult,
+    goal: object,
+    citing_assertion_id: str,
+    *,
+    lookup_mode: str,
+    verified_assertion_ids: tuple[str, ...] = (),
+) -> tuple[ProofStep, ...]:
+    """Use one unscoped source lookup for search and contradiction checks.
+
+    Legacy eligibility and the three typed modes keep their own existing
+    admission rules. This function neither adopts DB evidence nor resolves
+    ambiguity. Scoped callers instead bind their existing scope.given_steps.
+    """
+    if lookup_mode == "typed_reference_publication":
+        from phase166_r3c_publication_order import precedes_citing_assertion
+        return linked_fixed_given_steps(
+            bridge, goal,
+            source_allowed=lambda assertion_id: precedes_citing_assertion(
+                bridge, assertion_id, citing_assertion_id,
+            ),
+            invalid_message="ordered reference has inconsistent ProofStep",
+        )
+    if lookup_mode == "typed_reference_ordered":
+        from phase165_r52_r15_ordered_citation import ordered_typed_reference_steps
+        return ordered_typed_reference_steps(
+            bridge, goal, citing_assertion_id,
+            verified_assertion_ids=verified_assertion_ids,
+        )
+    if lookup_mode == "typed_reference":
+        return _typed_reference_steps(bridge, goal)
+    if lookup_mode != "legacy":
+        raise ValueError("unknown lookup mode")
+    candidates = find_eligible_goal_candidates(
+        bridge, goal, citing_assertion_id,
+        verified_assertion_ids=verified_assertion_ids,
+    )
+    return tuple(x.proof_step for x in candidates if x.proof_step is not None)
 
 
 def reconstruct_registered_goal(
@@ -79,6 +120,24 @@ def reconstruct_registered_goal(
                 or completed_internal_proofs or citing_assertion_id != statement_scope.citing_assertion_id
                 or not statement_scope.is_conclusion(goal)):
             raise ValueError("invalid scoped search configuration")
+    # Bind the existing evidence policy once per search. The recursive engine
+    # only needs leaf lookup and the permitted prior-evidence capabilities.
+    typed_lookup = lookup_mode != "legacy"
+    allow_unscoped_prior = statement_scope is None
+    allow_db_prior = allow_unscoped_prior and typed_lookup
+    allow_prior_alias = allow_unscoped_prior and lookup_mode == "typed_reference_publication"
+    require_bound_given = not allow_unscoped_prior
+    if statement_scope is None:
+        hypothesis_step = None
+        source_steps = partial(
+            registered_source_steps, bridge,
+            citing_assertion_id=citing_assertion_id,
+            lookup_mode=lookup_mode,
+            verified_assertion_ids=verified_assertion_ids,
+        )
+    else:
+        hypothesis_step = statement_scope.hypothesis_step
+        source_steps = partial(statement_scope.given_steps, bridge)
     active: list[object] = []
     solved: list[tuple[object, ProofStep]] = []
 
@@ -94,7 +153,7 @@ def reconstruct_registered_goal(
     from phase176_r3r46r1_prior_group_availability.pruning import contradiction_witness
 
     def contradicted(target: object) -> bool:
-        if statement_scope is not None:
+        if not allow_unscoped_prior:
             # The group-specific pruning gate has not been reviewed for scopes.
             return False
         return contradiction_witness(
@@ -119,38 +178,15 @@ def reconstruct_registered_goal(
                 # A scoped obligation MUST derive its conclusion by inference
                 # using the cited source. Never reuse a direct GIVEN or alias.
                 options = []
-            elif statement_scope is not None:
-                hypothesis = statement_scope.hypothesis_step(target)
-                if hypothesis is not None:
-                    return accept(target, hypothesis)
-                options = list(statement_scope.given_steps(bridge, target))
-            elif lookup_mode == "typed_reference_publication":
-                from phase166_r3c_publication_order import precedes_citing_assertion
-                options = list(linked_fixed_given_steps(
-                    bridge, target,
-                    source_allowed=lambda assertion_id: precedes_citing_assertion(
-                        bridge, assertion_id, citing_assertion_id,
-                    ),
-                    invalid_message="ordered reference has inconsistent ProofStep",
-                ))
-            elif lookup_mode == "typed_reference_ordered":
-                from phase165_r52_r15_ordered_citation import ordered_typed_reference_steps
-                options = list(ordered_typed_reference_steps(
-                    bridge, target, citing_assertion_id,
-                    verified_assertion_ids=verified_assertion_ids,
-                ))
-            elif lookup_mode == "typed_reference":
-                options = list(_typed_reference_steps(bridge, target))
             else:
-                candidates = find_eligible_goal_candidates(
-                    bridge, target, citing_assertion_id,
-                    verified_assertion_ids=verified_assertion_ids,
-                )
-                options = [x.proof_step for x in candidates if x.proof_step is not None]
+                if hypothesis_step is not None:
+                    hypothesis = hypothesis_step(target)
+                    if hypothesis is not None:
+                        return accept(target, hypothesis)
+                options = list(source_steps(target))
             # R10E4: earlier DB results may be adopted premises; do not
             # manufacture a Toda citation from a database result.
-            if (statement_scope is None and not bound and not options and lookup_mode in
-                    ("typed_reference", "typed_reference_ordered", "typed_reference_publication")):
+            if allow_db_prior and not bound and not options:
                 from phase169_r10e4_ordered_db_prior.db_prior import admitted_db_step
                 db_step = admitted_db_step(actual, proof_target=goal, bridge=bridge)
                 if db_step is not None:
@@ -162,11 +198,9 @@ def reconstruct_registered_goal(
                 raise RegisteredGoalUnresolved(
                     f"ambiguous registered direct references for {target!r}, found {len(options)}"
                 )
-            if (not bound and lookup_mode in
-                    ("typed_reference", "typed_reference_ordered", "typed_reference_publication")
-                    and options):
+            if not bound and typed_lookup and options:
                 return accept(target, options[0])
-            if statement_scope is None and not bound and lookup_mode == "typed_reference_publication" and not options:
+            if allow_prior_alias and not bound and not options:
                 from phase169_r3n_prior_result_alias import resolve_prior_result_alias_step
                 alias_step = resolve_prior_result_alias_step(
                     target, bridge, citing_assertion_id,
@@ -200,7 +234,7 @@ def reconstruct_registered_goal(
                     premises = tuple(resolve(child) for child in expansion.subgoals)
                 except RegisteredGoalUnresolved:
                     continue
-                if statement_scope is not None and bound and any(
+                if require_bound_given and bound and any(
                     p.rule is not ProofRule.GIVEN for p in premises
                 ):
                     continue
