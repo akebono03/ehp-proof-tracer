@@ -8,10 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from phase166_r3c_publication_order import precedes_citing_assertion
+from phase180_source_link_integrity import fixed_source_reference_allows
 from phase180_dependency_integrity import dependency_closure_allows
 from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep
-from unified_statement_registry import AssertionOrigin
 
 
 def same_statement(a, b):
@@ -82,19 +81,16 @@ class StatementProofScope:
         Reject explicit missing dependencies, cycles and target-related aliases.
         """
         anchor = bridge.registry.assertion(self.citing_assertion_id)
-        target_ref = bridge.registry.reference(anchor.reference_id)
+        bridge.registry.reference(anchor.reference_id)
 
         def entry_allowed(entry):
             try:
-                ref = bridge.registry.reference(entry.reference_id)
+                return fixed_source_reference_allows(
+                    bridge, entry.assertion_id, citing_assertion_id=self.citing_assertion_id,
+                    exclude_citing_reference=True,
+                )
             except KeyError:
                 return False
-            return (entry.origin is AssertionOrigin.FIXED_STATEMENT
-                    and entry.reference_id != anchor.reference_id
-                    and not (ref.locator == target_ref.locator
-                             and ref.publication_order_domain == target_ref.publication_order_domain)
-                    and precedes_citing_assertion(
-                        bridge, entry.assertion_id, self.citing_assertion_id))
 
         return dependency_closure_allows(
             bridge, assertion_id, forbidden_goals=self.conclusions,

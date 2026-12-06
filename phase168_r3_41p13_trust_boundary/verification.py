@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
 from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
-from phase166_r3c_publication_order import precedes_citing_assertion
+from phase180_source_link_integrity import fixed_source_reference_allows, derived_source_target_allows
 from phase164_r8_proofstep_factory import first_matching_inference_step
 from proof import InferenceRule, ProofRule, ProofStep
 from phase165_r2_registry_lookup import linked_fixed_given_steps
@@ -131,26 +131,15 @@ def verify_proof_tree_for_narrative(
             raise ValueError("citing_assertion_id must identify a positioned goal")
         bridge.registry.assertion(citing_assertion_id)
 
-    def _same_group_as_derived_target(source: object, target: object) -> bool:
-        from homotopy_groups import TodaPrimaryGroupZeroStatement
-        from proof import Relation
-        source_group = (
-            source.group if isinstance(source, TodaPrimaryGroupZeroStatement)
-            else source.lhs if isinstance(source, Relation) else None
-        )
-        target_group = (
-            target.group if isinstance(target, TodaPrimaryGroupZeroStatement)
-            else target.lhs if isinstance(target, Relation) else None
-        )
-        return source_group is not None and source_group == target_group
-
     def source_allowed(assertion_id):
+        if not fixed_source_reference_allows(
+            bridge, assertion_id, citing_assertion_id=citing_assertion_id,
+        ):
+            return False
         if not derived_target_without_citing_id:
-            return precedes_citing_assertion(bridge, assertion_id, citing_assertion_id)
+            return True
         assertion = bridge.registry.assertion(assertion_id)
-        return (bridge.registry.reference(assertion.reference_id).publication_position is not None
-                and assertion.content != result.conclusion
-                and not _same_group_as_derived_target(assertion.content, result.conclusion))
+        return derived_source_target_allows(assertion.content, goal=result.conclusion)
 
     def fixed_candidates(goal):
         return linked_fixed_given_steps(bridge, goal, source_allowed=source_allowed)

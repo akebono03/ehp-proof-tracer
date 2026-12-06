@@ -8,18 +8,10 @@ from __future__ import annotations
 
 from dataclasses import is_dataclass, replace
 
-from homotopy_groups import TodaPrimaryGroupZeroStatement
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep, Relation
-from unified_statement_registry import AssertionKind, AssertionOrigin, ProofStepLink
-
-
-def _target_group(goal: object) -> object | None:
-    if isinstance(goal, TodaPrimaryGroupZeroStatement):
-        return goal.group
-    if isinstance(goal, Relation):
-        return goal.lhs
-    return None
+from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep
+from unified_statement_registry import AssertionOrigin, ProofStepLink
+from phase180_source_link_integrity import source_group_subject as _target_group
 
 
 def screen_independent_sources_for_derived_goal(
@@ -34,10 +26,7 @@ def screen_independent_sources_for_derived_goal(
     policy may construct a GIVEN for other fixed assertions as in the existing
     explicit-publication source screen. Inconsistent links are not replaced.
     """
-    from phase180_source_link_integrity import source_link_integrity_allows
-    from phase180_dependency_integrity import dependency_integrity_allows
-    from phase180_mathematical_statement_eligibility import mathematical_statement_allows
-    from phase180_same_target_group_policy import same_target_group_allows
+    from phase180_source_link_integrity import screenable_fixed_source
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("typed RegistryBridgeResult required")
     target_group = _target_group(goal)
@@ -46,25 +35,11 @@ def screen_independent_sources_for_derived_goal(
 
     selected: list[ProofStepLink] = []
     for assertion in bridge.registry._assertions.values():
-        if assertion.origin is not AssertionOrigin.FIXED_STATEMENT:
-            continue
-        if assertion.kind not in (AssertionKind.STATEMENT, AssertionKind.DEFINITION):
-            continue
         if not is_dataclass(assertion.content) or isinstance(assertion.content, type):
             continue
-        if not mathematical_statement_allows(assertion.content):
+        if not screenable_fixed_source(bridge, assertion, goal=goal):
             continue
         reference = bridge.registry.reference(assertion.reference_id)
-        if reference.publication_position is None:
-            continue
-        if assertion.content == goal or _target_group(assertion.content) == target_group:
-            continue
-        if not same_target_group_allows(assertion.content, goal=goal):
-            continue
-        if not source_link_integrity_allows(bridge, assertion):
-            continue
-        if not dependency_integrity_allows(bridge, assertion, goal=goal):
-            continue
         duplicates = tuple(
             item for item in bridge.proof_links
             if item.assertion_id == assertion.assertion_id
