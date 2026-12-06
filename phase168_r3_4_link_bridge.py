@@ -19,9 +19,12 @@ def build_linked_proof_narrative_model(
 
     The caller supplies the same screened bridge used by backward search.
     This adapter never searches for a citation by display text or rule name.
+    Both selection and model binding use the same link matching policy.
     """
     from statement_proof_scope import StatementProof, StatementProofScope
-    from phase168_r3_3_proof_narrative_model import verified_narrative_steps
+    from phase168_r3_3_proof_narrative_model import (
+        citation_link_matches, verified_narrative_steps,
+    )
     scoped = isinstance(result, StatementProof) or (
         isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
     )
@@ -33,8 +36,7 @@ def build_linked_proof_narrative_model(
     used_given_steps = tuple(step for step in steps if step.rule is ProofRule.GIVEN)
     selected_links = tuple(
         link for link in bridge.proof_links
-        if link.step is not None
-        and any(link.step is step or (not scoped and link.step == step) for step in used_given_steps)
+        if any(citation_link_matches(result, step, link) for step in used_given_steps)
     )
     if scoped:
         scope = result.source_scope if isinstance(result, ProofResult) else result.scope

@@ -39,7 +39,8 @@ def test_common_result_drives_root_and_metadata(observed):
     assert model.steps == common.recorded_steps
     assert model.status is common.status
     assert model.target is common.search_request
-    assert model.root_indices == ()
+    assert model.root_indices == (model.root_index,) == (2,)
+    assert not model.hypothesis_indices
 
 
 def test_common_result_preserves_incomplete_metadata(observed):

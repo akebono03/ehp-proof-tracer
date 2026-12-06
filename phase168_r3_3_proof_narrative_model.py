@@ -28,14 +28,16 @@ class ProofNarrativeModel:
     steps: tuple[ProofStep, ...]
     citations: tuple[NarrativeCitation, ...]
     step_citation_numbers: tuple[tuple[int, ...], ...]
+    # Compatibility field for the historical single-group display API.
     root_index: int | None
     status: ProofSearchStatus | None = None
     target: TodaPrimaryGroup | None = None
     open_goals: tuple[object, ...] = ()
     diagnostics: tuple[str, ...] = ()
     abstract_structure: CertifiedAbstractStructure | None = None
-    # Group callers keep the original single-root API; scoped proofs carry
-    # the exact ordered roots and declared hypotheses separately.
+    # All newly built models carry exact ordered conclusion and hypothesis
+    # indices, regardless of the number of conclusions. No proof is certified
+    # by these display indices. root_index remains a compatibility projection.
     root_indices: tuple[int, ...] = ()
     hypothesis_indices: tuple[int, ...] = ()
 
@@ -68,60 +70,69 @@ def root_ancestor_step_indices(
 
 
 def verified_narrative_steps(result: PartialProofResult | StatementProof | ProofResult) -> tuple[ProofStep, ...]:
-    """Join actual searched steps and a separately certified tree without inference.
+    """Collect presentation nodes from the common result, never certify them.
 
-    Search results remain immutable. A certified inference root contributes its
-    actual guarded ancestry once, with original ProofStep identities retained.
-    The returned sequence is presentation data, never a named proof result.
+    Ordered search records are retained verbatim. The current scope contract
+    stores roots rather than a complete ordered record; expand those exact
+    roots and declared hypotheses in postorder. Auxiliary abstract evidence
+    retains its existing guarded traversal. No rule replay is introduced.
     """
-    from statement_proof_scope import StatementProof, StatementProofScope
-    if isinstance(result, StatementProof) or (
-        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
-    ):
-        # The Web handoff verifies the forest and scope first. This traversal
-        # is presentation only: no rule replay, synthesis or structural merge.
+    from statement_proof_scope import StatementProofScope
+    from phase165_r52_partial_proof import normalize_proof_result
+
+    common = result if isinstance(result, ProofResult) else normalize_proof_result(result)
+    root_record = isinstance(common.source_scope, StatementProofScope)
+    if not root_record and not is_group_proof_result(common):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
+
+    record = common.recorded_steps
+    if root_record:
+        if (len(record) != len(common.roots)
+                or any(a is not b for a, b in zip(record, common.roots))):
+            raise ValueError("scoped record must retain exact conclusion roots")
         nodes = []
-        seen = set()
-        active = set()
+        seeds = record + common.hypothesis_steps
+    else:
+        # Do not trim, deduplicate, reorder or fill gaps in an observed
+        # search record, even for incomplete searches.
+        nodes = list(record)
+        seeds = ()
+    seen = {id(step) for step in nodes}
+    active = set()
 
-        def visit(step):
-            if not isinstance(step, ProofStep):
-                raise TypeError("invalid scoped proof step")
+    def visit(step):
+        if not isinstance(step, ProofStep):
+            raise TypeError("invalid scoped proof step")
+        key = id(step)
+        if key in active:
+            raise ValueError("cyclic proof ancestry")
+        if key in seen:
+            return
+        active.add(key)
+        for premise in step.premises:
+            visit(premise)
+        active.remove(key)
+        seen.add(key)
+        nodes.append(step)
+
+    for seed in seeds:
+        visit(seed)
+
+    structure = common.abstract_structure
+    if structure is not None:
+        if structure.group != common.search_request or common.status is ProofSearchStatus.COMPLETE:
+            raise ValueError("incompatible abstract certificate for narrative")
+        from phase173_r4_r15r16r3_staged_guard_fix.tree_adapter import (
+            verified_tree_postorder,
+        )
+        # Retain the guarded traversal even if a node is already recorded.
+        # Merge only by identity, never by equality or rendered text.
+        for step in verified_tree_postorder(structure.proof_step):
             key = id(step)
-            if key in active:
-                raise ValueError("cyclic proof ancestry")
-            if key in seen:
-                return
-            active.add(key)
-            for premise in step.premises:
-                visit(premise)
-            active.remove(key)
-            seen.add(key)
-            nodes.append(step)
-
-        for root in result.roots:
-            visit(root)
-        hypotheses = (result.hypothesis_steps if isinstance(result, ProofResult) else
-                      tuple(result.scope.hypothesis_step(h) for h in result.scope.hypotheses))
-        for hypothesis in hypotheses:
-            visit(hypothesis)
-        return tuple(nodes)
-    if not is_group_proof_result(result):
-        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
-    existing = list(result.proven_steps)
-    structure = result.abstract_structure
-    if structure is None:
-        return tuple(existing)
-    if structure.group != result.target or result.status is ProofSearchStatus.COMPLETE:
-        raise ValueError("incompatible abstract certificate for narrative")
-
-    from phase173_r4_r15r16r3_staged_guard_fix.tree_adapter import (
-        verified_tree_postorder,
-    )
-    for step in verified_tree_postorder(structure.proof_step):
-        if not any(previous is step for previous in existing):
-            existing.append(step)
-    return tuple(existing)
+            if key not in seen:
+                seen.add(key)
+                nodes.append(step)
+    return tuple(nodes)
 
 
 def scoped_narrative_indices(result, steps):
@@ -155,6 +166,30 @@ def scoped_narrative_indices(result, steps):
     return roots, hypotheses
 
 
+def citation_link_matches(
+    result: PartialProofResult | StatementProof | ProofResult,
+    step: ProofStep,
+    link: ProofStepLink,
+) -> bool:
+    """Match registered presentation links, not authenticate proof evidence.
+
+    Native completed results and scoped proofs require exact node identity.
+    Historical group inputs and incomplete group records retain their existing
+    value-based display compatibility. Never match by conclusion alone.
+    """
+    if link.step is None:
+        return False
+    if link.step is step:
+        return True
+    if isinstance(result, PartialProofResult) or (
+        isinstance(result, ProofResult)
+        and result.source_scope is None
+        and result.status is not ProofSearchStatus.COMPLETE
+    ):
+        return link.step == step
+    return False
+
+
 def build_proof_narrative_model(
     result: PartialProofResult | StatementProof | ProofResult,
     *,
@@ -163,8 +198,9 @@ def build_proof_narrative_model(
 ) -> ProofNarrativeModel:
     """Project only explicit proof-step and registered-link citations.
 
-    Matching a link requires an exact ProofStep value; merely matching a
-    conclusion or a display string is not sufficient. Root inference citations
+    Native completed results require exact ProofStep identity; historical
+    group and incomplete records retain value-based display compatibility.
+    A matching conclusion or display string is never sufficient. Root inference citations
     remain eligible. Neither a root conclusion nor an unused registry assertion
     becomes a premise through this projection.
     """
@@ -184,21 +220,21 @@ def build_proof_narrative_model(
     if proof_links and registry is None:
         raise ValueError("registry is required for proof_links")
 
-    steps = verified_narrative_steps(result)
-    roots, hypotheses = (), ()
-    if scoped:
-        roots, hypotheses = scoped_narrative_indices(result, steps)
+    from phase168_r3_37c_reference_projection import (
+        project_step_rule_reference,
+    )
     common = normalize_proof_result(result)
-    # The legacy public model fields stay unchanged until the model migration.
-    # Select conclusion roots from the common result, not by proof kind.
+    steps = verified_narrative_steps(common)
     positions = {id(step): index for index, step in enumerate(steps)}
-    canonical_roots = tuple(positions[id(root)] for root in common.roots)
-    if scoped and roots != canonical_roots:
-        raise ValueError("scoped narrative roots differ from common result")
-    root_index = None if scoped or not canonical_roots else canonical_roots[0]
+    roots = tuple(positions[id(root)] for root in common.roots)
+    hypotheses = tuple(positions[id(step)] for step in common.hypothesis_steps)
+    if scoped and scoped_narrative_indices(result, steps) != (roots, hypotheses):
+        raise ValueError("scoped narrative indices differ from common result")
+    # The old single-group API is a compatibility projection only.
+    root_index = None if scoped or not roots else roots[0]
     # Preserve the full search record; only completed root ancestry is cited.
     citation_scope = (
-        frozenset().union(*(root_ancestor_step_indices(steps, i) for i in canonical_roots))
+        frozenset().union(*(root_ancestor_step_indices(steps, i) for i in roots))
         if common.status is ProofSearchStatus.COMPLETE
         else frozenset(range(len(steps)))
     )
@@ -220,7 +256,7 @@ def build_proof_narrative_model(
         linked: list[tuple[LiteratureReference, str | None, str | None]] = []
         if registry is not None:
             for link in proof_links:
-                if link.step is None or (link.step is not step if scoped else link.step != step):
+                if not citation_link_matches(result, step, link):
                     continue
                 assertion = registry.assertion(link.assertion_id)
                 entry = registry.reference(assertion.reference_id)
@@ -229,10 +265,10 @@ def build_proof_narrative_model(
                 ), assertion.assertion_id, assertion.reference_id))
 
         located = list(linked)
-        inference_rule = step.inference_rule
-        if (inference_rule is not None and inference_rule.literature_reference is not None
-                and (not scoped or step.rule is ProofRule.GIVEN)):
-            rule_reference = inference_rule.literature_reference
+        rule_reference = project_step_rule_reference(
+            step, source_scope=common.source_scope,
+        )
+        if rule_reference is not None:
             rule_locator = rule_reference.locator or rule_reference.label
             # A registry heading may include a descriptive title following the
             # short printed heading attached to the very same GIVEN. Only that
@@ -298,8 +334,10 @@ def build_proof_narrative_model(
             assertion_ids=tuple(assertion_ids[i]),
             reference_ids=tuple(reference_ids[i]),
             statement_bodies=(
-                (project_reference_bodies(registry, tuple(assertion_ids[i]), scoped=True)
-                 if scoped else project_reference_bodies(registry, tuple(assertion_ids[i])))
+                project_reference_bodies(
+                    registry, tuple(assertion_ids[i]),
+                    scoped=common.source_scope is not None,
+                )
                 or project_cited_proof_step_reference_bodies(
                     reference, tuple(steps[j] for j in associations[i]),
                 )

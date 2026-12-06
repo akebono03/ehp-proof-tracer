@@ -169,18 +169,15 @@ def verify_statement_proof(result, bridge, *, scope):
     return verify_proof_forest(result.roots, accept_given, scope.owns_hypothesis)
 
 
-def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_common=False):
-    """Build a common result using the existing first-success search.
+def _build_statement_proof_candidate(scope, bridge, expansion_provider):
+    """Internal structural result only; callers must verify before use.
 
-    Preserve the legacy return type by default. Verification still uses the
-    original scope, bridge, and exact roots. An unresolved conclusion raises
-    RegisteredGoalUnresolved; no partial result is promoted to completion.
+    COMPLETE describes search completion, not successful trust-boundary replay.
+    Never expose this helper as a verified public reconstruction API.
     """
     from phase165_r3_recursive_search import reconstruct_registered_goal
     from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
 
-    if not isinstance(return_common, bool):
-        raise TypeError("return_common must be a bool")
     if not isinstance(scope, StatementProofScope):
         raise TypeError("scope must be StatementProofScope")
     scope.validate(bridge)
@@ -188,7 +185,7 @@ def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_com
         goal, bridge, scope.citing_assertion_id, expansion_provider,
         lookup_mode="typed_reference_publication", statement_scope=scope,
     ) for goal in scope.conclusions)
-    common = ProofResult(
+    return ProofResult(
         status=ProofSearchStatus.COMPLETE,
         declared_goals=scope.conclusions,
         hypothesis_steps=tuple(scope.hypothesis_step(h) for h in scope.hypotheses),
@@ -197,6 +194,18 @@ def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_com
         recorded_steps=roots,
         source_scope=scope,
     )
+
+
+def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_common=False):
+    """Reconstruct and verify before returning either public result type.
+
+    The private candidate builder is also used by the canonical Web path,
+    where the same verification is performed at the publication boundary.
+    No verification result is cached or transferable between calls.
+    """
+    if not isinstance(return_common, bool):
+        raise TypeError("return_common must be a bool")
+    common = _build_statement_proof_candidate(scope, bridge, expansion_provider)
     verify_statement_proof(common, bridge, scope=scope)
     if return_common:
         return common

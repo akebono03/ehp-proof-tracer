@@ -12,7 +12,7 @@ from phase182_lemma52_hopf import ANCHOR, REVIEWED, DIAGONAL, PROP51, ETA_DEFINI
 from phase182_lemma52_double import DOUBLE_REVIEWED, CaseClaim
 from phase182_lemma52_closure import (
     PRIMARY_ID, build_lemma52_closure_bridge, lemma52_closure_scope,
-    reconstruct_lemma52_closure,
+    _build_lemma52_closure_candidate,
 )
 from phase165_r52_partial_proof import ProofResult
 from phase168_r3_3_proof_narrative_model import NarrativeCitation, ProofNarrativeModel
@@ -141,7 +141,7 @@ def _project_verified_forest(result, bridge, scope, model, inference_count, give
 
 
 def build_standard_web_statement_proof_view(entry):
-    """Reconstruct from the canonical current source context, then verify before display."""
+    """Search once and verify the exact current candidate before publication."""
     if entry is not LEMMA52:
         raise ValueError('statement outside completed catalog')
     bridge = build_lemma52_closure_bridge()
@@ -149,7 +149,7 @@ def build_standard_web_statement_proof_view(entry):
     anchor = bridge.registry.assertion(entry.anchor)
     if scope.citing_assertion_id != entry.anchor or anchor.origin is not AssertionOrigin.SOURCE_ARCHIVE:
         raise ValueError('unexpected statement anchor')
-    result = reconstruct_lemma52_closure(bridge, scope=scope, return_common=True)
+    result = _build_lemma52_closure_candidate(bridge, scope=scope)
     if not isinstance(result, ProofResult):
         raise TypeError('canonical statement handoff requires ProofResult')
     count, givens = verify_statement_proof(result, bridge, scope=scope)
