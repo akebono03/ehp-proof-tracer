@@ -220,6 +220,9 @@ def build_proof_narrative_model(
     if proof_links and registry is None:
         raise ValueError("registry is required for proof_links")
 
+    from phase168_r3_37c_reference_projection import (
+        project_step_rule_reference,
+    )
     common = normalize_proof_result(result)
     steps = verified_narrative_steps(common)
     positions = {id(step): index for index, step in enumerate(steps)}
@@ -262,10 +265,10 @@ def build_proof_narrative_model(
                 ), assertion.assertion_id, assertion.reference_id))
 
         located = list(linked)
-        inference_rule = step.inference_rule
-        if (inference_rule is not None and inference_rule.literature_reference is not None
-                and (not scoped or step.rule is ProofRule.GIVEN)):
-            rule_reference = inference_rule.literature_reference
+        rule_reference = project_step_rule_reference(
+            step, source_scope=common.source_scope,
+        )
+        if rule_reference is not None:
             rule_locator = rule_reference.locator or rule_reference.label
             # A registry heading may include a descriptive title following the
             # short printed heading attached to the very same GIVEN. Only that
@@ -331,8 +334,10 @@ def build_proof_narrative_model(
             assertion_ids=tuple(assertion_ids[i]),
             reference_ids=tuple(reference_ids[i]),
             statement_bodies=(
-                (project_reference_bodies(registry, tuple(assertion_ids[i]), scoped=True)
-                 if scoped else project_reference_bodies(registry, tuple(assertion_ids[i])))
+                project_reference_bodies(
+                    registry, tuple(assertion_ids[i]),
+                    scoped=common.source_scope is not None,
+                )
                 or project_cited_proof_step_reference_bodies(
                     reference, tuple(steps[j] for j in associations[i]),
                 )

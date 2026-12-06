@@ -304,9 +304,30 @@ def _project_certified_general_reference_body(assertion: object, registry: objec
         )
     return None
 
+def project_step_rule_reference(step, *, source_scope=None):
+    """Project attached rule metadata under the current source policy.
+
+    A scoped proof must derive its citations from screened source steps.
+    Rule metadata alone does not establish a new eligible scoped source.
+    Unscoped results retain the historical rule-reference display policy.
+    This function does not authenticate or replay evidence.
+    """
+    from proof import ProofRule
+
+    rule = step.inference_rule
+    if rule is None or rule.literature_reference is None:
+        return None
+    if source_scope is not None and step.rule is not ProofRule.GIVEN:
+        return None
+    return rule.literature_reference
+
+
 def project_reference_bodies(registry, assertion_ids, *, scoped=False):
     """Project only cited, typed source statements, including registered composite fields.
 
+    Reviewed adopted sources use their checked transcription in every context.
+    Failed reviewed-source checks do not enter the generic formatting fallback.
+    The scoped keyword remains only for the historical generic display fallback.
     Composite expansion follows the assertion's registered field scope. It does
     not read text from a literature catalog or create a new proof premise.
     """
@@ -337,6 +358,22 @@ def project_reference_bodies(registry, assertion_ids, *, scoped=False):
         assertion = registry.assertion(assertion_id)
         content = assertion.content
         scope = getattr(assertion, "scope", ())
+        # The registered namespace is also checked so that changing the scope
+        # marker cannot silently downgrade a reviewed source to generic text.
+        if (assertion.assertion_id.startswith('phase182:typed:')
+                or (isinstance(scope, tuple) and scope
+                    and scope[0] == 'reviewed adopted source schema')):
+            from unified_statement_registry import AssertionEntry, UnifiedStatementRegistry
+            if (not isinstance(registry, UnifiedStatementRegistry)
+                    or not isinstance(assertion, AssertionEntry)
+                    or registry.assertion(assertion_id) is not assertion):
+                continue
+            sentence = _project_reviewed_source_schema(
+                assertion, registry, content,
+            )
+            if sentence is not None and sentence not in result:
+                result.append(sentence)
+            continue
         statements = (content,)
         if (isinstance(scope, tuple) and len(scope) >= 2
                 and scope[0] == "typed_composite_fields"):
@@ -360,8 +397,7 @@ def project_reference_bodies(registry, assertion_ids, *, scoped=False):
                 parent_content = parent.content
                 parent_fields = (
                     tuple(field.name for field in fields(parent_content))
-                    if is_dataclass(parent_content) and not isinstance(parent_content, type)
-                    else ()
+                    if is_dataclass(parent_content) and not isinstance(parent_content, type) else ()
                 )
                 if (parent.scope != scope
                         or parent_fields != field_names
