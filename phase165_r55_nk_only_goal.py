@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import fields, is_dataclass, replace
 
 from homotopy_groups import DirectSumGroup, FiniteCyclicGroup, FreeCyclicGroup, TodaPrimaryGroup
-from phase165_r52_partial_proof import GroupStructureStatus, ProofSearchStatus, make_partial_proof_result
+from phase165_r52_partial_proof import GroupStructureStatus, ProofResult, ProofSearchStatus, make_partial_proof_result
 from phase165_r52_r9_shared_math import build_shared_typed_bridge, search_shared_group_goal
 from proof import Relation, RelationType
 from unified_statement_registry import AssertionOrigin
@@ -43,14 +43,34 @@ def registered_group_goal_candidates(bridge, *, n: int, k: int) -> tuple[Relatio
     return tuple(candidates)
 
 
-def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_order_catalog=None, goal=None, context_sink=None):
+def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_order_catalog=None, goal=None, context_sink=None, return_common: bool = False):
     """Search typed goals. Zero goals use the same evidenced backward engine."""
     from homotopy_groups import TodaPrimaryGroupZeroStatement
 
     from phase166_r3af_goal_adapter import database_zero_group_goal_candidates
 
+    if type(return_common) is not bool:
+        raise TypeError("return_common must be a bool")
+    if isinstance(n, bool) or not isinstance(n, int) or n < 2:
+        raise ValueError("n must be an integer >= 2")
+    if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+        raise ValueError("k must be a nonnegative integer")
     target = TodaPrimaryGroup(n + k, n)
-    make_partial_proof_result(n=n, k=k, status=ProofSearchStatus.NOT_SEARCHED)
+    result_options = {"return_common": True} if return_common else {}
+
+    def unresolved(open_goal, diagnostic, *, declared_goal=None):
+        if return_common:
+            return ProofResult(
+                status=ProofSearchStatus.SEARCH_FAILED,
+                search_request=target,
+                declared_goals=(declared_goal,) if declared_goal is not None else (),
+                open_goals=(open_goal,), diagnostics=(diagnostic,),
+                structure_status=GroupStructureStatus.UNKNOWN,
+            )
+        return make_partial_proof_result(
+            n=n, k=k, status=ProofSearchStatus.SEARCH_FAILED,
+            open_goals=(open_goal,), diagnostics=(diagnostic,),
+        )
 
     if goal is not None:
         valid_relation = (
@@ -80,10 +100,7 @@ def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_orde
                     if not candidates else
                     "群構造の型付き候補が複数あり、証明目標を一意に選択できない"
                 )
-                return make_partial_proof_result(
-                    n=n, k=k, status=ProofSearchStatus.SEARCH_FAILED,
-                    open_goals=(target,), diagnostics=(explanation,),
-                )
+                return unresolved(target, explanation)
             candidate = candidates[0]
     else:
         candidate = goal
@@ -101,10 +118,7 @@ def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_orde
 
         assertions = tuple(bridge.registry._assertions.values())
         if not assertions:
-            return make_partial_proof_result(
-                n=n, k=k, status=ProofSearchStatus.SEARCH_FAILED,
-                open_goals=(candidate,), diagnostics=("型付き命題台帳が空です",),
-            )
+            return unresolved(candidate, "型付き命題台帳が空です", declared_goal=candidate)
         # The DB target has no publication position. Cite only independently
         # positioned fixed source statements; invent no target citation ID.
         context_id = assertions[0].assertion_id
@@ -133,6 +147,7 @@ def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_orde
             n=n, k=k, goal=candidate, bridge=screened,
             citing_assertion_id=context_id,
             expansion_provider=provider, lookup_mode="typed_reference",
+            **result_options,
         )
 
     if proof_order_catalog is None:
@@ -142,10 +157,7 @@ def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_orde
             bridge, n=n, k=k,
         )
         if order_diagnostic is not None:
-            pending = make_partial_proof_result(
-                n=n, k=k, status=ProofSearchStatus.SEARCH_FAILED,
-                open_goals=(candidate,), diagnostics=(order_diagnostic,),
-            )
+            pending = unresolved(candidate, order_diagnostic, declared_goal=candidate)
             if n == 4 and k >= 3:
                 from phase173_r4_r15r8_public_abstract_sidecar.attach import (
                     attach_certified_abstract_structure,
@@ -159,11 +171,18 @@ def search_group_from_registered_goal(*, n: int, k: int, bridge=None, proof_orde
         n=n, k=k, group_structure=candidate.rhs, bridge=bridge,
         proof_order_catalog=proof_order_catalog,
         context_sink=context_sink,
+        **result_options,
     )
     if citing_id is not None:
         search_kwargs["citing_assertion_id"] = citing_id
     result = search_shared_group_goal(**search_kwargs)
-    if result.status is ProofSearchStatus.COMPLETE and result.conclusion == candidate:
+    if return_common:
+        if not isinstance(result, ProofResult):
+            raise TypeError("native group search must return ProofResult")
+        conclusion = result.conclusions[0] if result.conclusions else None
+    else:
+        conclusion = result.conclusion
+    if result.status is ProofSearchStatus.COMPLETE and conclusion == candidate:
         return replace(result, structure_status=GroupStructureStatus.KNOWN)
     if n == 4 and k >= 3:
         from phase173_r4_r15r8_public_abstract_sidecar.attach import (

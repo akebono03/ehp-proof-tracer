@@ -910,7 +910,8 @@ def search_shared_group_goal(*, n: int, k: int, group_structure: object,
                               citing_assertion_id: str | None = None,
                               verified_assertion_ids: tuple[str, ...] = (), completed_internal_proofs: tuple = (), proof_use_order=None,
                               ordered_completed_proofs: tuple = (), target_order: int | None = None,
-                              proof_order_catalog=None, recursive_proof_order_catalog=None, context_sink=None):
+                              proof_order_catalog=None, recursive_proof_order_catalog=None, context_sink=None,
+                              return_common: bool = False):
     """Run canonical search under a screened Reference context.
 
     Older calls retain their signature. R15 ordering is applied to sources
@@ -919,6 +920,9 @@ def search_shared_group_goal(*, n: int, k: int, group_structure: object,
     from phase165_r52_r16_web_citation_gate import screen_shared_proof_context
     from phase165_r57_r12_ordered_proofs import validate_prior_internal_proofs
 
+    if type(return_common) is not bool:
+        raise TypeError("return_common must be a bool")
+    result_options = {"return_common": True} if return_common else {}
     goal = Relation(TodaPrimaryGroup(n + k, n), group_structure)
     if proof_order_catalog is not None and recursive_proof_order_catalog is None:
         from phase165_r57_r13_proof_order_catalog import ProofOrderCatalog
@@ -960,10 +964,11 @@ def search_shared_group_goal(*, n: int, k: int, group_structure: object,
                 ordered_completed_proofs=earlier,
                 target_order=order,
                 context_sink=context_sink if statement == goal else None,
+                **result_options,
             )
 
         return search_recursively_in_proof_order(
-            recursive_proof_order_catalog, goal, search_one,
+            recursive_proof_order_catalog, goal, search_one, **result_options,
         )
     if proof_order_catalog is not None:
         from phase165_r57_r13_proof_order_catalog import ProofOrderCatalog
@@ -1057,4 +1062,5 @@ def search_shared_group_goal(*, n: int, k: int, group_structure: object,
         lookup_mode="typed_reference_publication" if citing_assertion_id is not None else "typed_reference",
         structure_status=GroupStructureStatus.UNKNOWN,
         completed_internal_proofs=prior,
+        **result_options,
     )
