@@ -9,11 +9,10 @@ from dataclasses import dataclass
 from typing import Callable
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from phase165_r2_registry_lookup import find_eligible_goal_candidates
+from phase165_r2_registry_lookup import find_eligible_goal_candidates, linked_fixed_given_steps
 from phase164_r8_proofstep_factory import derive_inference_proof_step
 from proof import ProofStep, ProofRule, find_inference_matches_for_rule
 from phase165_r6_2_r4_r8_dedup import append_unique_verified_derivation
-from unified_statement_registry import AssertionOrigin
 from statement_proof_scope import StatementProofScope
 
 
@@ -39,26 +38,8 @@ class SourceBoundGoal:
 
 
 def _typed_reference_steps(bridge: RegistryBridgeResult, goal: object) -> tuple[ProofStep, ...]:
-    """Read only exact fixed statements that have a linked given step.
-
-    A source-only archive is not a typed statement and is not automatically
-    converted; callers register concrete typed statements explicitly.
-    """
-    result = []
-    for assertion in bridge.registry._assertions.values():
-        if assertion.origin is not AssertionOrigin.FIXED_STATEMENT:
-            continue
-        if type(assertion.content) is not type(goal) or assertion.content != goal:
-            continue
-        links = tuple(x for x in bridge.proof_links if x.assertion_id == assertion.assertion_id)
-        if len(links) != 1 or links[0].step is None:
-            continue
-        step = links[0].step
-        if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
-                or type(step.conclusion) is not type(goal) or step.conclusion != goal):
-            raise ValueError("typed Reference proof link is inconsistent")
-        result.append(step)
-    return tuple(result)
+    """Read exact existing fixed GIVEN links from the supplied registry."""
+    return linked_fixed_given_steps(bridge, goal)
 
 
 def reconstruct_registered_goal(
@@ -145,20 +126,13 @@ def reconstruct_registered_goal(
                 options = list(statement_scope.given_steps(bridge, target))
             elif lookup_mode == "typed_reference_publication":
                 from phase166_r3c_publication_order import precedes_citing_assertion
-                options = []
-                for assertion in bridge.registry._assertions.values():
-                    if not precedes_citing_assertion(bridge, assertion.assertion_id, citing_assertion_id):
-                        continue
-                    if type(assertion.content) is not type(target) or assertion.content != target:
-                        continue
-                    links = tuple(link for link in bridge.proof_links if link.assertion_id == assertion.assertion_id)
-                    if len(links) != 1 or links[0].step is None:
-                        continue
-                    step = links[0].step
-                    if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
-                            or type(step.conclusion) is not type(target) or step.conclusion != target):
-                        raise ValueError("ordered reference has inconsistent ProofStep")
-                    options.append(step)
+                options = list(linked_fixed_given_steps(
+                    bridge, target,
+                    source_allowed=lambda assertion_id: precedes_citing_assertion(
+                        bridge, assertion_id, citing_assertion_id,
+                    ),
+                    invalid_message="ordered reference has inconsistent ProofStep",
+                ))
             elif lookup_mode == "typed_reference_ordered":
                 from phase165_r52_r15_ordered_citation import ordered_typed_reference_steps
                 options = list(ordered_typed_reference_steps(

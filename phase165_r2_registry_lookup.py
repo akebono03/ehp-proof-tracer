@@ -5,16 +5,55 @@ This module does not construct proof facts or infer missing proof steps.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Callable
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
 from phase164_r2_citation_eligibility import assess_phase164_r2_citation
 from unified_statement_registry import AssertionEntry, AssertionOrigin
+from proof import ProofRule, ProofStep
 
 
 @dataclass(frozen=True)
 class RegisteredGoalCandidate:
     assertion: AssertionEntry
     proof_step: object | None
+
+
+def linked_fixed_given_steps(
+    bridge: RegistryBridgeResult,
+    goal: object,
+    *,
+    source_allowed: Callable[[str], bool] | None = None,
+    step_allowed: Callable[[AssertionEntry, ProofStep], bool] | None = None,
+    invalid_message: str = "typed Reference proof link is inconsistent",
+) -> tuple[ProofStep, ...]:
+    """Read exact existing GIVEN links in registry order, without creating evidence.
+
+    Eligibility and additional metadata checks are supplied by the caller's
+    evidence policy. Missing or multiply linked assertions remain unavailable;
+    distinct eligible assertions are retained for the caller's ambiguity gate.
+    """
+    if not isinstance(bridge, RegistryBridgeResult):
+        raise TypeError("bridge must be RegistryBridgeResult")
+    result = []
+    for assertion in bridge.registry._assertions.values():
+        if assertion.origin is not AssertionOrigin.FIXED_STATEMENT:
+            continue
+        if type(assertion.content) is not type(goal) or assertion.content != goal:
+            continue
+        if source_allowed is not None and not source_allowed(assertion.assertion_id):
+            continue
+        links = tuple(link for link in bridge.proof_links
+                      if link.assertion_id == assertion.assertion_id)
+        if len(links) != 1 or links[0].step is None:
+            continue
+        step = links[0].step
+        if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
+                or type(step.conclusion) is not type(goal) or step.conclusion != goal
+                or (step_allowed is not None and not step_allowed(assertion, step))):
+            raise ValueError(invalid_message)
+        result.append(step)
+    return tuple(result)
 
 
 def find_eligible_goal_candidates(

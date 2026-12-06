@@ -114,24 +114,22 @@ class StatementProofScope:
         return visit(assertion_id)
 
     def given_steps(self, bridge, goal):
+        from phase165_r2_registry_lookup import linked_fixed_given_steps
+
         if self.is_conclusion(goal):
             return ()
-        options = []
-        for a in bridge.registry._assertions.values():
-            if not same_statement(a.content, goal) or not self.source_allowed(bridge, a.assertion_id):
-                continue
-            links = tuple(x for x in bridge.proof_links if x.assertion_id == a.assertion_id)
-            if len(links) != 1 or links[0].step is None:
-                continue
-            step = links[0].step
-            reference = bridge.registry.reference(a.reference_id)
-            if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
-                    or step.premises
-                    or not _is_citation_only_metadata(step.inference_rule, reference.locator)
-                    or not same_statement(step.conclusion, goal)):
-                raise ValueError("invalid scoped source proof link")
-            options.append(step)
-        return tuple(options)
+
+        def step_allowed(assertion, step):
+            reference = bridge.registry.reference(assertion.reference_id)
+            return (not step.premises
+                    and _is_citation_only_metadata(step.inference_rule, reference.locator))
+
+        return linked_fixed_given_steps(
+            bridge, goal,
+            source_allowed=lambda assertion_id: self.source_allowed(bridge, assertion_id),
+            step_allowed=step_allowed,
+            invalid_message="invalid scoped source proof link",
+        )
 
 
 @dataclass(frozen=True)
