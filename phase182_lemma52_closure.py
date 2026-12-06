@@ -30,7 +30,9 @@ from phase182_lemma52_double import (
     lemma52_double_scope,
 )
 from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep
-from statement_proof_scope import StatementProofScope, reconstruct_statement_proof
+from statement_proof_scope import (
+    StatementProofScope, _build_statement_proof_candidate, reconstruct_statement_proof,
+)
 from toda_rules import TodaProp42ExactnessStatement
 from unified_statement_registry import (
     AssertionEntry, AssertionKind, AssertionOrigin, ProofStepLink,
@@ -206,13 +208,26 @@ def build_lemma52_closure_provider(bridge: RegistryBridgeResult):
     return provider
 
 
-def reconstruct_lemma52_closure(bridge: RegistryBridgeResult, *, scope=None, return_common=False):
+def _checked_lemma52_closure_scope(scope):
     canonical = lemma52_closure_scope()
     if scope is None:
         scope = canonical
     if (scope.citing_assertion_id != canonical.citing_assertion_id
             or scope.hypotheses != canonical.hypotheses or scope.conclusions != canonical.conclusions):
         raise ValueError('not the exact four-clause Lemma 5.2 task')
+    return scope
+
+
+def _build_lemma52_closure_candidate(bridge: RegistryBridgeResult, *, scope=None):
+    """Internal Web search handoff; the caller must verify the returned forest."""
+    scope = _checked_lemma52_closure_scope(scope)
+    return _build_statement_proof_candidate(
+        scope, bridge, build_lemma52_closure_provider(bridge),
+    )
+
+
+def reconstruct_lemma52_closure(bridge: RegistryBridgeResult, *, scope=None, return_common=False):
+    scope = _checked_lemma52_closure_scope(scope)
     return reconstruct_statement_proof(
         scope, bridge, build_lemma52_closure_provider(bridge), return_common=return_common,
     )

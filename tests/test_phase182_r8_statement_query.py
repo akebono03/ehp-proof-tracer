@@ -114,21 +114,20 @@ class StatementHtml(HTMLParser):
 
 
 def test_real_flask_request_runs_current_search_and_verification(monkeypatch):
-    original = web.reconstruct_lemma52_closure
+    original = web._build_lemma52_closure_candidate
     verifier = web.verify_statement_proof
     renderer = web.render_model_backed_narrative_markdown
     searches, verified, rendered = [], [], []
     def render(result, model):
         rendered.append((result, model))
         return renderer(result, model)
-    def search(bridge, *, scope, return_common=False):
-        assert return_common is True
+    def search(bridge, *, scope):
         searches.append(scope)
-        return original(bridge, scope=scope, return_common=return_common)
+        return original(bridge, scope=scope)
     def verify(result, bridge, *, scope):
         verified.append(scope)
         return verifier(result, bridge, scope=scope)
-    monkeypatch.setattr(web, 'reconstruct_lemma52_closure', search)
+    monkeypatch.setattr(web, '_build_lemma52_closure_candidate', search)
     monkeypatch.setattr(web, 'verify_statement_proof', verify)
     monkeypatch.setattr(web, 'render_model_backed_narrative_markdown', render)
     response = client().get(URL)
@@ -193,15 +192,14 @@ def test_missing_source_never_publishes(monkeypatch):
 
 
 def test_incomplete_result_never_publishes(monkeypatch):
-    original = web.reconstruct_lemma52_closure
-    def incomplete(bridge, *, scope, return_common=False):
-        assert return_common is True
-        result = original(bridge, scope=scope, return_common=return_common)
+    original = web._build_lemma52_closure_candidate
+    def incomplete(bridge, *, scope):
+        result = original(bridge, scope=scope)
         # A structural result may be partial, but the public route must reject it.
         return replace(result, status=ProofSearchStatus.PARTIAL,
                        conclusions=result.conclusions[:3], roots=result.roots[:3],
                        recorded_steps=result.roots[:3], open_goals=(result.conclusions[3],))
-    monkeypatch.setattr(web, 'reconstruct_lemma52_closure', incomplete)
+    monkeypatch.setattr(web, '_build_lemma52_closure_candidate', incomplete)
     response = client().get(URL)
     assert response.status_code == 503
     assert 'id="statement-proof-status"' not in response.get_data(as_text=True)

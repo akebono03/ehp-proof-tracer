@@ -51,20 +51,21 @@ def test_legacy_and_native_scoped_models_preserve_same_exact_forest():
 
 def test_real_web_statement_handoff_never_constructs_legacy_result(monkeypatch):
     import phase182_lemma52_closure as closure
+    import phase168_r3_41p13_trust_boundary.verification as boundary
     import web_statement_proof as web
     from web_app import create_app
 
-    produced, verified, modeled, rendered = [], [], [], []
-    original_producer = closure.reconstruct_statement_proof
+    produced, verified, modeled, rendered, replays = [], [], [], [], []
+    original_producer = closure._build_statement_proof_candidate
     original_verify = statements.verify_statement_proof
     original_link = web.build_linked_proof_narrative_model
     original_render = web.render_model_backed_narrative_markdown
+    original_replay = boundary.first_matching_inference_step
 
     def forbid_legacy(*args, **kwargs):
         pytest.fail('canonical native path constructed StatementProof')
 
     def produce(*args, **kwargs):
-        assert kwargs.get('return_common') is True
         result = original_producer(*args, **kwargs)
         produced.append(result)
         return result
@@ -74,8 +75,14 @@ def test_real_web_statement_handoff_never_constructs_legacy_result(monkeypatch):
         verified.append((result, bridge, scope, counts))
         return counts
 
+    def replay(*args, **kwargs):
+        assert kwargs.get('replay') is True
+        replays.append(args[0])
+        return original_replay(*args, **kwargs)
+
     def link(result, bridge):
-        assert any(entry[0] is result and entry[1] is bridge for entry in verified)
+        assert len(verified) == 1
+        assert verified[0][0] is result and verified[0][1] is bridge
         model = original_link(result, bridge)
         modeled.append((result, model))
         return model
@@ -86,9 +93,10 @@ def test_real_web_statement_handoff_never_constructs_legacy_result(monkeypatch):
         return original_render(result, model)
 
     monkeypatch.setattr(statements.StatementProof, '__init__', forbid_legacy)
-    monkeypatch.setattr(closure, 'reconstruct_statement_proof', produce)
+    monkeypatch.setattr(closure, '_build_statement_proof_candidate', produce)
     monkeypatch.setattr(statements, 'verify_statement_proof', verify)
     monkeypatch.setattr(web, 'verify_statement_proof', verify)
+    monkeypatch.setattr(boundary, 'first_matching_inference_step', replay)
     monkeypatch.setattr(web, 'build_linked_proof_narrative_model', link)
     monkeypatch.setattr(web, 'render_model_backed_narrative_markdown', render)
     app = create_app()
@@ -98,10 +106,10 @@ def test_real_web_statement_handoff_never_constructs_legacy_result(monkeypatch):
     assert b'id="statement-proof-status"' in response.data
     result, = produced
     assert isinstance(result, ProofResult)
-    assert len(verified) == 2
-    assert all(r is result and s is result.source_scope and counts == (204, 16)
-               for r, _, s, counts in verified)
-    assert verified[0][1] is verified[1][1]
+    assert len(verified) == 1
+    r, bridge, task, counts = verified[0]
+    assert r is result and task is result.source_scope and counts == (204, 16)
+    assert len(replays) == 204
     assert len(modeled) == len(rendered) == 1
     assert modeled[0][0] is rendered[0][0] is result
     model = rendered[0][1]
