@@ -141,7 +141,7 @@ class StatementProof:
 def verify_statement_proof(result, bridge, *, scope):
     """Bind every root and hypothesis to the original task; replay shared rules."""
     from phase168_r3_41p13_trust_boundary.verification import (
-        UnverifiedProofTree, verify_proof_forest,
+        UnverifiedProofTree, authenticate_given, verify_proof_forest,
     )
     from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
 
@@ -179,8 +179,7 @@ def verify_statement_proof(result, bridge, *, scope):
             raise UnverifiedProofTree("statement root must infer the exact conclusion")
 
     def accept_given(step):
-        options = scope.given_steps(bridge, step.conclusion)
-        return len(options) == 1 and options[0] is step
+        return authenticate_given(step, lambda goal: scope.given_steps(bridge, goal))
 
     return verify_proof_forest(result.roots, accept_given, scope.owns_hypothesis)
 

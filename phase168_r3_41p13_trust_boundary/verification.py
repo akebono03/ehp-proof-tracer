@@ -11,11 +11,26 @@ from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSea
 from phase166_r3c_publication_order import precedes_citing_assertion
 from phase164_r8_proofstep_factory import first_matching_inference_step
 from proof import InferenceRule, ProofRule, ProofStep
-from unified_statement_registry import AssertionOrigin
+from phase165_r2_registry_lookup import linked_fixed_given_steps
 
 
 class UnverifiedProofTree(ValueError):
     """A proposed proof tree has no valid screened and positioned derivation."""
+
+
+def authenticate_given(step, fixed_candidates, *, db_auth=None):
+    """Authenticate a leaf by evidence kind, not by proof-result kind.
+
+    Fixed sources require one eligible linked GIVEN and its exact identity.
+    An optional DB policy independently reauthenticates an adopted row; it
+    does not grant a literature identity. No candidate is created here.
+    """
+    if not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN or step.premises:
+        return False
+    if db_auth is not None and db_auth(step):
+        return True
+    options = fixed_candidates(step.conclusion)
+    return len(options) == 1 and options[0] is step
 
 
 def verify_proof_forest(roots, accept_given, accept_hypothesis=None):
@@ -129,43 +144,25 @@ def verify_proof_tree_for_narrative(
         )
         return source_group is not None and source_group == target_group
 
-    def accept_given(step):
-        # R10E4: the DB assumption is authenticated by a fresh
-        # exact-row read and the target-dependent lexicographic gate.
-        # It is NOT promoted to a Toda FIXED_STATEMENT.
+    def source_allowed(assertion_id):
+        if not derived_target_without_citing_id:
+            return precedes_citing_assertion(bridge, assertion_id, citing_assertion_id)
+        assertion = bridge.registry.assertion(assertion_id)
+        return (bridge.registry.reference(assertion.reference_id).publication_position is not None
+                and assertion.content != result.conclusion
+                and not _same_group_as_derived_target(assertion.content, result.conclusion))
+
+    def fixed_candidates(goal):
+        return linked_fixed_given_steps(bridge, goal, source_allowed=source_allowed)
+
+    def db_auth(step):
+        # R10E4: re-read the exact earlier DB row; do not promote it to a
+        # literature FIXED_STATEMENT or require registry object identity.
         from phase169_r10e4_ordered_db_prior.db_prior import verified_db_step
-        accepted = verified_db_step(
-            step, proof_target=result.conclusion, bridge=bridge,
-        )
-        for link in bridge.proof_links:
-            if link.step is None or link.step != step:
-                continue
-            assertion = bridge.registry.assertion(link.assertion_id)
-            if (assertion.origin is AssertionOrigin.FIXED_STATEMENT
-                    and type(assertion.content) is type(step.conclusion)
-                    and assertion.content == step.conclusion
-                    and (
-                        (
-                            derived_target_without_citing_id
-                            and bridge.registry.reference(
-                                assertion.reference_id
-                            ).publication_position is not None
-                            and assertion.content != result.conclusion
-                            and not _same_group_as_derived_target(
-                                assertion.content, result.conclusion
-                            )
-                        )
-                        or (
-                            not derived_target_without_citing_id
-                            and precedes_citing_assertion(
-                                bridge, link.assertion_id,
-                                citing_assertion_id,
-                            )
-                        )
-                    )):
-                accepted = True
-                break
-        return accepted
+        return verified_db_step(step, proof_target=result.conclusion, bridge=bridge)
+
+    def accept_given(step):
+        return authenticate_given(step, fixed_candidates, db_auth=db_auth)
 
     inference_count, given_count = verify_proof_forest(result.proven_steps, accept_given)
     if result.status is ProofSearchStatus.COMPLETE:
