@@ -28,14 +28,16 @@ class ProofNarrativeModel:
     steps: tuple[ProofStep, ...]
     citations: tuple[NarrativeCitation, ...]
     step_citation_numbers: tuple[tuple[int, ...], ...]
+    # Compatibility field for the historical single-group display API.
     root_index: int | None
     status: ProofSearchStatus | None = None
     target: TodaPrimaryGroup | None = None
     open_goals: tuple[object, ...] = ()
     diagnostics: tuple[str, ...] = ()
     abstract_structure: CertifiedAbstractStructure | None = None
-    # Group callers keep the original single-root API; scoped proofs carry
-    # the exact ordered roots and declared hypotheses separately.
+    # All newly built models carry exact ordered conclusion and hypothesis
+    # indices, regardless of the number of conclusions. No proof is certified
+    # by these display indices. root_index remains a compatibility projection.
     root_indices: tuple[int, ...] = ()
     hypothesis_indices: tuple[int, ...] = ()
 
@@ -185,20 +187,17 @@ def build_proof_narrative_model(
         raise ValueError("registry is required for proof_links")
 
     steps = verified_narrative_steps(result)
-    roots, hypotheses = (), ()
-    if scoped:
-        roots, hypotheses = scoped_narrative_indices(result, steps)
     common = normalize_proof_result(result)
-    # The legacy public model fields stay unchanged until the model migration.
-    # Select conclusion roots from the common result, not by proof kind.
     positions = {id(step): index for index, step in enumerate(steps)}
-    canonical_roots = tuple(positions[id(root)] for root in common.roots)
-    if scoped and roots != canonical_roots:
-        raise ValueError("scoped narrative roots differ from common result")
-    root_index = None if scoped or not canonical_roots else canonical_roots[0]
+    roots = tuple(positions[id(root)] for root in common.roots)
+    hypotheses = tuple(positions[id(step)] for step in common.hypothesis_steps)
+    if scoped and scoped_narrative_indices(result, steps) != (roots, hypotheses):
+        raise ValueError("scoped narrative indices differ from common result")
+    # The old single-group API is a compatibility projection only.
+    root_index = None if scoped or not roots else roots[0]
     # Preserve the full search record; only completed root ancestry is cited.
     citation_scope = (
-        frozenset().union(*(root_ancestor_step_indices(steps, i) for i in canonical_roots))
+        frozenset().union(*(root_ancestor_step_indices(steps, i) for i in roots))
         if common.status is ProofSearchStatus.COMPLETE
         else frozenset(range(len(steps)))
     )

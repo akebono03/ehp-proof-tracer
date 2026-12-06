@@ -56,15 +56,25 @@ def build_narrative_body_lines(
     elif isinstance(result, ProofResult):
         if tuple(map(id, model.steps)) != tuple(map(id, expected)):
             raise ValueError("native model must retain exact proof identities")
-        root_index = next((i for i, step in enumerate(expected)
-                           if result.roots and step is result.roots[0]), None)
-        if (model.root_index != root_index or model.root_indices or model.hypothesis_indices
+        positions = {id(step): i for i, step in enumerate(expected)}
+        roots = tuple(positions[id(root)] for root in result.roots)
+        hypotheses = tuple(positions[id(step)] for step in result.hypothesis_steps)
+        root_index = roots[0] if roots else None
+        if (model.root_index != root_index or model.root_indices != roots
+                or model.hypothesis_indices != hypotheses
                 or model.status is not result.status or model.target != result.search_request
                 or model.open_goals != result.open_goals or model.diagnostics != result.diagnostics
                 or model.abstract_structure is not result.abstract_structure):
             raise ValueError("native group model does not match the searched result")
-    elif model.steps != expected:
-        raise ValueError("model steps must match the verified searched and certified trees")
+    else:
+        if model.steps != expected:
+            raise ValueError("model steps must match the verified searched and certified trees")
+        # Keep hand-built historical single-root models usable with the legacy
+        # result API, without granting that fallback to native ProofResult.
+        roots = model.root_indices or (() if model.root_index is None else (model.root_index,))
+        hypotheses = ()
+        if roots != (() if model.root_index is None else (model.root_index,)):
+            raise ValueError("legacy group root indices disagree")
     if len(model.step_citation_numbers) != len(model.steps):
         raise ValueError("step citation mapping has the wrong length")
     if not scoped and result.status is ProofSearchStatus.COMPLETE and model.root_index is None:
@@ -97,8 +107,8 @@ def build_narrative_body_lines(
                 raise ValueError("scoped hypothesis or conclusion is not renderable")
             continue
         role = "given" if step.rule is ProofRule.GIVEN else (
-            "hypothesis" if scoped and index in hypotheses else
-            "root" if (index in roots if scoped else index == model.root_index) else "inference"
+            "hypothesis" if index in hypotheses else
+            "root" if index in roots else "inference"
         )
         lines.append(NarrativeBodyLine(index, latex, numbers, role))
     return tuple(lines)
