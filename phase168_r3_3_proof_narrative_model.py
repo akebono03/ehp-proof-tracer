@@ -166,6 +166,30 @@ def scoped_narrative_indices(result, steps):
     return roots, hypotheses
 
 
+def citation_link_matches(
+    result: PartialProofResult | StatementProof | ProofResult,
+    step: ProofStep,
+    link: ProofStepLink,
+) -> bool:
+    """Match registered presentation links, not authenticate proof evidence.
+
+    Native completed results and scoped proofs require exact node identity.
+    Historical group inputs and incomplete group records retain their existing
+    value-based display compatibility. Never match by conclusion alone.
+    """
+    if link.step is None:
+        return False
+    if link.step is step:
+        return True
+    if isinstance(result, PartialProofResult) or (
+        isinstance(result, ProofResult)
+        and result.source_scope is None
+        and result.status is not ProofSearchStatus.COMPLETE
+    ):
+        return link.step == step
+    return False
+
+
 def build_proof_narrative_model(
     result: PartialProofResult | StatementProof | ProofResult,
     *,
@@ -174,8 +198,9 @@ def build_proof_narrative_model(
 ) -> ProofNarrativeModel:
     """Project only explicit proof-step and registered-link citations.
 
-    Matching a link requires an exact ProofStep value; merely matching a
-    conclusion or a display string is not sufficient. Root inference citations
+    Native completed results require exact ProofStep identity; historical
+    group and incomplete records retain value-based display compatibility.
+    A matching conclusion or display string is never sufficient. Root inference citations
     remain eligible. Neither a root conclusion nor an unused registry assertion
     becomes a premise through this projection.
     """
@@ -228,7 +253,7 @@ def build_proof_narrative_model(
         linked: list[tuple[LiteratureReference, str | None, str | None]] = []
         if registry is not None:
             for link in proof_links:
-                if link.step is None or (link.step is not step if scoped else link.step != step):
+                if not citation_link_matches(result, step, link):
                     continue
                 assertion = registry.assertion(link.assertion_id)
                 entry = registry.reference(assertion.reference_id)
