@@ -21,25 +21,25 @@ def build_linked_proof_narrative_model(
     This adapter never searches for a citation by display text or rule name.
     Both selection and model binding use the same link matching policy.
     """
-    from statement_proof_scope import StatementProof, StatementProofScope
+    from statement_proof_scope import StatementProofScope
+    from phase165_r52_partial_proof import normalize_proof_result
     from phase168_r3_3_proof_narrative_model import (
         citation_link_matches, verified_narrative_steps,
     )
-    scoped = isinstance(result, StatementProof) or (
-        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
-    )
-    if not scoped and not is_group_proof_result(result):
+    common = normalize_proof_result(result)
+    scope = common.source_scope
+    scoped = isinstance(scope, StatementProofScope)
+    if not scoped and not is_group_proof_result(common):
         raise TypeError("result must be PartialProofResult or a valid ProofResult")
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
-    steps = verified_narrative_steps(result) if scoped else result.proven_steps
+    steps = verified_narrative_steps(common) if scoped else common.recorded_steps
     used_given_steps = tuple(step for step in steps if step.rule is ProofRule.GIVEN)
     selected_links = tuple(
         link for link in bridge.proof_links
         if any(citation_link_matches(result, step, link) for step in used_given_steps)
     )
     if scoped:
-        scope = result.source_scope if isinstance(result, ProofResult) else result.scope
         for step in used_given_steps:
             links = tuple(link for link in selected_links if link.step is step)
             if len(links) != 1 or not scope.source_allowed(bridge, links[0].assertion_id):

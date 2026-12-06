@@ -176,21 +176,28 @@ def render_model_backed_narrative_markdown(
             pending.extend(ancestor.premises)
         return tuple(sorted(sources)) if len(sources) == 1 else ()
 
-    if not scoped and model.abstract_structure is not result.abstract_structure:
-        raise ValueError("Narrative Model abstract certificate must match searched result")
     incomplete = not scoped and result.status is not ProofSearchStatus.COMPLETE
     group_complete = not incomplete and not scoped
-    if incomplete and (
-        model.status is not result.status
-        or model.target != result.target
-        or model.open_goals != result.open_goals
-        or model.diagnostics != result.diagnostics
-    ):
-        raise ValueError("narrative model partial state must match searched result")
+    legacy = isinstance(result, PartialProofResult)
+    # Native metadata was validated by build_narrative_body_lines.
+    # The historical manual model API still needs these publication checks.
+    if legacy:
+        if model.abstract_structure is not result.abstract_structure:
+            raise ValueError("Narrative Model abstract certificate must match searched result")
+        if incomplete and (
+            model.status is not result.status
+            or model.target != result.target
+            or model.open_goals != result.open_goals
+            or model.diagnostics != result.diagnostics
+        ):
+            raise ValueError("narrative model partial state must match searched result")
+    if not incomplete:
+        roots = model.root_indices or (model.root_index,)
+        root_scope = frozenset().union(*(root_ancestor_step_indices(
+            model.steps, i, allow_equal=legacy,
+        ) for i in roots))
 
     if scoped:
-        root_scope = frozenset().union(*(root_ancestor_step_indices(model.steps, i)
-                                         for i in model.root_indices))
         chains = ()
         from phase168_r3_29_order_projection import project_scoped_step_representatives
         representatives = project_scoped_step_representatives(model)
@@ -219,7 +226,6 @@ def render_model_backed_narrative_markdown(
             raise ValueError("unsupported partial target group")
         lines = ["## 証明対象", "", f"${target_latex}$", "", "## 使用する結果", ""]
     else:
-        root_scope = root_ancestor_step_indices(model.steps, model.root_index)
         chains = tuple(
             chain for chain in project_exactness_chains(model)
             if all(index in root_scope for index in chain.step_indices)

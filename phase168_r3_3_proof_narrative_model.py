@@ -43,9 +43,14 @@ class ProofNarrativeModel:
 
 
 def root_ancestor_step_indices(
-    steps: tuple[ProofStep, ...], root_index: int,
+    steps: tuple[ProofStep, ...], root_index: int, *, allow_equal: bool = True,
 ) -> frozenset[int]:
-    """Find exact ProofStep ancestors of the completed root, without inferring facts."""
+    """Find recorded ancestors; equality is only a historical display option.
+
+    The old two-argument API retains its unique-equal fallback. Common
+    completed-result callers explicitly require exact node identity.
+    This traversal does not authenticate or replay mathematical evidence.
+    """
     if type(root_index) is not int or not 0 <= root_index < len(steps):
         raise ValueError("complete proof requires a valid root index")
     identities = {id(step): index for index, step in enumerate(steps)}
@@ -61,6 +66,8 @@ def root_ancestor_step_indices(
         for premise in steps[index].premises:
             source = identities.get(id(premise))
             if source is None:
+                if not allow_equal:
+                    raise ValueError("missing exact ProofStep premise")
                 matches = [i for i, step in enumerate(steps) if step == premise]
                 if len(matches) != 1:
                     raise ValueError("missing or ambiguous ProofStep premise")
@@ -136,47 +143,44 @@ def verified_narrative_steps(result: PartialProofResult | StatementProof | Proof
 
 
 def scoped_narrative_indices(result, steps):
-    """Bind displayed root and hypothesis indices to exact scoped identities."""
-    from statement_proof_scope import StatementProof, StatementProofScope, same_statement
-    if isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope):
-        scope = result.source_scope
-        owned = tuple(scope.hypothesis_step(h) for h in scope.hypotheses)
-        if (len(result.hypothesis_steps) != len(owned)
-                or not all(a is b for a, b in zip(result.hypothesis_steps, owned))):
-            raise ValueError("foreign scoped hypothesis")
-    elif isinstance(result, StatementProof):
-        scope = result.scope
-    else:
+    """Compatibility entry for scoped results; use the common projection."""
+    from phase165_r52_partial_proof import normalize_proof_result
+    from statement_proof_scope import StatementProofScope
+
+    common = normalize_proof_result(result)
+    if not isinstance(common.source_scope, StatementProofScope):
         raise TypeError("expected scoped proof result")
-    positions = {id(step): index for index, step in enumerate(steps)}
-    if len(positions) != len(steps) or len(result.roots) != len(scope.conclusions):
-        raise ValueError("invalid scoped narrative forest")
-    for root, goal in zip(result.roots, scope.conclusions):
-        if root.rule is not ProofRule.INFERENCE or not same_statement(root.conclusion, goal):
-            raise ValueError("scoped root does not match its conclusion")
-    roots = tuple(positions[id(root)] for root in result.roots)
-    hypotheses = tuple(positions[id(scope.hypothesis_step(h))]
-                       for h in scope.hypotheses)
-    if (not roots or len(set(roots)) != len(roots)
-            or set(roots) & set(hypotheses)):
-        raise ValueError("invalid scoped narrative roots")
-    if any(step.rule is ProofRule.HYPOTHESIS and not scope.owns_hypothesis(step)
-           for step in steps):
-        raise ValueError("foreign scoped hypothesis")
-    return roots, hypotheses
+    return narrative_step_indices(common, steps)
 
 
 def narrative_step_indices(
     result: ProofResult, steps: tuple[ProofStep, ...],
 ) -> tuple[tuple[int, ...], tuple[int, ...]]:
     """Project exact ordered indices once, retaining scoped ownership checks."""
-    from statement_proof_scope import StatementProofScope
+    from statement_proof_scope import StatementProofScope, same_statement
 
-    if isinstance(result.source_scope, StatementProofScope):
-        return scoped_narrative_indices(result, steps)
+    scope = result.source_scope
+    scoped = isinstance(scope, StatementProofScope)
     positions = {id(step): index for index, step in enumerate(steps)}
-    return (tuple(positions[id(root)] for root in result.roots),
-            tuple(positions[id(step)] for step in result.hypothesis_steps))
+    if scoped:
+        owned = tuple(scope.hypothesis_step(h) for h in scope.hypotheses)
+        if (len(result.hypothesis_steps) != len(owned)
+                or not all(a is b for a, b in zip(result.hypothesis_steps, owned))):
+            raise ValueError("foreign scoped hypothesis")
+        if len(positions) != len(steps) or len(result.roots) != len(scope.conclusions):
+            raise ValueError("invalid scoped narrative forest")
+        for root, goal in zip(result.roots, scope.conclusions):
+            if root.rule is not ProofRule.INFERENCE or not same_statement(root.conclusion, goal):
+                raise ValueError("scoped root does not match its conclusion")
+        if any(step.rule is ProofRule.HYPOTHESIS and not scope.owns_hypothesis(step)
+               for step in steps):
+            raise ValueError("foreign scoped hypothesis")
+    roots = tuple(positions[id(root)] for root in result.roots)
+    hypotheses = tuple(positions[id(step)] for step in result.hypothesis_steps)
+    if scoped and (not roots or len(set(roots)) != len(roots)
+                   or set(roots) & set(hypotheses)):
+        raise ValueError("invalid scoped narrative roots")
+    return roots, hypotheses
 
 
 def citation_link_matches(
@@ -243,7 +247,9 @@ def build_proof_narrative_model(
     root_index = None if scoped or not roots else roots[0]
     # Preserve the full search record; only completed root ancestry is cited.
     citation_scope = (
-        frozenset().union(*(root_ancestor_step_indices(steps, i) for i in roots))
+        frozenset().union(*(root_ancestor_step_indices(
+            steps, i, allow_equal=isinstance(result, PartialProofResult),
+        ) for i in roots))
         if common.status is ProofSearchStatus.COMPLETE
         else frozenset(range(len(steps)))
     )

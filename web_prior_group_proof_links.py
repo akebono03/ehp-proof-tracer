@@ -77,7 +77,9 @@ def project_prior_group_proof_links(
                   result.target.group_dimension - result.target.sphere_dimension):
         return ()
     try:
-        scope = root_ancestor_step_indices(model.steps, root)
+        scope = root_ancestor_step_indices(
+            model.steps, root, allow_equal=isinstance(result, PartialProofResult),
+        )
     except ValueError:
         return ()
     # Navigation anchors retain the original ordered numbering contract.
