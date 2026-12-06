@@ -70,60 +70,69 @@ def root_ancestor_step_indices(
 
 
 def verified_narrative_steps(result: PartialProofResult | StatementProof | ProofResult) -> tuple[ProofStep, ...]:
-    """Join actual searched steps and a separately certified tree without inference.
+    """Collect presentation nodes from the common result, never certify them.
 
-    Search results remain immutable. A certified inference root contributes its
-    actual guarded ancestry once, with original ProofStep identities retained.
-    The returned sequence is presentation data, never a named proof result.
+    Ordered search records are retained verbatim. The current scope contract
+    stores roots rather than a complete ordered record; expand those exact
+    roots and declared hypotheses in postorder. Auxiliary abstract evidence
+    retains its existing guarded traversal. No rule replay is introduced.
     """
-    from statement_proof_scope import StatementProof, StatementProofScope
-    if isinstance(result, StatementProof) or (
-        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
-    ):
-        # The Web handoff verifies the forest and scope first. This traversal
-        # is presentation only: no rule replay, synthesis or structural merge.
+    from statement_proof_scope import StatementProofScope
+    from phase165_r52_partial_proof import normalize_proof_result
+
+    common = result if isinstance(result, ProofResult) else normalize_proof_result(result)
+    root_record = isinstance(common.source_scope, StatementProofScope)
+    if not root_record and not is_group_proof_result(common):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
+
+    record = common.recorded_steps
+    if root_record:
+        if (len(record) != len(common.roots)
+                or any(a is not b for a, b in zip(record, common.roots))):
+            raise ValueError("scoped record must retain exact conclusion roots")
         nodes = []
-        seen = set()
-        active = set()
+        seeds = record + common.hypothesis_steps
+    else:
+        # Do not trim, deduplicate, reorder or fill gaps in an observed
+        # search record, even for incomplete searches.
+        nodes = list(record)
+        seeds = ()
+    seen = {id(step) for step in nodes}
+    active = set()
 
-        def visit(step):
-            if not isinstance(step, ProofStep):
-                raise TypeError("invalid scoped proof step")
+    def visit(step):
+        if not isinstance(step, ProofStep):
+            raise TypeError("invalid scoped proof step")
+        key = id(step)
+        if key in active:
+            raise ValueError("cyclic proof ancestry")
+        if key in seen:
+            return
+        active.add(key)
+        for premise in step.premises:
+            visit(premise)
+        active.remove(key)
+        seen.add(key)
+        nodes.append(step)
+
+    for seed in seeds:
+        visit(seed)
+
+    structure = common.abstract_structure
+    if structure is not None:
+        if structure.group != common.search_request or common.status is ProofSearchStatus.COMPLETE:
+            raise ValueError("incompatible abstract certificate for narrative")
+        from phase173_r4_r15r16r3_staged_guard_fix.tree_adapter import (
+            verified_tree_postorder,
+        )
+        # Retain the guarded traversal even if a node is already recorded.
+        # Merge only by identity, never by equality or rendered text.
+        for step in verified_tree_postorder(structure.proof_step):
             key = id(step)
-            if key in active:
-                raise ValueError("cyclic proof ancestry")
-            if key in seen:
-                return
-            active.add(key)
-            for premise in step.premises:
-                visit(premise)
-            active.remove(key)
-            seen.add(key)
-            nodes.append(step)
-
-        for root in result.roots:
-            visit(root)
-        hypotheses = (result.hypothesis_steps if isinstance(result, ProofResult) else
-                      tuple(result.scope.hypothesis_step(h) for h in result.scope.hypotheses))
-        for hypothesis in hypotheses:
-            visit(hypothesis)
-        return tuple(nodes)
-    if not is_group_proof_result(result):
-        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
-    existing = list(result.proven_steps)
-    structure = result.abstract_structure
-    if structure is None:
-        return tuple(existing)
-    if structure.group != result.target or result.status is ProofSearchStatus.COMPLETE:
-        raise ValueError("incompatible abstract certificate for narrative")
-
-    from phase173_r4_r15r16r3_staged_guard_fix.tree_adapter import (
-        verified_tree_postorder,
-    )
-    for step in verified_tree_postorder(structure.proof_step):
-        if not any(previous is step for previous in existing):
-            existing.append(step)
-    return tuple(existing)
+            if key not in seen:
+                seen.add(key)
+                nodes.append(step)
+    return tuple(nodes)
 
 
 def scoped_narrative_indices(result, steps):
@@ -186,8 +195,8 @@ def build_proof_narrative_model(
     if proof_links and registry is None:
         raise ValueError("registry is required for proof_links")
 
-    steps = verified_narrative_steps(result)
     common = normalize_proof_result(result)
+    steps = verified_narrative_steps(common)
     positions = {id(step): index for index, step in enumerate(steps)}
     roots = tuple(positions[id(root)] for root in common.roots)
     hypotheses = tuple(positions[id(step)] for step in common.hypothesis_steps)
