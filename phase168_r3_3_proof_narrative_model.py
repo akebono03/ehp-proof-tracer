@@ -166,6 +166,19 @@ def scoped_narrative_indices(result, steps):
     return roots, hypotheses
 
 
+def narrative_step_indices(
+    result: ProofResult, steps: tuple[ProofStep, ...],
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """Project exact ordered indices once, retaining scoped ownership checks."""
+    from statement_proof_scope import StatementProofScope
+
+    if isinstance(result.source_scope, StatementProofScope):
+        return scoped_narrative_indices(result, steps)
+    positions = {id(step): index for index, step in enumerate(steps)}
+    return (tuple(positions[id(root)] for root in result.roots),
+            tuple(positions[id(step)] for step in result.hypothesis_steps))
+
+
 def citation_link_matches(
     result: PartialProofResult | StatementProof | ProofResult,
     step: ProofStep,
@@ -225,11 +238,7 @@ def build_proof_narrative_model(
     )
     common = normalize_proof_result(result)
     steps = verified_narrative_steps(common)
-    positions = {id(step): index for index, step in enumerate(steps)}
-    roots = tuple(positions[id(root)] for root in common.roots)
-    hypotheses = tuple(positions[id(step)] for step in common.hypothesis_steps)
-    if scoped and scoped_narrative_indices(result, steps) != (roots, hypotheses):
-        raise ValueError("scoped narrative indices differ from common result")
+    roots, hypotheses = narrative_step_indices(common, steps)
     # The old single-group API is a compatibility projection only.
     root_index = None if scoped or not roots else roots[0]
     # Preserve the full search record; only completed root ancestry is cited.
