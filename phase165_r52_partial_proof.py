@@ -215,6 +215,48 @@ class ProofResult:
         return tuple(step.conclusion for step in self.hypothesis_steps)
 
 
+    @property
+    def target(self) -> TodaPrimaryGroup:
+        """Compatibility view for the single-group publication API."""
+        if not is_group_proof_result(self):
+            raise AttributeError("result has no single group target")
+        return self.search_request
+
+    @property
+    def conclusion(self) -> Any | None:
+        """Compatibility view; never collapse a multi-conclusion result."""
+        if not is_group_proof_result(self):
+            raise AttributeError("result has no single group conclusion")
+        return self.conclusions[0] if self.conclusions else None
+
+    @property
+    def proven_steps(self) -> tuple[ProofStep, ...]:
+        """Compatibility view of the actual search record, without copying."""
+        if not is_group_proof_result(self):
+            raise AttributeError("result has no group search record")
+        return self.recorded_steps
+
+
+def is_group_proof_result(result: object) -> bool:
+    """Recognize the single-group API shape, never certify proof evidence.
+
+    Compatibility with the historical API is confined to migration boundaries.
+    Scoped and multi-conclusion results must not enter the group-only views.
+    """
+    if isinstance(result, PartialProofResult):
+        return True
+    if not isinstance(result, ProofResult):
+        return False
+    if (not isinstance(result.search_request, TodaPrimaryGroup)
+            or result.source_scope is not None or result.hypothesis_steps
+            or not isinstance(result.structure_status, GroupStructureStatus)
+            or len(result.declared_goals) > 1):
+        return False
+    if result.status is ProofSearchStatus.COMPLETE:
+        return len(result.roots) == len(result.conclusions) == 1
+    return not result.roots and not result.conclusions
+
+
 def normalize_proof_result(result: object) -> ProofResult:
     """Return a common result or project legacy results without certifying them.
 

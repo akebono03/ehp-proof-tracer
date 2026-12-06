@@ -6,7 +6,7 @@ verified ProofNarrativeModel renderer without a post-render override.
 """
 from __future__ import annotations
 
-from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus, render_partial_proof_markdown
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result, render_partial_proof_markdown
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
 from web_group_proof_common import (
     WebGroupProofStepView,
@@ -18,7 +18,7 @@ from web_group_proof_common import (
 
 
 def build_partial_web_group_proof_view(
-    result: PartialProofResult,
+    result: PartialProofResult | ProofResult,
     *,
     max_depth: int = 2,
     mode: str = "narrative",
@@ -29,8 +29,8 @@ def build_partial_web_group_proof_view(
 
     Navigation metadata is supplied only by the canonical screened handoff.
     """
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    if not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
     if isinstance(max_depth, bool) or not isinstance(max_depth, int):
         raise TypeError("max_depth must be an int")
     if max_depth < 0:
@@ -39,6 +39,8 @@ def build_partial_web_group_proof_view(
         raise ValueError("mode must be trace, outline, or narrative")
     if narrative_model is not None and not isinstance(narrative_model, ProofNarrativeModel):
         raise TypeError("narrative_model must be ProofNarrativeModel or None")
+    if isinstance(result, ProofResult) and mode != "trace" and narrative_model is None:
+        raise ValueError("native group publication requires a narrative model")
     if prior_group_links and (narrative_model is None or mode == "trace"
                               or result.status is not ProofSearchStatus.COMPLETE):
         raise ValueError("prior group links require a complete model narrative")

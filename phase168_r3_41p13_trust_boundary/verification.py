@@ -7,7 +7,7 @@ No certificate flag is written to PartialProofResult or ProofNarrativeModel.
 from __future__ import annotations
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from phase166_r3c_publication_order import precedes_citing_assertion
 from proof import (
     InferenceRule,
@@ -90,7 +90,7 @@ def verify_proof_forest(roots, accept_given, accept_hypothesis=None):
 
 
 def verify_proof_tree_for_narrative(
-    result: PartialProofResult,
+    result: PartialProofResult | ProofResult,
     bridge: RegistryBridgeResult,
     *,
     citing_assertion_id: str | None,
@@ -106,8 +106,8 @@ def verify_proof_tree_for_narrative(
     proofs. Neither the result nor the bridge is modified. The result is only
     a count for diagnostics and MUST NOT be treated as a transferable seal.
     """
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    if not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
     if derived_target_without_citing_id:
@@ -115,6 +115,8 @@ def verify_proof_tree_for_narrative(
             raise ValueError("derived-target mode requires no citing assertion")
         if result.status is not ProofSearchStatus.COMPLETE:
             raise ValueError("derived-target mode requires a completed proof")
+        if isinstance(result, ProofResult) and result.roots[0].rule is not ProofRule.INFERENCE:
+            raise UnverifiedProofTree("an uncited goal must be independently inferred")
         if not any(
             step.rule is ProofRule.INFERENCE
             and step.conclusion == result.conclusion

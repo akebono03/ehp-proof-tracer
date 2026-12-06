@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from statement_proof_scope import StatementProof
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from phase165_r52_partial_proof import PartialProofResult, ProofResult
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, is_group_proof_result
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, build_proof_narrative_model
 from proof import ProofRule
 
@@ -25,8 +25,8 @@ def build_linked_proof_narrative_model(
     scoped = isinstance(result, StatementProof) or (
         isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
     )
-    if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or a scoped proof result")
+    if not scoped and not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
     if not isinstance(bridge, RegistryBridgeResult):
         raise TypeError("bridge must be RegistryBridgeResult")
     steps = verified_narrative_steps(result) if scoped else result.proven_steps

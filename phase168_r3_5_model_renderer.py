@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from statement_proof_scope import StatementProof
 
-from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
 from phase168_r3_12_body_binding import build_narrative_body_lines
 
@@ -90,8 +90,8 @@ def render_model_backed_narrative_markdown(
     scoped = isinstance(result, StatementProof) or (
         isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
     )
-    if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or a scoped proof result")
+    if not scoped and not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
     body_lines = build_narrative_body_lines(result, model)

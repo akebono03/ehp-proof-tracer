@@ -7,12 +7,20 @@ from web_group_proof import build_standard_web_group_proof_view
 from phase169_r10e4_ordered_db_prior.db_prior import exact_prior_database_result
 
 
-@pytest.mark.parametrize("n,k,complete", ((4, 3, True), (4, 7, True),
-                                        (4, 8, False), (4, 31, False)))
+@pytest.mark.parametrize("n,k,complete,explicit_goal", (
+    (4, 3, True, False),
+    (4, 7, True, False),
+    (4, 8, True, True),
+    (4, 31, False, True),
+))
 def test_one_presentation_contract_for_both_proof_states(
-    n: int, k: int, complete: bool,
+    n: int, k: int, complete: bool, explicit_goal: bool,
 ) -> None:
-    goal = None if complete else exact_prior_database_result(n, k)
+    # Keep the original explicit goal for (4, 8), now verified complete
+    # on the pre-migration HEAD as well as on the native publication path.
+    goal = exact_prior_database_result(n, k) if explicit_goal else None
+    if explicit_goal:
+        assert goal is not None
     view = build_standard_web_group_proof_view(
         n=n, k=k, goal=goal, mode="narrative", citation_source="model",
     )

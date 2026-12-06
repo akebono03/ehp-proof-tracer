@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from phase168_r3_3_proof_narrative_model import (
     ProofNarrativeModel,
     root_ancestor_step_indices,
@@ -32,7 +32,7 @@ class PriorGroupProofLink:
 
 
 def project_prior_group_proof_links(
-    result: PartialProofResult,
+    result: PartialProofResult | ProofResult,
     model: ProofNarrativeModel,
     *,
     screened_bridge: RegistryBridgeResult,
@@ -43,8 +43,8 @@ def project_prior_group_proof_links(
     still be searched and verified through the ordinary Web route when opened.
     Citation reference equality checks ownership, never parses display text.
     """
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    if not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
     if not isinstance(screened_bridge, RegistryBridgeResult):
@@ -62,6 +62,8 @@ def project_prior_group_proof_links(
         return ()
     root = model.root_index
     if type(root) is not int or not 0 <= root < len(model.steps):
+        return ()
+    if isinstance(result, ProofResult) and model.steps[root] is not result.roots[0]:
         return ()
     if model.steps[root].conclusion != result.conclusion:
         return ()

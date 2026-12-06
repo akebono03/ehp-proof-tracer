@@ -10,7 +10,7 @@ from dataclasses import replace
 from expression import GeneratorSymbol, HomotopyElement
 from homotopy_groups import FreeCyclicGroup, TodaPrimaryGroup
 from phase165_r52_r3_web_adapter import build_partial_web_group_proof_view
-from phase165_r52_partial_proof import GroupStructureStatus, PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import GroupStructureStatus, PartialProofResult, ProofSearchStatus, is_group_proof_result
 from phase165_r52_r9_shared_math import build_shared_typed_bridge, search_shared_group_goal
 from proof import Relation
 
@@ -58,13 +58,13 @@ def build_explicit_free_cyclic_eta_web_view(
     citing_id = resolve_specialized_goal_citing_id(bridge, goal)
     search_kwargs = dict(
         n=n, k=k, group_structure=group_structure, bridge=bridge,
-        context_sink=search_contexts.append,
+        context_sink=search_contexts.append, return_common=True,
     )
     if citing_id is not None:
         search_kwargs["citing_assertion_id"] = citing_id
     result = search_shared_group_goal(**search_kwargs)
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult")
+    if not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
     if result.status is ProofSearchStatus.COMPLETE:
         if (type(result.conclusion) is not type(goal)
                 or result.conclusion != goal or result.target != goal.lhs):

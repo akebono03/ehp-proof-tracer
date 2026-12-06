@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from statement_proof_scope import StatementProof
 from homotopy_groups import TodaPrimaryGroup
 
-from phase165_r52_partial_proof import CertifiedAbstractStructure, PartialProofResult, ProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import CertifiedAbstractStructure, PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from proof import LiteratureReference, ProofRule, ProofStep
 from unified_statement_registry import ProofStepLink, UnifiedStatementRegistry
 
@@ -106,8 +106,8 @@ def verified_narrative_steps(result: PartialProofResult | StatementProof | Proof
         for hypothesis in hypotheses:
             visit(hypothesis)
         return tuple(nodes)
-    if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or a scoped proof result")
+    if not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a single-group ProofResult")
     existing = list(result.proven_steps)
     structure = result.abstract_structure
     if structure is None:
@@ -173,8 +173,8 @@ def build_proof_narrative_model(
     scoped = isinstance(result, StatementProof) or (
         isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
     )
-    if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or a scoped proof result")
+    if not scoped and not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
     if registry is not None and not isinstance(registry, UnifiedStatementRegistry):
         raise TypeError("registry must be UnifiedStatementRegistry or None")
     if not isinstance(proof_links, tuple) or not all(
