@@ -114,24 +114,22 @@ class StatementProofScope:
         return visit(assertion_id)
 
     def given_steps(self, bridge, goal):
+        from phase165_r2_registry_lookup import linked_fixed_given_steps
+
         if self.is_conclusion(goal):
             return ()
-        options = []
-        for a in bridge.registry._assertions.values():
-            if not same_statement(a.content, goal) or not self.source_allowed(bridge, a.assertion_id):
-                continue
-            links = tuple(x for x in bridge.proof_links if x.assertion_id == a.assertion_id)
-            if len(links) != 1 or links[0].step is None:
-                continue
-            step = links[0].step
-            reference = bridge.registry.reference(a.reference_id)
-            if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
-                    or step.premises
-                    or not _is_citation_only_metadata(step.inference_rule, reference.locator)
-                    or not same_statement(step.conclusion, goal)):
-                raise ValueError("invalid scoped source proof link")
-            options.append(step)
-        return tuple(options)
+
+        def step_allowed(assertion, step):
+            reference = bridge.registry.reference(assertion.reference_id)
+            return (not step.premises
+                    and _is_citation_only_metadata(step.inference_rule, reference.locator))
+
+        return linked_fixed_given_steps(
+            bridge, goal,
+            source_allowed=lambda assertion_id: self.source_allowed(bridge, assertion_id),
+            step_allowed=step_allowed,
+            invalid_message="invalid scoped source proof link",
+        )
 
 
 @dataclass(frozen=True)
@@ -145,7 +143,30 @@ def verify_statement_proof(result, bridge, *, scope):
     from phase168_r3_41p13_trust_boundary.verification import (
         UnverifiedProofTree, verify_proof_forest,
     )
-    if not isinstance(result, StatementProof) or result.scope is not scope:
+    from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
+
+    if isinstance(result, ProofResult):
+        if result.source_scope is not scope:
+            raise UnverifiedProofTree("statement proof scope mismatch")
+        if (result.status is not ProofSearchStatus.COMPLETE
+                or result.search_request is not None or result.open_goals
+                or result.diagnostics or result.references
+                or result.structure_status is not None or result.abstract_structure is not None):
+            raise UnverifiedProofTree("invalid native statement result metadata")
+        if not isinstance(scope, StatementProofScope):
+            raise TypeError("scope must be StatementProofScope")
+        for declared in (result.declared_goals, result.conclusions):
+            if (len(declared) != len(scope.conclusions)
+                    or not all(same_statement(a, b) for a, b in zip(declared, scope.conclusions))):
+                raise UnverifiedProofTree("statement result goals do not match scope")
+        owned = tuple(scope.hypothesis_step(h) for h in scope.hypotheses)
+        if (len(result.hypothesis_steps) != len(owned)
+                or not all(a is b for a, b in zip(result.hypothesis_steps, owned))):
+            raise UnverifiedProofTree("statement result hypotheses do not match scope")
+        if (len(result.recorded_steps) != len(result.roots)
+                or not all(a is b for a, b in zip(result.recorded_steps, result.roots))):
+            raise UnverifiedProofTree("statement result record must contain the exact forest roots")
+    elif not isinstance(result, StatementProof) or result.scope is not scope:
         raise UnverifiedProofTree("statement proof scope mismatch")
     if not isinstance(scope, StatementProofScope):
         raise TypeError("scope must be StatementProofScope")
@@ -192,6 +213,7 @@ def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_com
         recorded_steps=roots,
         source_scope=scope,
     )
-    result = StatementProof(common.source_scope, common.roots)
-    verify_statement_proof(result, bridge, scope=scope)
-    return common if return_common else result
+    verify_statement_proof(common, bridge, scope=scope)
+    if return_common:
+        return common
+    return StatementProof(common.source_scope, common.roots)

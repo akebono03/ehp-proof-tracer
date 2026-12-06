@@ -116,7 +116,8 @@ def test_statement_producer_builds_common_before_legacy_and_verifies(monkeypatch
 
     def verify(result, bridge, *, scope):
         assert result.roots is seen[-1].roots
-        assert result.scope is seen[-1].source_scope is scope
+        assert result is seen[-1]
+        assert result.source_scope is scope
         counts = original_verify(result, bridge, scope=scope)
         checked.append(counts)
         return counts

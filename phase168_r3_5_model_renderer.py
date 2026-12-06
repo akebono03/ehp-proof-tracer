@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from statement_proof_scope import StatementProof
 
-from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
 from phase168_r3_12_body_binding import build_narrative_body_lines
 
@@ -66,7 +66,7 @@ def project_typed_open_goal_displays(
 
 
 def render_model_backed_narrative_markdown(
-    result: PartialProofResult | StatementProof, model: ProofNarrativeModel,
+    result: PartialProofResult | StatementProof | ProofResult, model: ProofNarrativeModel,
 ) -> str:
     """Render typed Proof Tree steps; preserve incomplete search state from model."""
     from proof import ProofRule, Relation, RelationType
@@ -86,10 +86,12 @@ def render_model_backed_narrative_markdown(
         project_stable_eta_notation_transition,
     )
 
-    from statement_proof_scope import StatementProof
-    scoped = isinstance(result, StatementProof)
-    if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or StatementProof")
+    from statement_proof_scope import StatementProof, StatementProofScope
+    scoped = isinstance(result, StatementProof) or (
+        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
+    )
+    if not scoped and not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
     body_lines = build_narrative_body_lines(result, model)

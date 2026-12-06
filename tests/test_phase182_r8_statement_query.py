@@ -9,6 +9,7 @@ import web_statement_proof as web
 from phase182_lemma52_closure import build_lemma52_closure_bridge, lemma52_closure_scope, reconstruct_lemma52_closure
 from phase168_r3_41p13_trust_boundary.verification import UnverifiedProofTree
 from statement_proof_scope import StatementProof
+from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
 from phase182_lemma52_double import IndexCase
 
 URL = '/statements?chapter=5&statement=lemma-5-2'
@@ -120,9 +121,10 @@ def test_real_flask_request_runs_current_search_and_verification(monkeypatch):
     def render(result, model):
         rendered.append((result, model))
         return renderer(result, model)
-    def search(bridge, *, scope):
+    def search(bridge, *, scope, return_common=False):
+        assert return_common is True
         searches.append(scope)
-        return original(bridge, scope=scope)
+        return original(bridge, scope=scope, return_common=return_common)
     def verify(result, bridge, *, scope):
         verified.append(scope)
         return verifier(result, bridge, scope=scope)
@@ -135,10 +137,11 @@ def test_real_flask_request_runs_current_search_and_verification(monkeypatch):
     assert 'Corollary 3.7' in html and '独立証明' in html
     assert len(searches) == len(verified) == len(rendered) == 1 and searches[0] is verified[0]
     result, model = rendered[0]
-    assert result.scope is searches[0]
+    assert isinstance(result, ProofResult)
+    assert result.source_scope is searches[0]
     assert all(model.steps[i] is root for i, root in zip(model.root_indices, result.roots))
-    assert all(model.steps[i] is result.scope.hypothesis_step(h)
-               for i, h in zip(model.hypothesis_indices, result.scope.hypotheses))
+    assert all(model.steps[i] is result.source_scope.hypothesis_step(h)
+               for i, h in zip(model.hypothesis_indices, result.source_scope.hypotheses))
     assert 'id="statement-proof-rendered-lines"' in html
     assert 'class="group-proof-rendered-line"' in html
     assert 'class="statement-trace-link"' not in html
@@ -191,9 +194,13 @@ def test_missing_source_never_publishes(monkeypatch):
 
 def test_incomplete_result_never_publishes(monkeypatch):
     original = web.reconstruct_lemma52_closure
-    def incomplete(bridge, *, scope):
-        result = original(bridge, scope=scope)
-        return StatementProof(scope, result.roots[:3])
+    def incomplete(bridge, *, scope, return_common=False):
+        assert return_common is True
+        result = original(bridge, scope=scope, return_common=return_common)
+        # A structural result may be partial, but the public route must reject it.
+        return replace(result, status=ProofSearchStatus.PARTIAL,
+                       conclusions=result.conclusions[:3], roots=result.roots[:3],
+                       recorded_steps=result.roots[:3], open_goals=(result.conclusions[3],))
     monkeypatch.setattr(web, 'reconstruct_lemma52_closure', incomplete)
     response = client().get(URL)
     assert response.status_code == 503

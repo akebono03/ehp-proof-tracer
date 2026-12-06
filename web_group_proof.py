@@ -79,8 +79,11 @@ def build_standard_web_group_proof_view(
   search_contexts = []
   result = search_group_from_registered_goal(
     n=n, k=k, goal=goal, bridge=bridge,
-    context_sink=search_contexts.append,
+    context_sink=search_contexts.append, return_common=True,
   )
+  from phase165_r52_partial_proof import is_group_proof_result
+  if not is_group_proof_result(result):
+    raise TypeError("result must be PartialProofResult or a single-group ProofResult")
   if require_catalog_match:
     from phase165_r52_partial_proof import ProofSearchStatus
     from phase169_r10e4_ordered_db_prior.db_prior import exact_prior_database_result
@@ -106,7 +109,7 @@ def build_screened_web_group_proof_view(
   The caller must pass the original registry and the context emitted by the
   same search. This is not a trust certificate for arbitrary caller input.
   """
-  from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+  from phase165_r52_partial_proof import ProofSearchStatus, is_group_proof_result
   from phase165_r52_r3_web_adapter import build_partial_web_group_proof_view
   from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
   from phase166_r3t_goal_source_binding.goal_source import resolve_specialized_goal_citing_id
@@ -115,8 +118,8 @@ def build_screened_web_group_proof_view(
     verify_proof_tree_for_narrative,
   )
 
-  if not isinstance(result, PartialProofResult):
-    raise TypeError("result must be PartialProofResult")
+  if not is_group_proof_result(result):
+    raise TypeError("result must be PartialProofResult or a single-group ProofResult")
   if mode not in ("outline", "narrative"):
     raise ValueError("screened handoff requires outline or narrative")
   model_bridge = search_contexts[-1] if search_contexts else bridge

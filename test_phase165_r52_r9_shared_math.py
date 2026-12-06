@@ -73,7 +73,20 @@ def test_r9_public_pi32_narrative_unchanged():
         line.prefix + " " + " ".join(seg.value for seg in line.segments)
         for line in view.rendered_lines
     )
+    assert view.key == "generic-complete-proof"
+    assert not view.partial_result
     assert "使用する結果" in body
-    assert "証明" in body
+    # The outer Web Proof heading owns the section title. The common layout
+    # suppresses the redundant inner title and retains a section separator.
+    headings = [line.prefix for line in view.rendered_lines if line.kind == "heading"]
+    assert headings.count("使用する結果") == 1
+    assert "証明" not in headings
+    assert not any(line.prefix.strip() == "証明" for line in view.rendered_lines)
+    separators = [i for i, line in enumerate(view.rendered_lines) if line.kind == "separator"]
+    assert len(separators) == 1
+    assert separators[0] < len(view.rendered_lines) - 1
     assert r"\pi_{3}^{2}" in body
     assert r"\mathbb{Z}\{\eta_{2}\}" in body
+    assert r"\pi_{3}^{2}" in view.conclusion_latex
+    assert r"\mathbb{Z}\{\eta_{2}\}" in view.conclusion_latex
+    assert "□" in body.splitlines()[-1]

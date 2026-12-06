@@ -6,7 +6,8 @@ import pytest
 
 import phase165_r52_r3_web_adapter as adapter
 import phase168_r3_41p13_trust_boundary as boundary
-from phase165_r52_partial_proof import ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus
+from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
 from phase169_r10e4_ordered_db_prior.db_prior import exact_prior_database_result
 from web_completed_group_catalog import completed_groups
 from web_group_proof import build_standard_web_group_proof_view
@@ -79,10 +80,25 @@ def measured():
         result, bridge = verified[0]
         supplied, model, supplied_view = rendered[0]
         assert result is supplied and view is supplied_view
+        assert isinstance(result, ProofResult)
+        assert model.steps[model.root_index] is result.roots[0]
+        assert all(a is b for a, b in zip(model.steps, result.recorded_steps))
         assert result.status is ProofSearchStatus.COMPLETE and not result.open_goals
         assert not view.partial_result and view.key == "generic-complete-proof"
         expected = exact_prior_database_result(entry.n, entry.k)
         assert type(expected) is type(result.conclusion) and expected == result.conclusion
+        legacy = PartialProofResult(
+            target=result.search_request, status=result.status,
+            structure_status=result.structure_status, references=result.references,
+            proven_steps=result.recorded_steps, open_goals=result.open_goals,
+            diagnostics=result.diagnostics, conclusion=result.conclusions[0],
+            abstract_structure=result.abstract_structure,
+        )
+        legacy_model = build_linked_proof_narrative_model(legacy, bridge)
+        assert legacy_model == model
+        legacy_links = project_prior_group_proof_links(legacy, legacy_model, screened_bridge=bridge)
+        legacy_view = real_adapter(legacy, narrative_model=legacy_model, prior_group_links=legacy_links)
+        assert legacy_view == view and legacy_view.prior_group_links == view.prior_group_links
         records[(entry.n, entry.k)] = (result, model, bridge, view)
     return records
 

@@ -8,6 +8,7 @@ from phase165_r52_partial_proof import (
     CertifiedAbstractStructure,
     GroupStructureStatus,
     PartialProofResult,
+    ProofResult,
     ProofSearchStatus,
 )
 from phase169_r10e4_ordered_db_prior.db_prior import exact_prior_database_result
@@ -19,9 +20,9 @@ from proof import ProofRule
 
 
 def attach_certified_abstract_structure(
-    result: PartialProofResult, *, n: int, k: int,
+    result: PartialProofResult | ProofResult, *, n: int, k: int,
     goal: object, bridge: RegistryBridgeResult,
-) -> PartialProofResult:
+) -> PartialProofResult | ProofResult:
     """Attach *only* a separately replayed abstract proof to a named partial.
 
     No result status, named conclusion, open goal, named structure status, or
@@ -29,15 +30,27 @@ def attach_certified_abstract_structure(
     internal to its proof construction. Missing evidence always returns the
     original result without granting any new proof claim.
     """
-    if not isinstance(result, PartialProofResult):
+    if isinstance(result, ProofResult):
+        if (result.source_scope is not None or result.hypothesis_steps
+                or not isinstance(result.structure_status, GroupStructureStatus)):
+            raise TypeError("Expected a canonical group proof result")
+        from homotopy_groups import TodaPrimaryGroup
+        if not isinstance(result.search_request, TodaPrimaryGroup):
+            raise TypeError("Expected a typed group target")
+        if result.status is not ProofSearchStatus.COMPLETE and (result.roots or result.conclusions):
+            raise ValueError("incomplete group result cannot claim a final root")
+        request = result.search_request
+    elif isinstance(result, PartialProofResult):
+        request = result.target
+    else:
         raise TypeError("Expected a canonical partial proof result")
     if (type(n) is not int or type(k) is not int or n != 4 or k < 3
             or result.status not in (
                 ProofSearchStatus.PARTIAL, ProofSearchStatus.SEARCH_FAILED,
             )
             or result.abstract_structure is not None
-            or result.target.group_dimension != n + k
-            or result.target.sphere_dimension != n
+            or request.group_dimension != n + k
+            or request.sphere_dimension != n
             or result.structure_status is GroupStructureStatus.KNOWN
             or not isinstance(bridge, RegistryBridgeResult)):
         return result

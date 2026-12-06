@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 from dataclasses import dataclass
 
-from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus, is_group_proof_result
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, verified_narrative_steps
 from proof import ProofRule
 from web_group_proof_common import _group_proof_statement_latex
@@ -26,7 +26,7 @@ class NarrativeBodyLine:
 
 
 def build_narrative_body_lines(
-    result: PartialProofResult | StatementProof,
+    result: PartialProofResult | StatementProof | ProofResult,
     model: ProofNarrativeModel,
 ) -> tuple[NarrativeBodyLine, ...]:
     """Bind renderable conclusions to their exact Proof Tree citation indices.
@@ -34,11 +34,13 @@ def build_narrative_body_lines(
     Unrenderable conclusions are not replaced with guessed prose. Citation
     membership is validated in both directions; a malformed model fails closed.
     """
-    from statement_proof_scope import StatementProof
+    from statement_proof_scope import StatementProof, StatementProofScope
     from phase168_r3_3_proof_narrative_model import scoped_narrative_indices
-    scoped = isinstance(result, StatementProof)
-    if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or StatementProof")
+    scoped = isinstance(result, StatementProof) or (
+        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
+    )
+    if not scoped and not is_group_proof_result(result):
+        raise TypeError("result must be PartialProofResult or a valid ProofResult")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
     expected = verified_narrative_steps(result)
@@ -51,6 +53,16 @@ def build_narrative_body_lines(
                 or model.status is not ProofSearchStatus.COMPLETE
                 or model.open_goals or model.diagnostics or model.abstract_structure is not None):
             raise ValueError("scoped model does not match the verified result")
+    elif isinstance(result, ProofResult):
+        if tuple(map(id, model.steps)) != tuple(map(id, expected)):
+            raise ValueError("native model must retain exact proof identities")
+        root_index = next((i for i, step in enumerate(expected)
+                           if result.roots and step is result.roots[0]), None)
+        if (model.root_index != root_index or model.root_indices or model.hypothesis_indices
+                or model.status is not result.status or model.target != result.search_request
+                or model.open_goals != result.open_goals or model.diagnostics != result.diagnostics
+                or model.abstract_structure is not result.abstract_structure):
+            raise ValueError("native group model does not match the searched result")
     elif model.steps != expected:
         raise ValueError("model steps must match the verified searched and certified trees")
     if len(model.step_citation_numbers) != len(model.steps):
