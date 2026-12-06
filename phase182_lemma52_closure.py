@@ -206,11 +206,13 @@ def build_lemma52_closure_provider(bridge: RegistryBridgeResult):
     return provider
 
 
-def reconstruct_lemma52_closure(bridge: RegistryBridgeResult, *, scope=None):
+def reconstruct_lemma52_closure(bridge: RegistryBridgeResult, *, scope=None, return_common=False):
     canonical = lemma52_closure_scope()
     if scope is None:
         scope = canonical
     if (scope.citing_assertion_id != canonical.citing_assertion_id
             or scope.hypotheses != canonical.hypotheses or scope.conclusions != canonical.conclusions):
         raise ValueError('not the exact four-clause Lemma 5.2 task')
-    return reconstruct_statement_proof(scope, bridge, build_lemma52_closure_provider(bridge))
+    return reconstruct_statement_proof(
+        scope, bridge, build_lemma52_closure_provider(bridge), return_common=return_common,
+    )

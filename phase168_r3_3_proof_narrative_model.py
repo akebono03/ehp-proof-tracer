@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from statement_proof_scope import StatementProof
 from homotopy_groups import TodaPrimaryGroup
 
-from phase165_r52_partial_proof import CertifiedAbstractStructure, PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import CertifiedAbstractStructure, PartialProofResult, ProofResult, ProofSearchStatus
 from proof import LiteratureReference, ProofRule, ProofStep
 from unified_statement_registry import ProofStepLink, UnifiedStatementRegistry
 
@@ -67,15 +67,17 @@ def root_ancestor_step_indices(
     return frozenset(visited)
 
 
-def verified_narrative_steps(result: PartialProofResult | StatementProof) -> tuple[ProofStep, ...]:
+def verified_narrative_steps(result: PartialProofResult | StatementProof | ProofResult) -> tuple[ProofStep, ...]:
     """Join actual searched steps and a separately certified tree without inference.
 
     Search results remain immutable. A certified inference root contributes its
     actual guarded ancestry once, with original ProofStep identities retained.
     The returned sequence is presentation data, never a named proof result.
     """
-    from statement_proof_scope import StatementProof
-    if isinstance(result, StatementProof):
+    from statement_proof_scope import StatementProof, StatementProofScope
+    if isinstance(result, StatementProof) or (
+        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
+    ):
         # The Web handoff verifies the forest and scope first. This traversal
         # is presentation only: no rule replay, synthesis or structural merge.
         nodes = []
@@ -99,11 +101,13 @@ def verified_narrative_steps(result: PartialProofResult | StatementProof) -> tup
 
         for root in result.roots:
             visit(root)
-        for hypothesis in result.scope.hypotheses:
-            visit(result.scope.hypothesis_step(hypothesis))
+        hypotheses = (result.hypothesis_steps if isinstance(result, ProofResult) else
+                      tuple(result.scope.hypothesis_step(h) for h in result.scope.hypotheses))
+        for hypothesis in hypotheses:
+            visit(hypothesis)
         return tuple(nodes)
     if not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or StatementProof")
+        raise TypeError("result must be PartialProofResult or a scoped proof result")
     existing = list(result.proven_steps)
     structure = result.abstract_structure
     if structure is None:
@@ -122,29 +126,37 @@ def verified_narrative_steps(result: PartialProofResult | StatementProof) -> tup
 
 def scoped_narrative_indices(result, steps):
     """Bind displayed root and hypothesis indices to exact scoped identities."""
-    from statement_proof_scope import StatementProof, same_statement
-    if not isinstance(result, StatementProof):
-        raise TypeError("expected StatementProof")
+    from statement_proof_scope import StatementProof, StatementProofScope, same_statement
+    if isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope):
+        scope = result.source_scope
+        owned = tuple(scope.hypothesis_step(h) for h in scope.hypotheses)
+        if (len(result.hypothesis_steps) != len(owned)
+                or not all(a is b for a, b in zip(result.hypothesis_steps, owned))):
+            raise ValueError("foreign scoped hypothesis")
+    elif isinstance(result, StatementProof):
+        scope = result.scope
+    else:
+        raise TypeError("expected scoped proof result")
     positions = {id(step): index for index, step in enumerate(steps)}
-    if len(positions) != len(steps) or len(result.roots) != len(result.scope.conclusions):
+    if len(positions) != len(steps) or len(result.roots) != len(scope.conclusions):
         raise ValueError("invalid scoped narrative forest")
-    for root, goal in zip(result.roots, result.scope.conclusions):
+    for root, goal in zip(result.roots, scope.conclusions):
         if root.rule is not ProofRule.INFERENCE or not same_statement(root.conclusion, goal):
             raise ValueError("scoped root does not match its conclusion")
     roots = tuple(positions[id(root)] for root in result.roots)
-    hypotheses = tuple(positions[id(result.scope.hypothesis_step(h))]
-                       for h in result.scope.hypotheses)
+    hypotheses = tuple(positions[id(scope.hypothesis_step(h))]
+                       for h in scope.hypotheses)
     if (not roots or len(set(roots)) != len(roots)
             or set(roots) & set(hypotheses)):
         raise ValueError("invalid scoped narrative roots")
-    if any(step.rule is ProofRule.HYPOTHESIS and not result.scope.owns_hypothesis(step)
+    if any(step.rule is ProofRule.HYPOTHESIS and not scope.owns_hypothesis(step)
            for step in steps):
         raise ValueError("foreign scoped hypothesis")
     return roots, hypotheses
 
 
 def build_proof_narrative_model(
-    result: PartialProofResult | StatementProof,
+    result: PartialProofResult | StatementProof | ProofResult,
     *,
     registry: UnifiedStatementRegistry | None = None,
     proof_links: tuple[ProofStepLink, ...] = (),
@@ -156,11 +168,13 @@ def build_proof_narrative_model(
     remain eligible. Neither a root conclusion nor an unused registry assertion
     becomes a premise through this projection.
     """
-    from statement_proof_scope import StatementProof
+    from statement_proof_scope import StatementProof, StatementProofScope
     from phase165_r52_partial_proof import normalize_proof_result
-    scoped = isinstance(result, StatementProof)
+    scoped = isinstance(result, StatementProof) or (
+        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
+    )
     if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or StatementProof")
+        raise TypeError("result must be PartialProofResult or a scoped proof result")
     if registry is not None and not isinstance(registry, UnifiedStatementRegistry):
         raise TypeError("registry must be UnifiedStatementRegistry or None")
     if not isinstance(proof_links, tuple) or not all(

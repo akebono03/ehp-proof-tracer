@@ -145,7 +145,30 @@ def verify_statement_proof(result, bridge, *, scope):
     from phase168_r3_41p13_trust_boundary.verification import (
         UnverifiedProofTree, verify_proof_forest,
     )
-    if not isinstance(result, StatementProof) or result.scope is not scope:
+    from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
+
+    if isinstance(result, ProofResult):
+        if result.source_scope is not scope:
+            raise UnverifiedProofTree("statement proof scope mismatch")
+        if (result.status is not ProofSearchStatus.COMPLETE
+                or result.search_request is not None or result.open_goals
+                or result.diagnostics or result.references
+                or result.structure_status is not None or result.abstract_structure is not None):
+            raise UnverifiedProofTree("invalid native statement result metadata")
+        if not isinstance(scope, StatementProofScope):
+            raise TypeError("scope must be StatementProofScope")
+        for declared in (result.declared_goals, result.conclusions):
+            if (len(declared) != len(scope.conclusions)
+                    or not all(same_statement(a, b) for a, b in zip(declared, scope.conclusions))):
+                raise UnverifiedProofTree("statement result goals do not match scope")
+        owned = tuple(scope.hypothesis_step(h) for h in scope.hypotheses)
+        if (len(result.hypothesis_steps) != len(owned)
+                or not all(a is b for a, b in zip(result.hypothesis_steps, owned))):
+            raise UnverifiedProofTree("statement result hypotheses do not match scope")
+        if (len(result.recorded_steps) != len(result.roots)
+                or not all(a is b for a, b in zip(result.recorded_steps, result.roots))):
+            raise UnverifiedProofTree("statement result record must contain the exact forest roots")
+    elif not isinstance(result, StatementProof) or result.scope is not scope:
         raise UnverifiedProofTree("statement proof scope mismatch")
     if not isinstance(scope, StatementProofScope):
         raise TypeError("scope must be StatementProofScope")
@@ -192,6 +215,7 @@ def reconstruct_statement_proof(scope, bridge, expansion_provider, *, return_com
         recorded_steps=roots,
         source_scope=scope,
     )
-    result = StatementProof(common.source_scope, common.roots)
-    verify_statement_proof(result, bridge, scope=scope)
-    return common if return_common else result
+    verify_statement_proof(common, bridge, scope=scope)
+    if return_common:
+        return common
+    return StatementProof(common.source_scope, common.roots)

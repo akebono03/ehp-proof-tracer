@@ -14,6 +14,7 @@ from phase182_lemma52_closure import (
     PRIMARY_ID, build_lemma52_closure_bridge, lemma52_closure_scope,
     reconstruct_lemma52_closure,
 )
+from phase165_r52_partial_proof import ProofResult
 from phase168_r3_3_proof_narrative_model import NarrativeCitation, ProofNarrativeModel
 from phase168_r3_4_link_bridge import build_linked_proof_narrative_model
 from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
@@ -148,7 +149,9 @@ def build_standard_web_statement_proof_view(entry):
     anchor = bridge.registry.assertion(entry.anchor)
     if scope.citing_assertion_id != entry.anchor or anchor.origin is not AssertionOrigin.SOURCE_ARCHIVE:
         raise ValueError('unexpected statement anchor')
-    result = reconstruct_lemma52_closure(bridge, scope=scope)
+    result = reconstruct_lemma52_closure(bridge, scope=scope, return_common=True)
+    if not isinstance(result, ProofResult):
+        raise TypeError('canonical statement handoff requires ProofResult')
     count, givens = verify_statement_proof(result, bridge, scope=scope)
     model = build_linked_proof_narrative_model(result, bridge)
     if frozenset(key for c in model.citations for key in c.assertion_ids) != _EXPECTED_SOURCES:

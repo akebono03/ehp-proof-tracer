@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 from dataclasses import dataclass
 
-from phase165_r52_partial_proof import PartialProofResult, ProofSearchStatus
+from phase165_r52_partial_proof import PartialProofResult, ProofResult, ProofSearchStatus
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, verified_narrative_steps
 from proof import ProofRule
 from web_group_proof_common import _group_proof_statement_latex
@@ -26,7 +26,7 @@ class NarrativeBodyLine:
 
 
 def build_narrative_body_lines(
-    result: PartialProofResult | StatementProof,
+    result: PartialProofResult | StatementProof | ProofResult,
     model: ProofNarrativeModel,
 ) -> tuple[NarrativeBodyLine, ...]:
     """Bind renderable conclusions to their exact Proof Tree citation indices.
@@ -34,11 +34,13 @@ def build_narrative_body_lines(
     Unrenderable conclusions are not replaced with guessed prose. Citation
     membership is validated in both directions; a malformed model fails closed.
     """
-    from statement_proof_scope import StatementProof
+    from statement_proof_scope import StatementProof, StatementProofScope
     from phase168_r3_3_proof_narrative_model import scoped_narrative_indices
-    scoped = isinstance(result, StatementProof)
+    scoped = isinstance(result, StatementProof) or (
+        isinstance(result, ProofResult) and isinstance(result.source_scope, StatementProofScope)
+    )
     if not scoped and not isinstance(result, PartialProofResult):
-        raise TypeError("result must be PartialProofResult or StatementProof")
+        raise TypeError("result must be PartialProofResult or a scoped proof result")
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
     expected = verified_narrative_steps(result)
