@@ -8,9 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from phase163_r4_registry_bridge import RegistryBridgeResult
-from phase166_r3c_publication_order import precedes_citing_assertion
+from phase180_source_link_integrity import fixed_source_reference_allows
+from phase180_dependency_integrity import dependency_closure_allows
 from proof import InferenceRule, LiteratureReference, ProofRule, ProofStep
-from unified_statement_registry import AssertionOrigin
 
 
 def same_statement(a, b):
@@ -81,37 +81,22 @@ class StatementProofScope:
         Reject explicit missing dependencies, cycles and target-related aliases.
         """
         anchor = bridge.registry.assertion(self.citing_assertion_id)
-        target_ref = bridge.registry.reference(anchor.reference_id)
-        active = set()
-        checked = set()
+        bridge.registry.reference(anchor.reference_id)
 
-        def visit(key):
-            if key in active:
-                return False
-            if key in checked:
-                return True
+        def entry_allowed(entry):
             try:
-                a = bridge.registry.assertion(key)
-                ref = bridge.registry.reference(a.reference_id)
+                return fixed_source_reference_allows(
+                    bridge, entry.assertion_id, citing_assertion_id=self.citing_assertion_id,
+                    exclude_citing_reference=True,
+                )
             except KeyError:
                 return False
-            if (a.origin is not AssertionOrigin.FIXED_STATEMENT
-                    or a.reference_id == anchor.reference_id
-                    or (ref.locator == target_ref.locator
-                        and ref.publication_order_domain == target_ref.publication_order_domain)
-                    or self.is_conclusion(a.content)
-                    or not precedes_citing_assertion(bridge, key, self.citing_assertion_id)):
-                return False
-            active.add(key)
-            try:
-                if not all(visit(dep) for dep in a.dependencies):
-                    return False
-                checked.add(key)
-                return True
-            finally:
-                active.remove(key)
 
-        return visit(assertion_id)
+        return dependency_closure_allows(
+            bridge, assertion_id, forbidden_goals=self.conclusions,
+            citing_assertion_id=self.citing_assertion_id,
+            entry_allowed=entry_allowed,
+        )
 
     def given_steps(self, bridge, goal):
         from phase165_r2_registry_lookup import linked_fixed_given_steps
@@ -141,7 +126,7 @@ class StatementProof:
 def verify_statement_proof(result, bridge, *, scope):
     """Bind every root and hypothesis to the original task; replay shared rules."""
     from phase168_r3_41p13_trust_boundary.verification import (
-        UnverifiedProofTree, verify_proof_forest,
+        UnverifiedProofTree, authenticate_given, verify_proof_forest,
     )
     from phase165_r52_partial_proof import ProofResult, ProofSearchStatus
 
@@ -179,8 +164,7 @@ def verify_statement_proof(result, bridge, *, scope):
             raise UnverifiedProofTree("statement root must infer the exact conclusion")
 
     def accept_given(step):
-        options = scope.given_steps(bridge, step.conclusion)
-        return len(options) == 1 and options[0] is step
+        return authenticate_given(step, lambda goal: scope.given_steps(bridge, goal))
 
     return verify_proof_forest(result.roots, accept_given, scope.owns_hypothesis)
 

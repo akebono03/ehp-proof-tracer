@@ -37,35 +37,14 @@ def nonzero_presentation(statement, group):
 
 
 def fixed_steps(bridge, statement, citing_id, lookup_mode, verified_assertion_ids):
-    """Use exactly the solver's fixed-reference eligibility, not the raw catalog."""
-    if lookup_mode == 'typed_reference':
-        from phase165_r3_recursive_search import _typed_reference_steps
-        return _typed_reference_steps(bridge, statement)
-    if lookup_mode == 'typed_reference_ordered':
-        from phase165_r52_r15_ordered_citation import ordered_typed_reference_steps
-        return ordered_typed_reference_steps(
-            bridge, statement, citing_id, verified_assertion_ids=verified_assertion_ids,
-        )
-    if lookup_mode != 'typed_reference_publication':
+    """Use the same typed source lookup as ordinary recursive search."""
+    if lookup_mode not in TYPED_MODES:
         return ()
-    from phase166_r3c_publication_order import precedes_citing_assertion
-    steps = []
-    for assertion in bridge.registry._assertions.values():
-        if (type(assertion.content) is not type(statement)
-                or assertion.content != statement
-                or not precedes_citing_assertion(bridge, assertion.assertion_id, citing_id)):
-            continue
-        links = tuple(link for link in bridge.proof_links
-                      if link.assertion_id == assertion.assertion_id)
-        if len(links) != 1 or links[0].step is None:
-            continue
-        step = links[0].step
-        if (not isinstance(step, ProofStep) or step.rule is not ProofRule.GIVEN
-                or type(step.conclusion) is not type(statement)
-                or step.conclusion != statement):
-            raise ValueError('ordered reference has inconsistent ProofStep')
-        steps.append(step)
-    return tuple(steps)
+    from phase165_r3_recursive_search import registered_source_steps
+    return registered_source_steps(
+        bridge, statement, citing_id, lookup_mode=lookup_mode,
+        verified_assertion_ids=verified_assertion_ids,
+    )
 
 
 def contradiction_witness(goal, *, bridge, citing_id, lookup_mode,
