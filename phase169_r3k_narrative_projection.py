@@ -299,21 +299,18 @@ def project_specialization_citation_evidence(model, step, hidden=frozenset()):
     """
     numbers, definition_steps = _project_eta_definition_evidence(model, step)
     if not numbers and hidden:
-        from expression import Zero
         from phase168_r3_29_order_projection import project_scoped_step_representatives
         from phase179_r18_common_finite_order_renderer.projection import replayable_inference
 
         rel = step.conclusion
         if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
                 or step.inference_rule.name != 'zero equality implies zero'
-                or len(step.premises) != 2 or type(rel) is not Relation
-                or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+                or len(step.premises) != 2 or not is_zero_relation(rel)
                 or not replayable_inference(rel, step)):
             return (), ()
         zero, eq = step.premises
         if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
-                or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
-                or type(zero.conclusion.rhs) is not Zero
+                or not is_zero_relation(zero.conclusion)
                 or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
             return (), ()
         lookup = {id(s): i for i, s in enumerate(model.steps)}
@@ -334,14 +331,20 @@ def project_specialization_citation_numbers(model, step, hidden=frozenset()):
     return project_specialization_citation_evidence(model, step, hidden)[0]
 
 
+def is_zero_relation(value, *, lhs_type=object):
+    """Recognize a typed zero relation, optionally constraining its left operand."""
+    from expression import Zero
+    return (type(value) is Relation and value.relation_type is RelationType.ZERO
+            and type(value.rhs) is Zero and isinstance(value.lhs, lhs_type))
+
+
 def project_generator_order_reason(step):
     """Name the already displayed finite cyclic presentation as the reason."""
-    from expression import Multiple, Zero
+    from expression import Multiple
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
 
     rel = step.conclusion
-    if (step.rule is not ProofRule.INFERENCE or type(rel) is not Relation
-            or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+    if (step.rule is not ProofRule.INFERENCE or not is_zero_relation(rel)
             or type(rel.lhs) is not Multiple or len(step.premises) != 1):
         return None
     parent = step.premises[0].conclusion
