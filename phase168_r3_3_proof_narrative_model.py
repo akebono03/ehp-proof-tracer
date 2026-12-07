@@ -42,6 +42,26 @@ class ProofNarrativeModel:
     hypothesis_indices: tuple[int, ...] = ()
 
 
+def narrative_step_locator(steps: tuple[ProofStep, ...], *, allow_equal: bool = False):
+    """Index recorded nodes by identity; allow unique equality only for old APIs.
+
+    Missing or ambiguous nodes return None. This is display binding, not proof
+    verification or structural sharing of inferred statements.
+    """
+    positions = {id(step): i for i, step in enumerate(steps)}
+    if len(positions) != len(steps):
+        raise ValueError("duplicate ProofStep identities")
+
+    def locate(premise):
+        index = positions.get(id(premise))
+        if index is not None or not allow_equal:
+            return index
+        matches = [i for i, step in enumerate(steps) if step == premise]
+        return matches[0] if len(matches) == 1 else None
+
+    return locate
+
+
 def root_ancestor_step_indices(
     steps: tuple[ProofStep, ...], root_index: int, *, allow_equal: bool = True,
 ) -> frozenset[int]:
@@ -53,9 +73,7 @@ def root_ancestor_step_indices(
     """
     if type(root_index) is not int or not 0 <= root_index < len(steps):
         raise ValueError("complete proof requires a valid root index")
-    identities = {id(step): index for index, step in enumerate(steps)}
-    if len(identities) != len(steps):
-        raise ValueError("duplicate ProofStep identities")
+    locate = narrative_step_locator(steps, allow_equal=allow_equal)
     visited: set[int] = set()
     pending = [root_index]
     while pending:
@@ -64,14 +82,10 @@ def root_ancestor_step_indices(
             continue
         visited.add(index)
         for premise in steps[index].premises:
-            source = identities.get(id(premise))
+            source = locate(premise)
             if source is None:
-                if not allow_equal:
-                    raise ValueError("missing exact ProofStep premise")
-                matches = [i for i, step in enumerate(steps) if step == premise]
-                if len(matches) != 1:
-                    raise ValueError("missing or ambiguous ProofStep premise")
-                source = matches[0]
+                raise ValueError("missing or ambiguous ProofStep premise" if allow_equal
+                                 else "missing exact ProofStep premise")
             pending.append(source)
     return frozenset(visited)
 
