@@ -7,7 +7,7 @@ from phase165_r12_r2_quotient_rules import CyclicStructureStatement
 from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase168_r3_27_typed_statement_projection import typed_sentence
-from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase172_r2_suspension_relation_display.projection import same_typed_generator
 from phase174_r3_r6_r3_common_narrative.projection import project_verified_cyclic_extension_reason
 from phase176_r3r50_strict_nu_prime_connection.notation import alias_hopf_input
@@ -72,27 +72,14 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
     equation must consume a retained earlier equation. Direct citations,
     GIVENs, the root and explicitly protected projections are not suppressed.
     """
-    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, 'open_goals', ())):
-        return {}
-    steps = getattr(model, 'steps', None)
-    numbers = getattr(model, 'step_citation_numbers', None)
+    context = narrative_graph_context(model)
     root = getattr(model, 'root_index', None)
-    if (not isinstance(steps, tuple) or not isinstance(numbers, tuple)
-            or len(steps) != len(numbers) or type(root) is not int):
+    if context is None or type(root) is not int:
         return {}
-    try:
-        scope = root_ancestor_step_indices(steps, root)
-    except ValueError:
-        return {}
+    scope, parents, consumers, _ = context
+    steps, numbers = model.steps, model.step_citation_numbers
     order = tuple(display_order)
     if len(order) != len(set(order)) or any(type(i) is not int or i not in scope for i in order):
-        return {}
-    lookup = {id(step): i for i, step in enumerate(steps)}
-    if len(lookup) != len(steps):
-        return {}
-    parents = {i: tuple(lookup.get(id(p)) for p in steps[i].premises) for i in scope}
-    if any(p not in scope for row in parents.values() for p in row):
         return {}
     known = set(order).difference(already_hidden)
     eligible = known.difference(protected, {root})
@@ -169,7 +156,7 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
         elif (type(rel) is CyclicStructureStatement and root in known and root not in protected
               and steps[root].rule is ProofRule.INFERENCE and not numbers[root]
               and parents[root] == (i,) and is_finite_cyclic_conversion(rel, steps[root].conclusion)
-              and all(j == root or i not in parents[j] for j in scope)
+              and consumers[i] == {root}
               and typed_sentence(rel, step) is None
               and project_verified_cyclic_extension_reason(rel, step) is None
               and same_math(rel, steps[root].conclusion)):
@@ -195,21 +182,20 @@ def _project_zero_chains(model, order, body_by_step, *, quantified):
         reps = project_scoped_step_representatives(model)
     except ValueError:
         return frozenset(), {}
-    lookup = {id(step): j for j, step in enumerate(model.steps)}
+    context = narrative_graph_context(model, representatives=reps)
+    if context is None:
+        return frozenset(), {}
+    _, _, consumers, locate = context
     order = tuple(order)
     positions = {j: p for p, j in enumerate(order)}
     if len(positions) != len(order) or any(type(j) is not int or j not in reps for j in order):
         return frozenset(), {}
     protected = {reps[j] for j in model.root_indices + model.hypothesis_indices}
-    consumers = {j: set() for j in reps}
-    for j, step in enumerate(model.steps):
-        for parent in step.premises:
-            consumers[reps[lookup[id(parent)]]].add(reps[j])
     hidden, sentences = set(), {}
 
     def cited(j, step):
         return (model.step_citation_numbers[j]
-                or direct_premise_citation_numbers(model, step, locate_step=lambda p: lookup.get(id(p))))
+                or direct_premise_citation_numbers(model, step, locate_step=locate))
 
     def exclusive(j, step, consumer):
         return (j not in protected and j not in hidden and j not in sentences
@@ -236,7 +222,7 @@ def _project_zero_chains(model, order, body_by_step, *, quantified):
             if (equality(a) and is_zero_relation(b, lhs_type=Expression)
                     and a.lhs == rel.lhs and a.rhs == b.lhs
                     and replayable_inference(claim, step)):
-                return reps[lookup[id(eq)]], reps[lookup[id(zero)]], eq, zero
+                return reps[locate(eq)], reps[locate(zero)], eq, zero
         return None
 
     def parts(j):

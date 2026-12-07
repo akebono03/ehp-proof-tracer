@@ -2,7 +2,7 @@
 from expression import Multiple, Suspension
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase165_r14_r6_generic_iso import GeneratorImage
-from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase168_r3_27_typed_statement_projection import typed_sentence
 from phase169_r10d2_general_family_definition.family_citation import (
     CitedStableFamilyDefinition,
@@ -127,13 +127,10 @@ def normalized(line):
 
 def project_multiple_suspension_chain(lines, model):
     """Replace an exact contiguous body block, never the proof model or references."""
-    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
-            or type(model.root_index) is not int or len(model.steps) != len(model.step_citation_numbers)):
+    context = narrative_graph_context(model)
+    if context is None or type(model.root_index) is not int:
         return lines
-    try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
-    except (TypeError, ValueError, IndexError):
-        return lines
+    scope, _, _, _ = context
     output = '\n'.join(lines).split('\n')
     if output.count('証明') != 1 or output.count('□') != 1:
         return lines
