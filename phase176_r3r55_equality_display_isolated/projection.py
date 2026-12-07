@@ -180,26 +180,25 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
             retained.add(i)
     return hidden
 
-def project_zero_transfer_chains(model, order, body_by_step):
-    """Project an exclusive equality followed by zero, on a verified forest.
-
-    Match the actual typed zero-transfer premises, never a textual equation.
-    Protect all roots, hypotheses, sources and other consumers, including
-    consumers of structurally shared representatives. No proof nodes change.
-    """
+def _project_zero_chains(model, order, body_by_step, *, quantified):
+    """Project checked zero transfers; rendered text is only a display guard."""
     from expression import Expression
     from phase168_r3_29_order_projection import project_scoped_step_representatives
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase169_r3k_narrative_projection import direct_premise_citation_numbers, is_zero_relation
+    from phase182_lemma52_double import UniversalGroupClaim
 
     if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
             or model.root_index is not None or not model.root_indices):
         return frozenset(), {}
-    reps = project_scoped_step_representatives(model)
+    try:
+        reps = project_scoped_step_representatives(model)
+    except ValueError:
+        return frozenset(), {}
     lookup = {id(step): j for j, step in enumerate(model.steps)}
     order = tuple(order)
     positions = {j: p for p, j in enumerate(order)}
-    if len(positions) != len(order) or any(j not in reps for j in order):
+    if len(positions) != len(order) or any(type(j) is not int or j not in reps for j in order):
         return frozenset(), {}
     protected = {reps[j] for j in model.root_indices + model.hypothesis_indices}
     consumers = {j: set() for j in reps}
@@ -208,47 +207,114 @@ def project_zero_transfer_chains(model, order, body_by_step):
             consumers[reps[lookup[id(parent)]]].add(reps[j])
     hidden, sentences = set(), {}
 
+    def cited(j, step):
+        return (model.step_citation_numbers[j]
+                or direct_premise_citation_numbers(model, step, locate_step=lambda p: lookup.get(id(p))))
+
+    def exclusive(j, step, consumer):
+        return (j not in protected and j not in hidden and j not in sentences
+                and not cited(j, step) and consumers[j] == {consumer})
+
+    def transfer(step):
+        claim = step.conclusion
+        if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+                or len(step.premises) != 2 or (type(claim) is UniversalGroupClaim) != quantified):
+            return None
+        if not quantified and step.inference_rule.name != 'zero equality implies zero':
+            return None
+        rel = claim.relation if quantified else claim
+        if not is_zero_relation(rel, lhs_type=Expression):
+            return None
+        pairs = (step.premises, tuple(reversed(step.premises))) if quantified else (tuple(reversed(step.premises)),)
+        for eq, zero in pairs:
+            a, b = eq.conclusion, zero.conclusion
+            if quantified:
+                if not (type(a) is UniversalGroupClaim and type(b) is UniversalGroupClaim
+                        and a.binding == claim.binding == b.binding):
+                    continue
+                a, b = a.relation, b.relation
+            if (equality(a) and is_zero_relation(b, lhs_type=Expression)
+                    and a.lhs == rel.lhs and a.rhs == b.lhs
+                    and replayable_inference(claim, step)):
+                return reps[lookup[id(eq)]], reps[lookup[id(zero)]], eq, zero
+        return None
+
     def parts(j):
         line = body_by_step.get(j)
-        if line is None or line.statement_latex.count('=') != 1:
+        latex = getattr(line, 'statement_latex', None)
+        if not isinstance(latex, str):
             return None
-        left, right = (s.strip() for s in line.statement_latex.split('='))
-        return (left, right) if left and right else None
+        prefix = ''
+        if quantified:
+            delimiter = r':\quad '
+            if not latex.startswith(r'\forall\,') or latex.count(delimiter) != 1:
+                return None
+            binding, latex = latex.split(delimiter)
+            prefix = binding + delimiter
+        if latex.count('=') != 1:
+            return None
+        left, right = (s.strip() for s in latex.split('='))
+        return (prefix, left, right) if left and right else None
 
     for j in order:
         step = model.steps[j]
-        if (j in protected or step.rule is not ProofRule.INFERENCE
-                or step.inference_rule is None
-                or step.inference_rule.name != 'zero equality implies zero'
-                or len(step.premises) != 2 or not is_zero_relation(step.conclusion, lhs_type=Expression)
-                or model.step_citation_numbers[j] or direct_premise_citation_numbers(model, step)):
+        if j in protected or j in hidden or cited(j, step):
             continue
-        zero, eq = step.premises
-        z, e = (reps[lookup[id(p)]] for p in step.premises)
-        if (z == e or e in protected or e in hidden or e in sentences or z in hidden
-                or z not in positions or e not in positions
-                or not (positions[z] < positions[j] and positions[e] < positions[j])
-                or eq.rule is not ProofRule.INFERENCE or model.step_citation_numbers[e]
-                or direct_premise_citation_numbers(model, eq) or consumers[e] != {j}
-                or not is_zero_relation(zero.conclusion, lhs_type=Expression) or not equality(eq.conclusion)
-                or eq.conclusion.lhs != step.conclusion.lhs
-                or eq.conclusion.rhs != zero.conclusion.lhs
-                or not replayable_inference(step.conclusion, step)):
+        first = transfer(step)
+        if first is None:
             continue
-        # A visible, earlier zero witness is required; no scoped hypothesis
-        # is silently treated as an already displayed body line.
-        if model.steps[z].rule is ProofRule.HYPOTHESIS:
+        a, middle, eq, zero = first
+        if quantified:
+            second = transfer(zero)
+            if second is None:
+                continue
+            b, last, _, _ = second
+            indices = (a, b, last, middle, j)
+            edges = ((a, j), (b, middle), (last, middle), (middle, j))
+            omit, omitted_step, retained = middle, zero, (a, b, last)
+        else:
+            if eq.rule is not ProofRule.INFERENCE:
+                continue
+            indices = (a, middle, j)
+            edges = ((a, j), (middle, j))
+            omit, omitted_step, retained = a, eq, (middle,)
+        if (len(set(indices)) != len(indices) or any(k not in positions for k in indices)
+                or any(positions[p] >= positions[q] for p, q in edges)
+                or not exclusive(omit, omitted_step, j)
+                or any(k in hidden or model.steps[k].rule is ProofRule.HYPOTHESIS for k in retained)):
             continue
-        ep, zp, jp = parts(e), parts(z), parts(j)
-        if ep is None or zp is None or jp is None:
+        values = tuple(parts(k) for k in indices)
+        if any(v is None for v in values) or len({v[0] for v in values}) != 1:
             continue
-        if ep[0] != jp[0] or ep[1] != zp[0] or zp[1] != '0' or jp[1] != '0':
+        prefix, left, next_term = values[0]
+        if quantified:
+            _, q, z, m, result = values
+            terms = (left, next_term, q[2], '0')
+            if (next_term != q[1] or q[1] != m[1] or q[2] != z[1]
+                    or z[2] != m[2] or m[2] != result[2] or len(set(terms)) != 4):
+                continue
+        else:
+            _, z, result = values
+            terms = (left, next_term, '0')
+            if next_term != z[1] or z[2] != '0' or left == next_term or next_term == '0':
+                continue
+        if result[1:] != (left, '0'):
             continue
-        if ep[0] == ep[1] or ep[1] == '0':
-            continue
-        hidden.add(e)
-        sentences[j] = f'${ep[0]} = {ep[1]} = 0$.'
+        hidden.add(omit)
+        sentences[j] = '$' + prefix + ' = '.join(terms) + '$.'
     return frozenset(hidden), sentences
+
+
+def project_zero_transfer_chains(model, order, body_by_step):
+    """Retain the ordinary zero-transfer projection API."""
+    return _project_zero_chains(model, order, body_by_step, quantified=False)
+
+
+def project_quantified_zero_chains(model, order, body_by_step):
+    """Retain the same-binding pointwise zero-transfer projection API."""
+    return _project_zero_chains(model, order, body_by_step, quantified=True)
+
+
 
 
 def project_zero_reason(step):
@@ -294,99 +360,6 @@ def project_zero_reason(step):
                 reason = '完全性より, '
     return reason if reason and replayable_inference(claim, step) else None
 
-def project_quantified_zero_chains(model, order, body_by_step):
-    """Compress two checked pointwise zero transfers with the same binding.
-
-    Keep both cited equalities and the terminal zero witness visible. Only
-    the uncited intermediate zero with an exclusive consumer is omitted.
-    """
-    from expression import Expression
-    from phase182_lemma52_double import UniversalGroupClaim
-    from phase168_r3_29_order_projection import project_scoped_step_representatives
-    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from phase169_r3k_narrative_projection import direct_premise_citation_numbers, is_zero_relation
-
-    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
-            or model.root_index is not None or not model.root_indices):
-        return frozenset(), {}
-    reps = project_scoped_step_representatives(model)
-    lookup = {id(step): j for j, step in enumerate(model.steps)}
-    order = tuple(order)
-    positions = {j: p for p, j in enumerate(order)}
-    if len(positions) != len(order) or any(j not in reps for j in order):
-        return frozenset(), {}
-    protected = {reps[j] for j in model.root_indices + model.hypothesis_indices}
-    consumers = {j: set() for j in reps}
-    for j, step in enumerate(model.steps):
-        for parent in step.premises:
-            consumers[reps[lookup[id(parent)]]].add(reps[j])
-
-    def transfer(step):
-        claim = step.conclusion
-        if (step.rule is not ProofRule.INFERENCE or type(claim) is not UniversalGroupClaim
-                or not is_zero_relation(claim.relation, lhs_type=Expression) or len(step.premises) != 2):
-            return None
-        for eq, zero in (step.premises, tuple(reversed(step.premises))):
-            a, b = eq.conclusion, zero.conclusion
-            if (type(a) is UniversalGroupClaim and type(b) is UniversalGroupClaim
-                    and a.binding == claim.binding == b.binding
-                    and equality(a.relation) and is_zero_relation(b.relation, lhs_type=Expression)
-                    and a.relation.lhs == claim.relation.lhs
-                    and a.relation.rhs == b.relation.lhs
-                    and replayable_inference(claim, step)):
-                return reps[lookup[id(eq)]], reps[lookup[id(zero)]], zero
-        return None
-
-    def parts(j):
-        line = body_by_step.get(j)
-        if line is None or not isinstance(line.statement_latex, str):
-            return None
-        latex = line.statement_latex
-        delimiter = r':\quad '
-        if not latex.startswith(r'\forall\,') or latex.count(delimiter) != 1:
-            return None
-        binding, relation = latex.split(delimiter)
-        if relation.count('=') != 1:
-            return None
-        left, right = (s.strip() for s in relation.split('='))
-        return (binding + delimiter, left, right) if left and right else None
-
-    hidden, sentences = set(), {}
-    for j in order:
-        step = model.steps[j]
-        if (j in protected or j in hidden or model.step_citation_numbers[j]
-                or direct_premise_citation_numbers(model, step)):
-            continue
-        first = transfer(step)
-        if first is None:
-            continue
-        a, middle, middle_step = first
-        second = transfer(middle_step)
-        if second is None:
-            continue
-        b, last, _ = second
-        indices = (a, b, last, middle, j)
-        if (len(set(indices)) != 5 or any(k not in positions for k in indices)
-                or not (positions[a] < positions[j] and positions[b] < positions[middle]
-                        and positions[last] < positions[middle] < positions[j])
-                or middle in protected or middle in hidden or middle in sentences
-                or any(k in hidden or model.steps[k].rule is ProofRule.HYPOTHESIS for k in (a, b, last))
-                or model.step_citation_numbers[middle]
-                or direct_premise_citation_numbers(model, middle_step)
-                or consumers[middle] != {j}):
-            continue
-        values = tuple(parts(k) for k in indices)
-        if any(v is None for v in values):
-            continue
-        p, q, z, m, result = values
-        if (len({v[0] for v in values}) != 1 or p[1] != result[1]
-                or p[2] != q[1] or q[1] != m[1] or q[2] != z[1]
-                or z[2] != m[2] or m[2] != result[2] or result[2] != '0'
-                or len({p[1], p[2], q[2], '0'}) != 4):
-            continue
-        hidden.add(middle)
-        sentences[j] = f'${p[0]}{p[1]} = {p[2]} = {q[2]} = 0$.'
-    return frozenset(hidden), sentences
 
 
 def project_equality_reason(step):
