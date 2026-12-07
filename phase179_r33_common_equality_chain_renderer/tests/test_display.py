@@ -18,7 +18,10 @@ def actual():
 
 
 def baseline(result,model):
-    with patch.object(projection,'project_multiple_suspension_chain',side_effect=lambda lines,model:lines):
+    # Disable both the step-index plan and the compatibility formatter.
+    with patch.object(projection, 'project_multiple_suspension_chain_steps',
+                      return_value=(frozenset(), {})), patch.object(
+            projection, 'project_multiple_suspension_chain', side_effect=lambda lines, model: lines):
         return render_model_backed_narrative_markdown(result,model)
 
 

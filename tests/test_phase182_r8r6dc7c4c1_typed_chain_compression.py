@@ -45,7 +45,9 @@ def test_display_guard_remains_fail_closed(live, monkeypatch):
         inputs.append((list(lines), received_model))
         return real(lines, received_model)
 
-    with patch.object(projection, 'project_multiple_suspension_chain', side_effect=record):
+    with patch.object(projection, 'project_multiple_suspension_chain_steps',
+                      return_value=(frozenset(), {})), patch.object(
+            projection, 'project_multiple_suspension_chain', side_effect=record):
         render_model_backed_narrative_markdown(result, model)
     (baseline, received_model), = inputs
     assert received_model is model

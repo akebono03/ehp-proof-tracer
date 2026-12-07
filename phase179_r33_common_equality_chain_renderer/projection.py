@@ -5,7 +5,7 @@ from phase165_r14_r6_generic_iso import GeneratorImage
 from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase168_r3_27_typed_statement_projection import typed_sentence
 from phase169_r10d2_general_family_definition.family_citation import (
-    CitedStableFamilyDefinition,
+    CitedStableFamilyDefinition, StableFamilyMemberDefinition,
 )
 from phase174_r3_r5_finite_cyclic_extension.rule import finite_index_two_cyclic_conclusion
 from phase176_r3r55_equality_display_isolated.projection import is_transitivity
@@ -121,6 +121,79 @@ def chain_inputs(model, cyclic, scope):
     return named, literal, family, image, nodes, tuple(sorted(numbers))
 
 
+def _chain_display(named, literal, image, numbers):
+    """Format the already matched chain; text is not mathematical evidence."""
+    named_math, literal_math = equation(named), equation(literal)
+    if not named_math or not literal_math or not equation(named.premises[0]):
+        return None
+    image_sentence = typed_sentence(image.conclusion, image)
+    if image_sentence is None:
+        return None
+    left, right = (s.strip() for s in named_math.split('='))
+    middle = literal_math.split('=')[0].strip()
+    tags = ', '.join(f'[R{n}]' for n in numbers)
+    return named_math, literal_math, image_sentence, f'{tags}より, ${left} = {middle} = {right}$.'
+
+def project_multiple_suspension_chain_steps(model, order, body_by_step,
+                                            suppressed=frozenset(), protected=frozenset()):
+    """Plan an exclusive contiguous typed chain before rendering its body.
+
+    Only display indices change. The original citation records and ProofSteps
+    remain intact. Refuse competing projections, interrupted branches, and
+    unrecognized visible intermediate statements; the legacy API can handle
+    a case not accepted by this conservative pre-emission plan.
+    """
+    context = narrative_graph_context(model)
+    if context is None or type(model.root_index) is not int:
+        return frozenset(), {}
+    scope, _, _, locate = context
+    order = tuple(order)
+    positions = {i: p for p, i in enumerate(order)}
+    if len(positions) != len(order) or not positions.keys() <= scope:
+        return frozenset(), {}
+    protected = set(protected) | {model.root_index} | set(model.root_indices) | set(model.hypothesis_indices)
+    visible = set(order) - set(suppressed)
+    for i in sorted(scope):
+        data = chain_inputs(model, model.steps[i], scope)
+        if data is None:
+            continue
+        named, literal, family, image, nodes, numbers = data
+        indices = {locate(node) for node in nodes}
+        n, l, g = (locate(node) for node in (named, literal, image))
+        if (None in indices or not indices <= positions.keys()
+                or not {n, l, g} <= visible or indices & protected
+                or not positions[l] < positions[g] < positions[n]):
+            continue
+        span = set(order[positions[l]:positions[n] + 1])
+        if span & protected or (span & visible) - indices:
+            continue
+        # An omitted cited step must be covered by the actual two sources.
+        if any(not set(model.step_citation_numbers[j]) <= set(numbers) for j in indices):
+            continue
+        # Family declarations/instances with no body projection need not be
+        # emitted. Other retained branch nodes must be the certified equations
+        # inside the interval or the single image witness.
+        for j in indices & visible - {n, l, g}:
+            step = model.steps[j]
+            if (type(step.conclusion) in (CitedStableFamilyDefinition, StableFamilyMemberDefinition)
+                    and j not in body_by_step and typed_sentence(step.conclusion, step) is None):
+                continue
+            if j not in span or step.rule is not ProofRule.INFERENCE or not equation(step):
+                break
+        else:
+            # A distinct proof outside this branch must not be confused with
+            # its displayed equalities or image, even if their typed values agree.
+            branch_values = tuple(model.steps[j].conclusion for j in indices & visible
+                                  if j in span and j != locate(family))
+            if any(any(model.steps[j].conclusion == value for value in branch_values)
+                   for j in visible - indices):
+                continue
+            display = _chain_display(named, literal, image, numbers)
+            if display is None:
+                continue
+            return frozenset((indices & span & visible) - {n}), {n: display[3]}
+    return frozenset(), {}
+
 def normalized(line):
     return ''.join(line.split())
 
@@ -140,14 +213,12 @@ def project_multiple_suspension_chain(lines, model):
         if data is None:
             continue
         named, literal, family, image, nodes, numbers = data
-        named_math, literal_math = equation(named), equation(literal)
-        if not named_math or not literal_math or not equation(named.premises[0]):
+        display = _chain_display(named, literal, image, numbers)
+        if display is None:
             continue
+        named_math, literal_math, image_sentence, sentence = display
         lit_number, family_number = source_number(model, literal), source_number(model, family)
         lit_line = f'[R{lit_number}]より, ${literal_math}$.'
-        image_sentence = typed_sentence(image.conclusion, image)
-        if image_sentence is None:
-            continue
         image_line = f'[R{family_number}]より, {image_sentence}'
         named_line = f'${named_math}$.'
         required = tuple(normalized(s) for s in (lit_line, image_line, named_line))
@@ -168,9 +239,6 @@ def project_multiple_suspension_chain(lines, model):
         # Refuse if a branch equality is also printed outside this block.
         if any(normalized(output[p]) in allowed for p in range(begin+1,end) if not start <= p <= stop):
             continue
-        left, right = (s.strip() for s in named_math.split('='))
-        middle = literal_math.split('=')[0].strip()
-        tags = ', '.join(f'[R{n}]' for n in numbers)
-        output[start:stop+1] = [f'{tags}より, ${left} = {middle} = {right}$.']
+        output[start:stop+1] = [sentence]
         return output
     return lines
