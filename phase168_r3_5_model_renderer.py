@@ -78,6 +78,7 @@ def render_model_backed_narrative_markdown(
     from phase168_r3_29_order_projection import project_narrative_order
     from phase169_r3k_narrative_projection import (
         project_bound_step_sentence, project_specialization_citation_numbers,
+        project_compact_reason_citation_numbers,
     )
     from phase168_r3_3_proof_narrative_model import (
         narrative_step_locator, root_ancestor_step_indices,
@@ -160,10 +161,6 @@ def render_model_backed_narrative_markdown(
             return ()
         return direct_premise_citation_numbers(model, step, locate_step=locate_step)
 
-    def single_source_ancestor_numbers(step):
-        """Cite only a unique verified GIVEN ancestor, not every tree source."""
-        sources = cited_general_ancestor_numbers(step)
-        return sources if len(sources) == 1 else ()
     # Native metadata was validated by build_narrative_body_lines.
     # The historical manual model API still needs these publication checks.
     if legacy:
@@ -747,7 +744,8 @@ def render_model_backed_narrative_markdown(
                     sentence = f"{source_tags}を " + sentence
                 else:
                     source_numbers = (project_specialization_citation_numbers(model, step)
-                                      or single_source_ancestor_numbers(step))
+                                      or project_compact_reason_citation_numbers(
+                                          model, step, locate_step=locate_step))
                     if source_numbers:
                         source_tags = ", ".join(f"[R{number}]" for number in source_numbers)
                         sentence = f"{source_tags}より, " + sentence
