@@ -78,6 +78,7 @@ def render_model_backed_narrative_markdown(
     from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
     from phase165_r12_r21_eta_generator_chain import _eta_pair
     from phase168_r3_29_order_projection import project_narrative_order
+    from phase169_r3k_narrative_projection import project_bound_step_sentence
     from phase168_r3_3_proof_narrative_model import (
         narrative_step_locator, root_ancestor_step_indices,
     )
@@ -570,7 +571,7 @@ def render_model_backed_narrative_markdown(
                 continue
             # R18R1: prefer the checked finite-order sentence for accepted
             # steps. Other statements retain the existing display priority.
-            finite_sentence = None if scoped else finite_statement_sentence(statement, step)
+            finite_sentence = finite_statement_sentence(statement, step) if incomplete else None
             if isinstance(statement, str):
                 statement_text = statement
             elif finite_sentence is not None:
@@ -603,8 +604,7 @@ def render_model_backed_narrative_markdown(
                 source_prefix = ""
             if scoped:
                 from phase169_r3k_narrative_projection import (
-                    project_exactness_sentence,
-                    project_proven_map_property, project_specialization_citation_numbers,
+                    project_specialization_citation_numbers,
                     project_generator_order_reason,
                 )
                 if not tags:
@@ -618,13 +618,9 @@ def render_model_backed_narrative_markdown(
                     if sources:
                         connector = "より, " if len(step.premises) == 1 else "を用いて, "
                         source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
-                projected = None
-                if body_line is not None:
-                    projected = project_exactness_sentence(step, body_line.statement_latex)
-                    if projected is None:
-                        projected = project_proven_map_property(
-                            step, body_line.statement_latex, typed_arrow=True,
-                        )
+                projected = (project_bound_step_sentence(
+                    step, body_line.statement_latex, typed_arrow=True,
+                ) if body_line is not None else None)
                 sentence = zero_sentences.get(index, projected if projected is not None
                                               else statement_text + ".")
                 reason = (project_zero_reason(step) or project_equality_reason(step)
@@ -823,6 +819,7 @@ def render_model_backed_narrative_markdown(
                         if sources else ""
                     )
             statement_latex = body_line.statement_latex
+            projected = project_bound_step_sentence(step, statement_latex)
             if isinstance(step.conclusion, TodaProp42ExactnessStatement):
                 # An individual certified EHP window is sourced by the
                 # actual universal Proposition 4.2 GIVEN proof ancestor.
@@ -834,15 +831,11 @@ def render_model_backed_narrative_markdown(
                         prefix = ", ".join(
                             f"[R{number}]" for number in source_numbers
                         ) + "より, "
-                from phase169_r3k_narrative_projection import project_exactness_sentence
-                projected = project_exactness_sentence(step, statement_latex)
                 if projected is None:
                     statement_latex = statement_latex.replace(r" \text{ is exact}", "")
                     projected = f"${statement_latex}$ は完全."
                 lines.append(prefix + projected)
             else:
-                from phase169_r3k_narrative_projection import project_proven_map_property
-                projected = project_proven_map_property(step, statement_latex)
                 lines.append(f"{prefix}{projected}" if projected is not None
                              else f"{prefix}${statement_latex}$.")
             lines.append("")

@@ -66,6 +66,27 @@ def project_exactness_sentence(step, latex: str) -> str | None:
     return None
 
 
+def project_bound_step_sentence(step, latex: str, *, typed_arrow=False) -> str | None:
+    """Project a bound statement without replacing its mathematical notation.
+
+    The body formatter has already chosen the formula. Only reuse a finite
+    claim sentence when its typed formatter agrees with that formula. Keep
+    quantified and conditional formulae intact. The historical typed_arrow
+    option is a notation policy, not evidence of a map property.
+    """
+    if not isinstance(latex, str) or not latex:
+        return None
+    if r'\Longrightarrow' in latex or r'\forall' in latex:
+        return None
+    from phase179_r18_common_finite_order_renderer.projection import (
+        finite_statement_latex, finite_statement_sentence,
+    )
+    if finite_statement_latex(step.conclusion) == latex:
+        return finite_statement_sentence(step.conclusion, step)
+    return (project_exactness_sentence(step, latex)
+            or project_proven_map_property(step, latex, typed_arrow=typed_arrow))
+
+
 def direct_premise_citation_numbers(model, step, *, locate_step=None) -> tuple[int, ...]:
     """Bind direct GIVEN citations in recorded order, never by conclusion alone.
 
