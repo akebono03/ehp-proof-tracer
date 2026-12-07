@@ -67,28 +67,17 @@ def project_exactness_sentence(step, latex: str) -> str | None:
 
 
 def project_bound_step_sentence(step, latex: str, *, typed_arrow=False) -> str | None:
-    """Project a bound statement without replacing its mathematical notation.
-
-    The body formatter has already chosen the formula. Only reuse a finite
-    claim sentence when its typed formatter agrees with that formula. Keep
-    quantified and conditional formulae intact. The historical typed_arrow
-    option is a notation policy, not evidence of a map property.
-    """
-    if not isinstance(latex, str) or not latex:
+    """Project a bound formula without changing its notation or conditions."""
+    if not isinstance(latex, str) or not latex or r'\Longrightarrow' in latex or r'\forall' in latex:
         return None
-    if r'\Longrightarrow' in latex or r'\forall' in latex:
-        return None
-    from phase179_r18_common_finite_order_renderer.projection import (
-        finite_statement_latex, finite_statement_sentence,
-    )
-    if finite_statement_latex(step.conclusion) == latex:
-        return finite_statement_sentence(step.conclusion, step)
-    return (project_exactness_sentence(step, latex)
+    from phase179_r18_common_finite_order_renderer.projection import finite_statement_sentence
+    return (finite_statement_sentence(step.conclusion, step, bound_latex=latex)
+            or project_exactness_sentence(step, latex)
             or project_proven_map_property(step, latex, typed_arrow=typed_arrow))
 
 
-def direct_premise_citation_numbers(model, step, *, locate_step=None) -> tuple[int, ...]:
-    """Bind direct GIVEN citations in recorded order, never by conclusion alone.
+def direct_premise_citation_numbers(model, step, *, locate_step=None, given_type=object) -> tuple[int, ...]:
+    """Bind direct GIVEN citations in recorded order, optionally by source type.
 
     The default is exact identity. A caller of the historical display API may
     supply its identity-first, unique-equal locator. No ancestor is a direct
@@ -100,11 +89,80 @@ def direct_premise_citation_numbers(model, step, *, locate_step=None) -> tuple[i
         return ()
     if locate_step is None:
         locate_step = narrative_step_locator(model.steps)
-    direct = {locate_step(parent) for parent in step.premises if parent.rule is ProofRule.GIVEN}
+    direct = {locate_step(parent) for parent in step.premises
+              if parent.rule is ProofRule.GIVEN and isinstance(parent.conclusion, given_type)}
     return tuple(dict.fromkeys(
         number for index in sorted(direct - {None})
         for number in model.step_citation_numbers[index]
     ))
+
+
+def project_compact_reason_citation_numbers(model, step, *, locate_step=None):
+    """Preserve compact-display eligibility; cite indirect sources only via checked branches."""
+    from phase168_r3_3_proof_narrative_model import narrative_step_locator
+    from phase179_r33_common_equality_chain_renderer.projection import branch, source_number
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase177_r17r4r1_prop25_suspension_elision.projection import definitional_step
+
+    if step.rule is not ProofRule.INFERENCE:
+        return ()
+    locate_step = locate_step or narrative_step_locator(model.steps)
+    nodes = branch(step)
+    given = tuple(node for node in nodes if node.rule is ProofRule.GIVEN)
+    indices = tuple(locate_step(node) for node in given)
+    if None in indices:
+        return ()
+    # The former single-source policy is retained only as a display veto.
+    # In particular, a new direct citation must not disrupt compact paragraphs.
+    numbers = tuple(dict.fromkeys(n for i in indices for n in model.step_citation_numbers[i]))
+    if len(numbers) != 1:
+        return ()
+    direct = direct_premise_citation_numbers(model, step, locate_step=locate_step)
+    if direct:
+        return direct if direct == numbers else ()
+
+    from phase165_r14_r6_generic_iso import GeneratorImage
+    from phase174_r3_r7_r25_prop27_isolated_inference.rule import (
+        Prop27TypedHopfDeltaStatement, RULE_NAME as PROP27,
+    )
+    from phase174_r3_r7_r28_prop27_typed_literature_registration.registration import Prop27UniversalLiteratureStatement
+    from phase174_r3_r7_r12_toda59_annihilator_source.source import CitedFamilyAnnihilator
+    from phase175_r3r9_lemma57_explicit_public.source import TodaLemma57ExplicitNuPrimeZero
+    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
+    from phase169_r10d2_general_family_definition.family_citation import CitedStableFamilyDefinition
+    from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME as RIGHT_ZERO
+    from phase175_r4r14r4_general_zero_transport.rule import RULE_NAME as COMPOSITE_ZERO
+    from phase174_r3_r7_r7_composite_zero_audit.rule import RULE_NAME as LEFT_ZERO
+
+    # Restrict indirect transfer to the mathematical inference families audited
+    # in B4A. Names are a dispatch guard, not evidence: every node must replay.
+    contracts = {
+        RIGHT_ZERO: (GeneratorImage, (TodaLemma57ExplicitNuPrimeZero,)),
+        'consecutive cited stable-family instances imply generator image': (GeneratorImage, (CitedStableFamilyDefinition,)),
+        'suspension preserves composition of separately proved maps': (GeneratorImage, (CitedStableFamilyDefinition, TodaEtaFamilyGeneralDefinition)),
+        COMPOSITE_ZERO: (GeneratorImage, (CitedFamilyAnnihilator,)),
+        LEFT_ZERO: (GeneratorImage, (CitedFamilyAnnihilator,)),
+        PROP27: (Prop27TypedHopfDeltaStatement, (Prop27UniversalLiteratureStatement,)),
+    }
+    contract = contracts.get(getattr(step.inference_rule, 'name', None))
+    if (contract is None or type(step.conclusion) is not contract[0]
+            or not all(type(node.conclusion) in contract[1] for node in given)):
+        return ()
+    # No legacy equal-copy fallback for indirect evidence, even in old APIs.
+    exact = narrative_step_locator(model.steps)
+    if any(exact(node) is None for node in nodes):
+        return ()
+    if any(source_number(model, node) != numbers[0] for node in given):
+        return ()
+    try:
+        if not all(node.rule is ProofRule.GIVEN or (
+                node.rule is ProofRule.INFERENCE and (
+                    replayable_inference(node.conclusion, node) if node.premises
+                    else definitional_step(node))) for node in nodes):
+            return ()
+    except (TypeError, ValueError, AttributeError, IndexError, KeyError):
+        return ()
+    return numbers
 
 
 def duplicate_group_relation_notice(model, step_index: int, previous_latex: set[str]) -> str | None:
@@ -230,21 +288,18 @@ def project_specialization_citation_evidence(model, step, hidden=frozenset()):
     """
     numbers, definition_steps = _project_eta_definition_evidence(model, step)
     if not numbers and hidden:
-        from expression import Zero
         from phase168_r3_29_order_projection import project_scoped_step_representatives
         from phase179_r18_common_finite_order_renderer.projection import replayable_inference
 
         rel = step.conclusion
         if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
                 or step.inference_rule.name != 'zero equality implies zero'
-                or len(step.premises) != 2 or type(rel) is not Relation
-                or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+                or len(step.premises) != 2 or not is_zero_relation(rel)
                 or not replayable_inference(rel, step)):
             return (), ()
         zero, eq = step.premises
         if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
-                or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
-                or type(zero.conclusion.rhs) is not Zero
+                or not is_zero_relation(zero.conclusion)
                 or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
             return (), ()
         lookup = {id(s): i for i, s in enumerate(model.steps)}
@@ -265,14 +320,20 @@ def project_specialization_citation_numbers(model, step, hidden=frozenset()):
     return project_specialization_citation_evidence(model, step, hidden)[0]
 
 
+def is_zero_relation(value, *, lhs_type=object):
+    """Recognize a typed zero relation, optionally constraining its left operand."""
+    from expression import Zero
+    return (type(value) is Relation and value.relation_type is RelationType.ZERO
+            and type(value.rhs) is Zero and isinstance(value.lhs, lhs_type))
+
+
 def project_generator_order_reason(step):
     """Name the already displayed finite cyclic presentation as the reason."""
-    from expression import Multiple, Zero
+    from expression import Multiple
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
 
     rel = step.conclusion
-    if (step.rule is not ProofRule.INFERENCE or type(rel) is not Relation
-            or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+    if (step.rule is not ProofRule.INFERENCE or not is_zero_relation(rel)
             or type(rel.lhs) is not Multiple or len(step.premises) != 1):
         return None
     parent = step.premises[0].conclusion

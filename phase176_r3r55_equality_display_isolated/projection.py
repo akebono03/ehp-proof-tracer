@@ -187,10 +187,10 @@ def project_zero_transfer_chains(model, order, body_by_step):
     Protect all roots, hypotheses, sources and other consumers, including
     consumers of structurally shared representatives. No proof nodes change.
     """
-    from expression import Expression, Zero
+    from expression import Expression
     from phase168_r3_29_order_projection import project_scoped_step_representatives
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers, is_zero_relation
 
     if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
             or model.root_index is not None or not model.root_indices):
@@ -208,10 +208,6 @@ def project_zero_transfer_chains(model, order, body_by_step):
             consumers[reps[lookup[id(parent)]]].add(reps[j])
     hidden, sentences = set(), {}
 
-    def zero_relation(value):
-        return (type(value) is Relation and value.relation_type is RelationType.ZERO
-                and isinstance(value.lhs, Expression) and type(value.rhs) is Zero)
-
     def parts(j):
         line = body_by_step.get(j)
         if line is None or line.statement_latex.count('=') != 1:
@@ -224,7 +220,7 @@ def project_zero_transfer_chains(model, order, body_by_step):
         if (j in protected or step.rule is not ProofRule.INFERENCE
                 or step.inference_rule is None
                 or step.inference_rule.name != 'zero equality implies zero'
-                or len(step.premises) != 2 or not zero_relation(step.conclusion)
+                or len(step.premises) != 2 or not is_zero_relation(step.conclusion, lhs_type=Expression)
                 or model.step_citation_numbers[j] or direct_premise_citation_numbers(model, step)):
             continue
         zero, eq = step.premises
@@ -234,7 +230,7 @@ def project_zero_transfer_chains(model, order, body_by_step):
                 or not (positions[z] < positions[j] and positions[e] < positions[j])
                 or eq.rule is not ProofRule.INFERENCE or model.step_citation_numbers[e]
                 or direct_premise_citation_numbers(model, eq) or consumers[e] != {j}
-                or not zero_relation(zero.conclusion) or not equality(eq.conclusion)
+                or not is_zero_relation(zero.conclusion, lhs_type=Expression) or not equality(eq.conclusion)
                 or eq.conclusion.lhs != step.conclusion.lhs
                 or eq.conclusion.rhs != zero.conclusion.lhs
                 or not replayable_inference(step.conclusion, step)):
@@ -256,29 +252,36 @@ def project_zero_transfer_chains(model, order, body_by_step):
 
 
 def project_zero_reason(step):
-    """Name a checked reason only for the corresponding actual typed inputs."""
-    from expression import MapApplication, Zero
+    """Name checked zero reasons for ordinary and quantified relations."""
+    from expression import MapApplication
     from homotopy_groups import TodaPrimaryGroupMembershipStatement
     from map_facts import EHP_H_MAP, EHP_DELTA_MAP
     from phase165_r14_r6_generic_iso import MapInjective
+    from phase169_r3k_narrative_projection import is_zero_relation
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase182_lemma52_double import UniversalGroupClaim
     from toda_rules import TodaProp42ExactnessStatement
 
-    rel = step.conclusion
-    if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
-            or type(rel) is not Relation or rel.relation_type is not RelationType.ZERO
-            or type(rel.rhs) is not Zero):
+    if step.rule is not ProofRule.INFERENCE or step.inference_rule is None:
+        return None
+    claim = step.conclusion
+    quantified = type(claim) is UniversalGroupClaim
+    rel = claim.relation if quantified else claim
+    if not is_zero_relation(rel):
         return None
     name = step.inference_rule.name
     ps = tuple(p.conclusion for p in step.premises)
-    if name == 'zero image under injective suspension' and len(ps) == 2:
+    reason = None
+    if len(ps) == 2 and (quantified or name == 'zero image under injective suspension'):
         injection, image = ps
+        if quantified:
+            if type(image) is not UniversalGroupClaim or image.binding != claim.binding:
+                return None
+            image = image.relation
         if (isinstance(injection, MapInjective) and isinstance(injection.map, TodaSuspensionMap)
-                and type(image) is Relation and image.relation_type is RelationType.ZERO
-                and type(image.rhs) is Zero and image.lhs == Suspension(rel.lhs)
-                and replayable_inference(rel, step)):
-            return '単射性より, '
-    if name == 'exactness kills the Hopf image' and len(ps) == 3:
+                and is_zero_relation(image) and image.lhs == Suspension(rel.lhs)):
+            reason = '単射性より, '
+    elif not quantified and name == 'exactness kills the Hopf image' and len(ps) == 3:
         exact, source, image = ps
         if (isinstance(exact, TodaProp42ExactnessStatement)
                 and isinstance(source, TodaPrimaryGroupMembershipStatement)
@@ -287,10 +290,9 @@ def project_zero_reason(step):
             hopf = MapApplication(EHP_H_MAP, source.element)
             if ((w.first_map, w.second_map) == (EHP_H_MAP, EHP_DELTA_MAP)
                     and source.group == w.source_term and image.group == w.middle_term
-                    and image.element == hopf and rel.lhs == MapApplication(EHP_DELTA_MAP, hopf)
-                    and replayable_inference(rel, step)):
-                return '完全性より, '
-    return None
+                    and image.element == hopf and rel.lhs == MapApplication(EHP_DELTA_MAP, hopf)):
+                reason = '完全性より, '
+    return reason if reason and replayable_inference(claim, step) else None
 
 def project_quantified_zero_chains(model, order, body_by_step):
     """Compress two checked pointwise zero transfers with the same binding.
@@ -298,11 +300,11 @@ def project_quantified_zero_chains(model, order, body_by_step):
     Keep both cited equalities and the terminal zero witness visible. Only
     the uncited intermediate zero with an exclusive consumer is omitted.
     """
-    from expression import Expression, Zero
+    from expression import Expression
     from phase182_lemma52_double import UniversalGroupClaim
     from phase168_r3_29_order_projection import project_scoped_step_representatives
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers, is_zero_relation
 
     if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
             or model.root_index is not None or not model.root_indices):
@@ -319,20 +321,16 @@ def project_quantified_zero_chains(model, order, body_by_step):
         for parent in step.premises:
             consumers[reps[lookup[id(parent)]]].add(reps[j])
 
-    def zero_relation(rel):
-        return (type(rel) is Relation and rel.relation_type is RelationType.ZERO
-                and isinstance(rel.lhs, Expression) and type(rel.rhs) is Zero)
-
     def transfer(step):
         claim = step.conclusion
         if (step.rule is not ProofRule.INFERENCE or type(claim) is not UniversalGroupClaim
-                or not zero_relation(claim.relation) or len(step.premises) != 2):
+                or not is_zero_relation(claim.relation, lhs_type=Expression) or len(step.premises) != 2):
             return None
         for eq, zero in (step.premises, tuple(reversed(step.premises))):
             a, b = eq.conclusion, zero.conclusion
             if (type(a) is UniversalGroupClaim and type(b) is UniversalGroupClaim
                     and a.binding == claim.binding == b.binding
-                    and equality(a.relation) and zero_relation(b.relation)
+                    and equality(a.relation) and is_zero_relation(b.relation, lhs_type=Expression)
                     and a.relation.lhs == claim.relation.lhs
                     and a.relation.rhs == b.relation.lhs
                     and replayable_inference(claim, step)):
@@ -392,16 +390,13 @@ def project_quantified_zero_chains(model, order, body_by_step):
 
 
 def project_equality_reason(step):
-    """Verbalize only exact checked sign, quantified injection, or substitution."""
-    from expression import MapApplication, Multiple, Zero
+    """Verbalize checked sign, quantified injection, or substitution."""
+    from expression import MapApplication, Multiple
     from phase182_lemma52_double import UniversalGroupClaim
     from phase182_lemma52_hopf import HopfValueUpToSign
-    from phase165_r14_r6_generic_iso import MapInjective
+    from phase169_r3k_narrative_projection import is_zero_relation
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from map_facts import EHP_H_MAP
-
-    def zero(rel):
-        return type(rel) is Relation and rel.relation_type is RelationType.ZERO and type(rel.rhs) is Zero
 
     def negative_identity(rel):
         return equality(rel) and rel.lhs == Multiple(-1, rel.rhs)
@@ -409,9 +404,11 @@ def project_equality_reason(step):
     claim = step.conclusion
     if step.rule is not ProofRule.INFERENCE or step.inference_rule is None:
         return None
+    if type(claim) is UniversalGroupClaim:
+        return project_zero_reason(step)
     ps = tuple(p.conclusion for p in step.premises)
     reason = None
-    if (negative_identity(claim) and len(ps) == 1 and zero(ps[0])
+    if (negative_identity(claim) and len(ps) == 1 and is_zero_relation(ps[0])
             and ps[0].lhs == Multiple(2, claim.rhs)):
         reason = '2倍が零なので, '
     elif (equality(claim) and len(ps) == 2 and type(ps[0]) is HopfValueUpToSign
@@ -425,13 +422,7 @@ def project_equality_reason(step):
         if (negative_identity(sign) and is_composition_transport(ps[1], sign)
                 and replayable_inference(ps[1], step.premises[1])):
             reason = '符号を解消して, '
-    elif type(claim) is UniversalGroupClaim and zero(claim.relation) and len(ps) == 2:
-        injection, image = ps
-        if (isinstance(injection, MapInjective) and isinstance(injection.map, TodaSuspensionMap)
-                and type(image) is UniversalGroupClaim and image.binding == claim.binding
-                and zero(image.relation) and image.relation.lhs == Suspension(claim.relation.lhs)):
-            reason = '単射性より, '
-    elif (zero(claim) and len(ps) == 2 and zero(ps[0]) and equality(ps[1])
+    elif (is_zero_relation(claim) and len(ps) == 2 and is_zero_relation(ps[0]) and equality(ps[1])
             and ps[1].lhs == claim.lhs and ps[1].rhs == ps[0].lhs
             and type(ps[1].lhs) is MapApplication and type(ps[1].rhs) is MapApplication
             and ps[1].lhs.map == ps[1].rhs.map):
