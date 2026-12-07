@@ -74,11 +74,11 @@ def render_model_backed_narrative_markdown(
     from toda_rules import TodaProp42ExactnessStatement
     from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
     from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
     from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
-    from phase165_r12_r21_eta_generator_chain import _eta_pair
     from phase168_r3_29_order_projection import project_narrative_order
-    from phase169_r3k_narrative_projection import project_bound_step_sentence
+    from phase169_r3k_narrative_projection import (
+        project_bound_step_sentence, project_specialization_citation_numbers,
+    )
     from phase168_r3_3_proof_narrative_model import (
         narrative_step_locator, root_ancestor_step_indices,
     )
@@ -201,6 +201,7 @@ def render_model_backed_narrative_markdown(
         quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
         zero_hidden = zero_hidden | quantified_hidden
         zero_sentences.update(quantified_sentences)
+        covered_definition_indices = set()
         lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
@@ -393,9 +394,7 @@ def render_model_backed_narrative_markdown(
                     or len(image_step.premises) != 2
                     or element_tex(image.source_generator) is None
                     or element_tex(image.target_generator) is None
-                    or not cited_general_ancestor_numbers(
-                        image_step, TodaEtaFamilyGeneralDefinition
-                    )
+                    or not project_specialization_citation_numbers(model, image_step)
                     or not all(isinstance(parent.conclusion, GeneratorSuspension)
                                for parent in image_step.premises)):
                 continue
@@ -604,17 +603,21 @@ def render_model_backed_narrative_markdown(
                 source_prefix = ""
             if scoped:
                 from phase169_r3k_narrative_projection import (
-                    project_specialization_citation_numbers,
+                    project_specialization_citation_evidence,
                     project_generator_order_reason,
                 )
                 if not tags:
                     sources = direct_premise_citation_numbers(model, step, locate_step=locate_step)
-                    specialization = () if sources else project_specialization_citation_numbers(
+                    specialization, definitions = ((), ()) if sources else project_specialization_citation_evidence(
                         model, step, zero_hidden if index in zero_sentences else frozenset(),
                     )
                     if specialization:
                         connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
                         source_prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
+                        for definition in definitions:
+                            definition_index = locate_step(definition)
+                            if definition_index is not None and definition_index not in protected_indices:
+                                covered_definition_indices.add(representatives[definition_index])
                     if sources:
                         connector = "より, " if len(step.premises) == 1 else "を用いて, "
                         source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
@@ -743,28 +746,11 @@ def render_model_backed_narrative_markdown(
                     )
                     sentence = f"{source_tags}を " + sentence
                 else:
-                    eta_numbers = (
-                        cited_general_ancestor_numbers(step, TodaEtaFamilyGeneralDefinition)
-                        if ((isinstance(statement, GeneratorSuspension)
-                             and _eta_pair(statement) is not None)
-                            or (isinstance(statement, GeneratorImage)
-                                and isinstance(statement.map, TodaSuspensionMap)
-                                and element_tex(statement.source_generator) is not None
-                                and element_tex(statement.target_generator) is not None))
-                        else ()
-                    )
-                    if eta_numbers:
-                        source_tags = ", ".join(
-                            f"[R{number}]" for number in eta_numbers
-                        )
+                    source_numbers = (project_specialization_citation_numbers(model, step)
+                                      or single_source_ancestor_numbers(step))
+                    if source_numbers:
+                        source_tags = ", ".join(f"[R{number}]" for number in source_numbers)
                         sentence = f"{source_tags}より, " + sentence
-                    elif not sourced_numbers:
-                        unique_source = single_source_ancestor_numbers(step)
-                        if unique_source:
-                            source_tags = ", ".join(
-                                f"[R{number}]" for number in unique_source
-                            )
-                            sentence = f"{source_tags}より, " + sentence
             from homotopy_groups import TodaSuspensionIsomorphismStatement
             if (isinstance(statement, TodaSuspensionIsomorphismStatement)
                     and step.rule is ProofRule.INFERENCE
@@ -875,8 +861,8 @@ def render_model_backed_narrative_markdown(
             lines.extend(("", render_certified_abstract_model_section(model)))
         lines.extend(("", "未解決 Goal は証明済みの結論ではありません。"))
     else:
-        if scoped and any(i not in body_by_step and model.steps[i].rule is ProofRule.INFERENCE
-                          for i in order):
+        if scoped and any(i not in body_by_step and i not in covered_definition_indices
+                          and model.steps[i].rule is ProofRule.INFERENCE for i in order):
             lines.extend(("（数式表示未対応の中間推論は詳細な証明記録に保持しています。）", ""))
         lines.append("□")
     if order_summary is not None:

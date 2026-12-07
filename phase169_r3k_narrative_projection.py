@@ -131,42 +131,68 @@ def duplicate_group_relation_notice(model, step_index: int, previous_latex: set[
     references = ", ".join(f"[R{number}]" for number in numbers)
     return references + "による導出も同じ群構造を示す."
 
-def project_eta_definition_citation_numbers(model, step):
-    """Cite a checked eta suspension via its actual canonical definitions.
+def _project_eta_definition_evidence(model, step):
+    """Return citations and exact definition nodes of a checked eta transport.
 
-    Only a one-level specialization of the general definition is eligible.
-    A generic ancestor or equal-looking expression is not evidence.
+    Equality and map presentations share the same canonical specialization
+    checks. A generator image may consume one or two matching suspensions,
+    but unrelated ancestors are never treated as definition evidence.
     """
     from expression import Multiple, Suspension
     from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
+    from phase165_r12_r21_eta_generator_chain import _eta_pair, _composition_eta_suspensions
     from phase165_r12_r28_presentation_connection import _matching_eta_name
+    from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
+    from phase165_r14_r6_generic_iso import GeneratorImage
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase179_r33_common_equality_chain_renderer.projection import source_number
     from toda_rules import TodaEtaFamilyDefinitionStatement, toda_eta_family_definition_statement
 
-    rel = step.conclusion
-    if (step.rule is not ProofRule.INFERENCE or type(rel) is not Relation
-            or rel.relation_type is not RelationType.EQUALITY
-            or type(rel.lhs) is not Suspension):
-        return ()
-    left, right = rel.lhs.expression, rel.rhs
-    if type(left) is Multiple or type(right) is Multiple:
-        if (type(left) is not Multiple or type(right) is not Multiple
-                or type(left.coefficient) is not int or left.coefficient != right.coefficient):
-            return ()
-        left, right = left.expression, right.expression
-    n = getattr(getattr(right, 'generator', None), 'index', None)
-    if type(n) is not int or n < 3:
-        return ()
-    older, newer = (toda_eta_family_definition_statement(k) for k in (n - 1, n))
-    if not (_matching_eta_name(left, older.element) and _matching_eta_name(right, newer.element)):
-        return ()
-    expected = (newer,) if n == 3 else (older, newer)
-    if n == 3 and len(step.premises) == 2:
-        expected = (older, newer)
-    if (len(step.premises) != len(expected)
-            or not replayable_inference(rel, step)):
-        return ()
+    claim = step.conclusion
+    if step.rule is not ProofRule.INFERENCE:
+        return (), ()
+    if isinstance(claim, GeneratorImage):
+        witness = GeneratorSuspension(claim.map, claim.source_generator, claim.target_generator)
+        expected = (witness,) if _eta_pair(witness) is not None else _composition_eta_suspensions(claim)
+        if (expected is None or len(step.premises) != len(expected)
+                or not replayable_inference(claim, step)):
+            return (), ()
+        numbers, definitions = [], []
+        for parent, target in zip(step.premises, expected):
+            actual = parent.conclusion
+            if (not isinstance(actual, GeneratorSuspension) or actual.map != target.map
+                    or _eta_pair(actual) != _eta_pair(target)
+                    or not any(node is parent for node in model.steps)):
+                return (), ()
+            cited, nodes = _project_eta_definition_evidence(model, parent)
+            if not cited:
+                return (), ()
+            numbers.extend(cited)
+            definitions.extend(node for node in nodes if not any(old is node for old in definitions))
+        return tuple(dict.fromkeys(numbers)), tuple(definitions)
+    if isinstance(claim, GeneratorSuspension):
+        expected = _eta_pair(claim)
+        if expected is None:
+            return (), ()
+    else:
+        if (type(claim) is not Relation or claim.relation_type is not RelationType.EQUALITY
+                or type(claim.lhs) is not Suspension):
+            return (), ()
+        left, right = claim.lhs.expression, claim.rhs
+        if type(left) is Multiple or type(right) is Multiple:
+            if (type(left) is not Multiple or type(right) is not Multiple
+                    or type(left.coefficient) is not int or left.coefficient != right.coefficient):
+                return (), ()
+            left, right = left.expression, right.expression
+        n = getattr(getattr(right, 'generator', None), 'index', None)
+        if type(n) is not int or n < 3:
+            return (), ()
+        older, newer = (toda_eta_family_definition_statement(k) for k in (n - 1, n))
+        if not (_matching_eta_name(left, older.element) and _matching_eta_name(right, newer.element)):
+            return (), ()
+        expected = (newer,) if n == 3 and len(step.premises) == 1 else (older, newer)
+    if len(step.premises) != len(expected) or not replayable_inference(claim, step):
+        return (), ()
     numbers = []
     for parent, definition in zip(step.premises, expected):
         if (parent.rule is not ProofRule.INFERENCE
@@ -174,54 +200,69 @@ def project_eta_definition_citation_numbers(model, step):
                 or parent.conclusion != definition or len(parent.premises) != 1
                 or parent.inference_rule is None
                 or parent.inference_rule.name != 'specialize cited eta-family general definition'
+                or not any(node is parent for node in model.steps)
                 or not replayable_inference(definition, parent)):
-            return ()
+            return (), ()
         source = parent.premises[0]
         if (type(source.conclusion) is not TodaEtaFamilyGeneralDefinition
                 or source.conclusion != TodaEtaFamilyGeneralDefinition()):
-            return ()
+            return (), ()
         number = source_number(model, source)
         if number is None or not any(
                 c.number == number and c.reference.locator == 'Chapter V, i)'
                 for c in model.citations):
-            return ()
+            return (), ()
         numbers.append(number)
-    return tuple(dict.fromkeys(numbers))
+    return tuple(dict.fromkeys(numbers)), step.premises
+
+
+def project_eta_definition_citation_numbers(model, step):
+    """Compatibility view of the common checked eta definition evidence."""
+    return _project_eta_definition_evidence(model, step)[0]
+
+
+def project_specialization_citation_evidence(model, step, hidden=frozenset()):
+    """Return checked source numbers and the exact definition premise nodes.
+
+    A definition is evidence for displayed prose only when the source has a
+    reference body. Preserve the existing citation policy and zero-chain guard.
+    No new proof node or literature reference is created.
+    """
+    numbers, definition_steps = _project_eta_definition_evidence(model, step)
+    if not numbers and hidden:
+        from expression import Zero
+        from phase168_r3_29_order_projection import project_scoped_step_representatives
+        from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+
+        rel = step.conclusion
+        if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+                or step.inference_rule.name != 'zero equality implies zero'
+                or len(step.premises) != 2 or type(rel) is not Relation
+                or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+                or not replayable_inference(rel, step)):
+            return (), ()
+        zero, eq = step.premises
+        if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
+                or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
+                or type(zero.conclusion.rhs) is not Zero
+                or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
+            return (), ()
+        lookup = {id(s): i for i, s in enumerate(model.steps)}
+        if id(eq) not in lookup:
+            return (), ()
+        reps = project_scoped_step_representatives(model)
+        if reps[lookup[id(eq)]] not in hidden:
+            return (), ()
+        numbers, definition_steps = _project_eta_definition_evidence(model, eq)
+    if not all(any(c.number == n and c.statement_bodies for c in model.citations)
+               for n in numbers):
+        definition_steps = ()
+    return numbers, definition_steps
 
 
 def project_specialization_citation_numbers(model, step, hidden=frozenset()):
-    """Carry a checked definition citation into its exclusive zero chain.
-
-    The caller passes hidden indices only for a chain already projected by
-    the common equality display. Never assign a general ancestor citation.
-    """
-    numbers = project_eta_definition_citation_numbers(model, step)
-    if numbers or not hidden:
-        return numbers
-    from expression import Zero
-    from phase168_r3_29_order_projection import project_scoped_step_representatives
-    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-
-    rel = step.conclusion
-    if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
-            or step.inference_rule.name != 'zero equality implies zero'
-            or len(step.premises) != 2 or type(rel) is not Relation
-            or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
-            or not replayable_inference(rel, step)):
-        return ()
-    zero, eq = step.premises
-    if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
-            or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
-            or type(zero.conclusion.rhs) is not Zero
-            or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
-        return ()
-    lookup = {id(s): i for i, s in enumerate(model.steps)}
-    if id(eq) not in lookup:
-        return ()
-    reps = project_scoped_step_representatives(model)
-    if reps[lookup[id(eq)]] not in hidden:
-        return ()
-    return project_eta_definition_citation_numbers(model, eq)
+    """Compatibility projection of the same checked specialization evidence."""
+    return project_specialization_citation_evidence(model, step, hidden)[0]
 
 
 def project_generator_order_reason(step):
