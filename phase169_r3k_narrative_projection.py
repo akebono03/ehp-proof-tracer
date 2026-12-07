@@ -189,39 +189,50 @@ def project_eta_definition_citation_numbers(model, step):
     return tuple(dict.fromkeys(numbers))
 
 
-def project_specialization_citation_numbers(model, step, hidden=frozenset()):
-    """Carry a checked definition citation into its exclusive zero chain.
+def project_specialization_citation_evidence(model, step, hidden=frozenset()):
+    """Return checked source numbers and the exact definition premise nodes.
 
-    The caller passes hidden indices only for a chain already projected by
-    the common equality display. Never assign a general ancestor citation.
+    A definition is evidence for displayed prose only when the source has a
+    reference body. Preserve the existing citation policy and zero-chain guard.
+    No new proof node or literature reference is created.
     """
     numbers = project_eta_definition_citation_numbers(model, step)
-    if numbers or not hidden:
-        return numbers
-    from expression import Zero
-    from phase168_r3_29_order_projection import project_scoped_step_representatives
-    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    definition_steps = step.premises if numbers else ()
+    if not numbers and hidden:
+        from expression import Zero
+        from phase168_r3_29_order_projection import project_scoped_step_representatives
+        from phase179_r18_common_finite_order_renderer.projection import replayable_inference
 
-    rel = step.conclusion
-    if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
-            or step.inference_rule.name != 'zero equality implies zero'
-            or len(step.premises) != 2 or type(rel) is not Relation
-            or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
-            or not replayable_inference(rel, step)):
-        return ()
-    zero, eq = step.premises
-    if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
-            or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
-            or type(zero.conclusion.rhs) is not Zero
-            or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
-        return ()
-    lookup = {id(s): i for i, s in enumerate(model.steps)}
-    if id(eq) not in lookup:
-        return ()
-    reps = project_scoped_step_representatives(model)
-    if reps[lookup[id(eq)]] not in hidden:
-        return ()
-    return project_eta_definition_citation_numbers(model, eq)
+        rel = step.conclusion
+        if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+                or step.inference_rule.name != 'zero equality implies zero'
+                or len(step.premises) != 2 or type(rel) is not Relation
+                or rel.relation_type is not RelationType.ZERO or type(rel.rhs) is not Zero
+                or not replayable_inference(rel, step)):
+            return (), ()
+        zero, eq = step.premises
+        if (type(eq.conclusion) is not Relation or eq.conclusion.relation_type is not RelationType.EQUALITY
+                or type(zero.conclusion) is not Relation or zero.conclusion.relation_type is not RelationType.ZERO
+                or type(zero.conclusion.rhs) is not Zero
+                or eq.conclusion.lhs != rel.lhs or eq.conclusion.rhs != zero.conclusion.lhs):
+            return (), ()
+        lookup = {id(s): i for i, s in enumerate(model.steps)}
+        if id(eq) not in lookup:
+            return (), ()
+        reps = project_scoped_step_representatives(model)
+        if reps[lookup[id(eq)]] not in hidden:
+            return (), ()
+        numbers = project_eta_definition_citation_numbers(model, eq)
+        definition_steps = eq.premises if numbers else ()
+    if not all(any(c.number == n and c.statement_bodies for c in model.citations)
+               for n in numbers):
+        definition_steps = ()
+    return numbers, definition_steps
+
+
+def project_specialization_citation_numbers(model, step, hidden=frozenset()):
+    """Compatibility projection of the same checked specialization evidence."""
+    return project_specialization_citation_evidence(model, step, hidden)[0]
 
 
 def project_generator_order_reason(step):

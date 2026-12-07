@@ -201,6 +201,7 @@ def render_model_backed_narrative_markdown(
         quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
         zero_hidden = zero_hidden | quantified_hidden
         zero_sentences.update(quantified_sentences)
+        covered_definition_indices = set()
         lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
@@ -604,17 +605,21 @@ def render_model_backed_narrative_markdown(
                 source_prefix = ""
             if scoped:
                 from phase169_r3k_narrative_projection import (
-                    project_specialization_citation_numbers,
+                    project_specialization_citation_evidence,
                     project_generator_order_reason,
                 )
                 if not tags:
                     sources = direct_premise_citation_numbers(model, step, locate_step=locate_step)
-                    specialization = () if sources else project_specialization_citation_numbers(
+                    specialization, definitions = ((), ()) if sources else project_specialization_citation_evidence(
                         model, step, zero_hidden if index in zero_sentences else frozenset(),
                     )
                     if specialization:
                         connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
                         source_prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
+                        for definition in definitions:
+                            definition_index = locate_step(definition)
+                            if definition_index is not None and definition_index not in protected_indices:
+                                covered_definition_indices.add(representatives[definition_index])
                     if sources:
                         connector = "より, " if len(step.premises) == 1 else "を用いて, "
                         source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
@@ -875,8 +880,8 @@ def render_model_backed_narrative_markdown(
             lines.extend(("", render_certified_abstract_model_section(model)))
         lines.extend(("", "未解決 Goal は証明済みの結論ではありません。"))
     else:
-        if scoped and any(i not in body_by_step and model.steps[i].rule is ProofRule.INFERENCE
-                          for i in order):
+        if scoped and any(i not in body_by_step and i not in covered_definition_indices
+                          and model.steps[i].rule is ProofRule.INFERENCE for i in order):
             lines.extend(("（数式表示未対応の中間推論は詳細な証明記録に保持しています。）", ""))
         lines.append("□")
     if order_summary is not None:
