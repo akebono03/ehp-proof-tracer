@@ -541,231 +541,207 @@ def render_model_backed_narrative_markdown(
                 latex, problem = _group_proof_statement_latex(statement)
                 if latex is not None and problem is None:
                     displayed_cyclic_math.add(latex)
-        if incomplete or scoped:
-            body_line = body_by_step.get(index)
-            if scoped and (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden):
-                # The declared hypotheses are displayed by the query view.
-                continue
-            # R18R1: prefer the checked finite-order sentence for accepted
-            # steps. Other statements retain the existing display priority.
-            finite_sentence = finite_statement_sentence(statement, step) if incomplete else None
+        body_line = body_by_step.get(index)
+        tags = ", ".join(f"[R{number}]" for number in model.step_citation_numbers[index])
+        prefix = ((f"{tags}より, " if step.rule is ProofRule.GIVEN else f"{tags}を用いて, ")
+                  if tags and not group_complete else "")
+        if incomplete:
+            # Observed steps and unresolved goals are not a completed proof.
+            finite_sentence = finite_statement_sentence(statement, step)
             if isinstance(statement, str):
                 statement_text = statement
             elif finite_sentence is not None:
                 statement_text = finite_sentence
             elif body_line is not None:
                 statement_text = f"${body_line.statement_latex}$"
-            elif scoped:
-                # Unrenderable intermediate nodes stay in the verified trace.
-                # Never strip a condition/binder to obtain a display string.
-                continue
             else:
-                sentence = typed_sentence(statement, step)
-                if sentence is not None:
-                    statement_text = sentence
-                else:
-                    # Keep every verified ProofStep and its provenance in the
-                    # unified Model, but never expose internal Python type names
-                    # as a mathematical proof sentence. Unsupported statements
-                    # remain part of the proof tree and of cited References.
+                statement_text = typed_sentence(statement, step)
+                if statement_text is None:
                     latex, fallback = _group_proof_statement_latex(statement)
                     if latex is None or fallback is not None:
                         continue
                     statement_text = f"${latex}$"
             role = "与件" if step.rule is ProofRule.GIVEN else "推論"
-            numbers = model.step_citation_numbers[index]
-            tags = ", ".join(f"[R{number}]" for number in numbers)
-            if tags:
-                source_prefix = f"{tags}より, " if step.rule is ProofRule.GIVEN else f"{tags}を用いて, "
-            else:
-                source_prefix = ""
-            if scoped:
-                from phase169_r3k_narrative_projection import (
-                    project_specialization_citation_evidence,
-                    project_generator_order_reason,
+            lines.append(f"- {role}: {prefix}{statement_text}")
+            continue
+        if scoped:
+            # Declared hypotheses and unrenderable intermediates remain in
+            # the query view/trace. Do not discard a binder to obtain prose.
+            if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden
+                    or (body_line is None and not isinstance(statement, str))):
+                continue
+            from phase169_r3k_narrative_projection import (
+                project_specialization_citation_evidence,
+                project_generator_order_reason,
+            )
+            if not tags:
+                sources = direct_premise_citation_numbers(model, step, locate_step=locate_step)
+                specialization, definitions = ((), ()) if sources else project_specialization_citation_evidence(
+                    model, step, zero_hidden if index in zero_sentences else frozenset(),
                 )
-                if not tags:
-                    sources = direct_premise_citation_numbers(model, step, locate_step=locate_step)
-                    specialization, definitions = ((), ()) if sources else project_specialization_citation_evidence(
-                        model, step, zero_hidden if index in zero_sentences else frozenset(),
-                    )
-                    if specialization:
-                        connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
-                        source_prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
-                        for definition in definitions:
-                            definition_index = locate_step(definition)
-                            if definition_index is not None and definition_index not in protected_indices:
-                                covered_definition_indices.add(representatives[definition_index])
-                    if sources:
-                        connector = "より, " if len(step.premises) == 1 else "を用いて, "
-                        source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
-                projected = (project_bound_step_sentence(
-                    step, body_line.statement_latex, typed_arrow=True,
-                ) if body_line is not None else None)
-                sentence = zero_sentences.get(index, projected if projected is not None
-                                              else statement_text + ".")
-                reason = (project_zero_reason(step) or project_equality_reason(step)
-                          or project_generator_order_reason(step) or "")
-                lines.extend((source_prefix + reason + sentence, ""))
-            else:
-                lines.append(f"- {role}: {source_prefix}{statement_text}")
-            continue
-        # The symbolic circle theorem belongs in Reference; the proof uses
-        # its certified integer specialization and must not lose i > 1.
-        if (isinstance(statement, TodaPrimaryGroupZeroStatement)
-                and statement.group.sphere_dimension == 1
-                and isinstance(statement.group.group_dimension, ScalarSymbol)):
-            continue
-        # A cited symbolic diagonal GIVEN is the Reference's general schema.
-        # Only its concrete proof specializations belong in the proof body.
-        if (step.rule is ProofRule.GIVEN
-                and isinstance(statement, Relation)
-                and isinstance(statement.lhs, TodaPrimaryGroup)
-                and isinstance(statement.lhs.group_dimension, ScalarSymbol)
-                and statement.lhs.group_dimension == statement.lhs.sphere_dimension
-                and any(
-                    citation.number in model.step_citation_numbers[index]
-                    and any(r"\pi_{n}^{n}" in body for body in citation.statement_bodies)
-                    for citation in model.citations
-                )):
-            continue
-        # R3Z: general higher-eta clauses belong to Reference, not the proof body.
-        # Hide one only when a directly dependent certified specialization is
-        # retained in this display. The citation and both ProofSteps survive.
-        if (step.rule is ProofRule.GIVEN
-                and isinstance(statement, Relation)
-                and model.step_citation_numbers[index]):
-            from phase165_r57_r8_eta_specialization import _is_generic_eta_group_relation
-            from phase165_r57_r20_general_specialization import specialize_typed_statement
-            if (_is_generic_eta_group_relation(statement)
+                if specialization:
+                    connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
+                    prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
+                    for definition in definitions:
+                        definition_index = locate_step(definition)
+                        if definition_index is not None and definition_index not in protected_indices:
+                            covered_definition_indices.add(representatives[definition_index])
+                if sources:
+                    connector = "より, " if len(step.premises) == 1 else "を用いて, "
+                    prefix = ", ".join(f"[R{number}]" for number in sources) + connector
+            prefix += (project_zero_reason(step) or project_equality_reason(step)
+                       or project_generator_order_reason(step) or "")
+            sentence = zero_sentences.get(index)
+        else:
+            # The symbolic circle theorem belongs in Reference; the proof uses
+            # its certified integer specialization and must not lose i > 1.
+            if (isinstance(statement, TodaPrimaryGroupZeroStatement)
+                    and statement.group.sphere_dimension == 1
+                    and isinstance(statement.group.group_dimension, ScalarSymbol)):
+                continue
+            # A cited symbolic diagonal GIVEN is the Reference's general schema.
+            # Only its concrete proof specializations belong in the proof body.
+            if (step.rule is ProofRule.GIVEN
+                    and isinstance(statement, Relation)
+                    and isinstance(statement.lhs, TodaPrimaryGroup)
+                    and isinstance(statement.lhs.group_dimension, ScalarSymbol)
+                    and statement.lhs.group_dimension == statement.lhs.sphere_dimension
                     and any(
-                        derived_index not in suppressed_body_indices
-                        and derived_index != index
-                        and derived.rule is ProofRule.INFERENCE
-                        and isinstance(derived.conclusion, Relation)
-                        and any(locate_step(parent) == index
-                                for parent in derived.premises)
-                        and specialize_typed_statement(
-                            statement, derived.conclusion
-                        ) is not None
-                        for derived_index in order
-                        for derived in (model.steps[derived_index],)
+                        citation.number in model.step_citation_numbers[index]
+                        and any(r"\pi_{n}^{n}" in body for body in citation.statement_bodies)
+                        for citation in model.citations
                     )):
                 continue
-        # Only verbalize the certified stable-eta normalization already
-        # represented by this step's source relation and cited definition.
-        transition = (
-        None
-        if stable_chain_display is not None and index == stable_chain_display.root_index
-        else project_stable_eta_notation_transition(model, index)
-    )
-        if transition is not None:
-            lines.extend((transition, ""))
-        body_line = body_by_step.get(index)
-        sentence = concise_delta_sentences.get(index)
-        if sentence is None:
-            sentence = typed_sentence(step.conclusion, step)
-        # -g=g in a verified order-two cyclic target; remove the redundant
-        # sign only when its exact typed group structure is already proved.
-        from toda_rules import TodaDeltaImageUpToSignStatement
-        if isinstance(statement, TodaDeltaImageUpToSignStatement):
-            from homotopy_groups import FiniteCyclicGroup
-            target_order_two = any(
-                isinstance(candidate.conclusion, Relation)
-                and candidate.conclusion.relation_type is RelationType.EQUALITY
-                and candidate.conclusion.lhs == statement.map.target_group
-                and isinstance(candidate.conclusion.rhs, FiniteCyclicGroup)
-                and candidate.conclusion.rhs.order == 2
-                and candidate.conclusion.rhs.generator == statement.positive_value
-                for candidate in model.steps
-            )
-            if target_order_two:
-                from toda_proof_narrative_renderer import render_toda_expression_latex
-                lhs = render_toda_expression_latex(statement.element)
-                rhs = render_toda_expression_latex(statement.positive_value)
-                sentence = rf"$\Delta({lhs})={rhs}$."
-        if index not in protected_indices:
-            from phase174_r3_r6_r3_common_narrative.projection import (
-                project_verified_cyclic_extension_reason,
-            )
-            extension_reason = project_verified_cyclic_extension_reason(
-                step.conclusion, step,
-            )
-            if extension_reason is not None:
-                sentence = extension_reason
-        cited_equality_start = len(lines)
-        if sentence is not None:
-            # The certified kernel step already consumes the suppressed
-            # exactness equality and a concrete Delta image. Compose only
-            # the displayed equality, without re-running a proof rule.
-            if (isinstance(statement, SuspensionKernelFreeCyclicStatement)
-                    and any(
-                        isinstance(parent.conclusion, EHPImageEqualsKernelStatement)
-                        and locate_step(parent) in suppressed_body_indices
-                        for parent in step.premises
-                    )):
-                generator = element_tex(statement.kernel_group.generator)
-                if generator is not None:
-                    sentence = (
-                        rf"完全性より, $\ker E=\operatorname{{Im}}\Delta="
-                        rf"\mathbb{{Z}}\{{{generator}\}}$."
-                    )
-            numbers = model.step_citation_numbers[index]
-            tags = ", ".join(f"[R{number}]" for number in numbers)
-            if tags and step.rule is ProofRule.GIVEN:
-                sentence = f"{tags}より, " + sentence
-            elif step.rule is ProofRule.INFERENCE:
-                sourced_numbers = project_toda45_specialization_citation_numbers(
-                    model, index
+            # R3Z: general higher-eta clauses belong to Reference, not the proof body.
+            # Hide one only when a directly dependent certified specialization is
+            # retained in this display. The citation and both ProofSteps survive.
+            if (step.rule is ProofRule.GIVEN
+                    and isinstance(statement, Relation)
+                    and model.step_citation_numbers[index]):
+                from phase165_r57_r8_eta_specialization import _is_generic_eta_group_relation
+                from phase165_r57_r20_general_specialization import specialize_typed_statement
+                if (_is_generic_eta_group_relation(statement)
+                        and any(
+                            derived_index not in suppressed_body_indices
+                            and derived_index != index
+                            and derived.rule is ProofRule.INFERENCE
+                            and isinstance(derived.conclusion, Relation)
+                            and any(locate_step(parent) == index
+                                    for parent in derived.premises)
+                            and specialize_typed_statement(
+                                statement, derived.conclusion
+                            ) is not None
+                            for derived_index in order
+                            for derived in (model.steps[derived_index],)
+                        )):
+                    continue
+            # Only verbalize the certified stable-eta normalization already
+            # represented by this step's source relation and cited definition.
+            transition = (
+            None
+            if stable_chain_display is not None and index == stable_chain_display.root_index
+            else project_stable_eta_notation_transition(model, index)
+        )
+            if transition is not None:
+                lines.extend((transition, ""))
+            sentence = concise_delta_sentences.get(index)
+            if sentence is None:
+                sentence = typed_sentence(step.conclusion, step)
+            # -g=g in a verified order-two cyclic target; remove the redundant
+            # sign only when its exact typed group structure is already proved.
+            from toda_rules import TodaDeltaImageUpToSignStatement
+            if isinstance(statement, TodaDeltaImageUpToSignStatement):
+                from homotopy_groups import FiniteCyclicGroup
+                target_order_two = any(
+                    isinstance(candidate.conclusion, Relation)
+                    and candidate.conclusion.relation_type is RelationType.EQUALITY
+                    and candidate.conclusion.lhs == statement.map.target_group
+                    and isinstance(candidate.conclusion.rhs, FiniteCyclicGroup)
+                    and candidate.conclusion.rhs.order == 2
+                    and candidate.conclusion.rhs.generator == statement.positive_value
+                    for candidate in model.steps
                 )
-                if sourced_numbers:
-                    source_tags = ", ".join(
-                        f"[R{number}]" for number in sourced_numbers
-                    )
-                    sentence = f"{source_tags}を " + sentence
-                else:
-                    source_numbers = (project_specialization_citation_numbers(model, step)
-                                      or project_compact_reason_citation_numbers(
-                                          model, step, locate_step=locate_step))
-                    if source_numbers:
-                        source_tags = ", ".join(f"[R{number}]" for number in source_numbers)
-                        sentence = f"{source_tags}より, " + sentence
-            from homotopy_groups import TodaSuspensionIsomorphismStatement
-            if (isinstance(statement, TodaSuspensionIsomorphismStatement)
-                    and step.rule is ProofRule.INFERENCE
-                    and any(
-                        isinstance(parent.conclusion, GeneratorSuspension)
-                        and parent.conclusion.map == statement.map
-                        for parent in step.premises
-                    )):
-                sentence = "これより, " + sentence
-            # Cite the actual Proposition 4.4 GIVEN ancestor of a
-            # proved injective map; no rule-name or locator guessing.
-            from phase165_r14_r6_generic_iso import MapInjective
-            from phase165_r52_r27_r5_literature import TodaProp44UniversalStatement
-            if step.rule is ProofRule.INFERENCE and isinstance(statement, MapInjective):
-                prop44_numbers = direct_premise_citation_numbers(
-                    model, step, locate_step=locate_step, given_type=TodaProp44UniversalStatement
+                if target_order_two:
+                    from toda_proof_narrative_renderer import render_toda_expression_latex
+                    lhs = render_toda_expression_latex(statement.element)
+                    rhs = render_toda_expression_latex(statement.positive_value)
+                    sentence = rf"$\Delta({lhs})={rhs}$."
+            if index not in protected_indices:
+                from phase174_r3_r6_r3_common_narrative.projection import (
+                    project_verified_cyclic_extension_reason,
                 )
-                if prop44_numbers:
-                    prop44_tags = ", ".join(f"[R{number}]" for number in prop44_numbers)
-                    if prop44_tags not in sentence:
-                        sentence = f"{prop44_tags}より, " + sentence
-            if sentence.endswith("である."):
-                sentence = sentence[:-4] + "."
-            elif sentence.endswith("が成り立つ."):
-                sentence = sentence[:-6] + "."
-            lines.extend((sentence, ""))
-        elif body_line is not None:
-            tags = ", ".join(f"[R{number}]" for number in body_line.citation_numbers)
-            if body_line.role == "given":
-                prefix = f"{tags}より, " if tags else "前提として, "
-            elif body_line.role == "root":
-                prefix = f"{tags}を用いて, " if tags else "以上より, "
-            else:
-                if tags:
-                    # Treat a cited inference as a direct reading only when
-                    # its actual GIVEN premise owns the very same citation.
+                extension_reason = project_verified_cyclic_extension_reason(
+                    step.conclusion, step,
+                )
+                if extension_reason is not None:
+                    sentence = extension_reason
+            cited_equality_start = len(lines)
+            if sentence is not None:
+                # The certified kernel step already consumes the suppressed
+                # exactness equality and a concrete Delta image. Compose only
+                # the displayed equality, without re-running a proof rule.
+                if (isinstance(statement, SuspensionKernelFreeCyclicStatement)
+                        and any(
+                            isinstance(parent.conclusion, EHPImageEqualsKernelStatement)
+                            and locate_step(parent) in suppressed_body_indices
+                            for parent in step.premises
+                        )):
+                    generator = element_tex(statement.kernel_group.generator)
+                    if generator is not None:
+                        sentence = (
+                            rf"完全性より, $\ker E=\operatorname{{Im}}\Delta="
+                            rf"\mathbb{{Z}}\{{{generator}\}}$."
+                        )
+                if tags and step.rule is ProofRule.GIVEN:
+                    prefix = f"{tags}より, "
+                elif step.rule is ProofRule.INFERENCE:
+                    sourced_numbers = project_toda45_specialization_citation_numbers(
+                        model, index
+                    )
+                    if sourced_numbers:
+                        source_tags = ", ".join(
+                            f"[R{number}]" for number in sourced_numbers
+                        )
+                        prefix = f"{source_tags}を "
+                    else:
+                        source_numbers = (project_specialization_citation_numbers(model, step)
+                                          or project_compact_reason_citation_numbers(
+                                              model, step, locate_step=locate_step))
+                        if source_numbers:
+                            source_tags = ", ".join(f"[R{number}]" for number in source_numbers)
+                            prefix = f"{source_tags}より, "
+                from homotopy_groups import TodaSuspensionIsomorphismStatement
+                if (isinstance(statement, TodaSuspensionIsomorphismStatement)
+                        and step.rule is ProofRule.INFERENCE
+                        and any(
+                            isinstance(parent.conclusion, GeneratorSuspension)
+                            and parent.conclusion.map == statement.map
+                            for parent in step.premises
+                        )):
+                    prefix = "これより, " + prefix
+                # Cite the actual Proposition 4.4 GIVEN ancestor of a
+                # proved injective map; no rule-name or locator guessing.
+                from phase165_r14_r6_generic_iso import MapInjective
+                from phase165_r52_r27_r5_literature import TodaProp44UniversalStatement
+                if step.rule is ProofRule.INFERENCE and isinstance(statement, MapInjective):
+                    prop44_numbers = direct_premise_citation_numbers(
+                        model, step, locate_step=locate_step, given_type=TodaProp44UniversalStatement
+                    )
+                    if prop44_numbers:
+                        prop44_tags = ", ".join(f"[R{number}]" for number in prop44_numbers)
+                        if prop44_tags not in prefix + sentence:
+                            prefix = f"{prop44_tags}より, " + prefix
+                if sentence.endswith("である."):
+                    sentence = sentence[:-4] + "."
+                elif sentence.endswith("が成り立つ."):
+                    sentence = sentence[:-6] + "."
+            elif body_line is not None:
+                if body_line.role == "given":
+                    prefix = f"{tags}より, " if tags else "前提として, "
+                elif body_line.role == "root":
+                    prefix = f"{tags}を用いて, " if tags else "以上より, "
+                elif tags:
+                    # Direct reading requires the actual single GIVEN premise.
                     matching_direct_given = (
                         step.rule is ProofRule.INFERENCE
                         and len(step.premises) == 1
@@ -773,26 +749,29 @@ def render_model_backed_narrative_markdown(
                         and direct_premise_citation_numbers(model, step, locate_step=locate_step)
                             == tuple(body_line.citation_numbers)
                     )
-                    if matching_direct_given:
-                        prefix = f"{tags}より, "
-                    else:
-                        prefix = f"{tags}を用いて, "
+                    prefix = f"{tags}より, " if matching_direct_given else f"{tags}を用いて, "
                 else:
                     sources = direct_given_premise_citation_numbers(step)
-                    prefix = (
-                        ", ".join(f"[R{number}]" for number in sources) + "より, "
-                        if sources else ""
+                    prefix = (", ".join(f"[R{number}]" for number in sources) + "より, "
+                              if sources else "")
+                if isinstance(step.conclusion, TodaProp42ExactnessStatement) and not tags:
+                    # Cite the actual universal Proposition 4.2 direct GIVEN premise.
+                    source_numbers = direct_premise_citation_numbers(
+                        model, step, locate_step=locate_step, given_type=TodaProp42GeneralExactnessStatement
                     )
-            statement_latex = body_line.statement_latex
-            projected = project_bound_step_sentence(step, statement_latex)
-            if isinstance(step.conclusion, TodaProp42ExactnessStatement) and not tags:
-                # Cite the actual universal Proposition 4.2 direct GIVEN premise.
-                source_numbers = direct_premise_citation_numbers(
-                    model, step, locate_step=locate_step, given_type=TodaProp42GeneralExactnessStatement
-                )
-                if source_numbers:
-                    prefix = ", ".join(f"[R{number}]" for number in source_numbers) + "より, "
-            lines.extend((prefix + (projected or f"${statement_latex}$."), ""))
+                    if source_numbers:
+                        prefix = ", ".join(f"[R{number}]" for number in source_numbers) + "より, "
+        # All completed, retained steps use the same bound projection and
+        # emission; the preceding policies supply only sentence candidates.
+        if sentence is None:
+            projected = (project_bound_step_sentence(
+                step, body_line.statement_latex, typed_arrow=scoped,
+            ) if body_line is not None else None)
+            fallback = (statement + "." if scoped and isinstance(statement, str)
+                        else f"${body_line.statement_latex}$." if body_line is not None else None)
+            sentence = projected if projected is not None and (scoped or projected) else fallback
+        if sentence is not None:
+            lines.extend((prefix + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
             from phase177_r17r5_duplicate_cited_equality.projection import (
