@@ -87,8 +87,8 @@ def project_bound_step_sentence(step, latex: str, *, typed_arrow=False) -> str |
             or project_proven_map_property(step, latex, typed_arrow=typed_arrow))
 
 
-def direct_premise_citation_numbers(model, step, *, locate_step=None) -> tuple[int, ...]:
-    """Bind direct GIVEN citations in recorded order, never by conclusion alone.
+def direct_premise_citation_numbers(model, step, *, locate_step=None, given_type=object) -> tuple[int, ...]:
+    """Bind direct GIVEN citations in recorded order, optionally by source type.
 
     The default is exact identity. A caller of the historical display API may
     supply its identity-first, unique-equal locator. No ancestor is a direct
@@ -100,7 +100,8 @@ def direct_premise_citation_numbers(model, step, *, locate_step=None) -> tuple[i
         return ()
     if locate_step is None:
         locate_step = narrative_step_locator(model.steps)
-    direct = {locate_step(parent) for parent in step.premises if parent.rule is ProofRule.GIVEN}
+    direct = {locate_step(parent) for parent in step.premises
+              if parent.rule is ProofRule.GIVEN and isinstance(parent.conclusion, given_type)}
     return tuple(dict.fromkeys(
         number for index in sorted(direct - {None})
         for number in model.step_citation_numbers[index]

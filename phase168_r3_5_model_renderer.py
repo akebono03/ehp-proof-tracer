@@ -106,26 +106,6 @@ def render_model_backed_narrative_markdown(
     legacy = isinstance(result, PartialProofResult)
     locate_step = None if incomplete else narrative_step_locator(model.steps, allow_equal=legacy)
 
-    def cited_general_ancestor_numbers(step, given_type=object):
-        """Return only registered citations of typed GIVEN proof ancestors."""
-        numbers = []
-        visited = set()
-        pending = [step]
-        while pending:
-            ancestor = pending.pop()
-            if id(ancestor) in visited:
-                continue
-            visited.add(id(ancestor))
-            if ancestor.rule is ProofRule.GIVEN and isinstance(ancestor.conclusion, given_type):
-                source_index = locate_step(ancestor)
-                if source_index is not None:
-                    for number in model.step_citation_numbers[source_index]:
-                        if number not in numbers:
-                            numbers.append(number)
-            pending.extend(ancestor.premises)
-        return tuple(numbers)
-
-
     def direct_given_premise_citation_numbers(step):
         """Use citations of an existing direct GIVEN premise, without replaying a rule.
 
@@ -263,8 +243,9 @@ def render_model_backed_narrative_markdown(
             for step_index in chain.step_indices
             for number in (
                 model.step_citation_numbers[step_index]
-                + cited_general_ancestor_numbers(
-                    model.steps[step_index], TodaProp42GeneralExactnessStatement
+                + direct_premise_citation_numbers(
+                    model, model.steps[step_index], locate_step=locate_step,
+                    given_type=TodaProp42GeneralExactnessStatement
                 )
             )
         ))
@@ -763,8 +744,8 @@ def render_model_backed_narrative_markdown(
             from phase165_r14_r6_generic_iso import MapInjective
             from phase165_r52_r27_r5_literature import TodaProp44UniversalStatement
             if step.rule is ProofRule.INFERENCE and isinstance(statement, MapInjective):
-                prop44_numbers = cited_general_ancestor_numbers(
-                    step, TodaProp44UniversalStatement
+                prop44_numbers = direct_premise_citation_numbers(
+                    model, step, locate_step=locate_step, given_type=TodaProp44UniversalStatement
                 )
                 if prop44_numbers:
                     prop44_tags = ", ".join(f"[R{number}]" for number in prop44_numbers)
@@ -808,8 +789,8 @@ def render_model_backed_narrative_markdown(
                 # An individual certified EHP window is sourced by the
                 # actual universal Proposition 4.2 GIVEN proof ancestor.
                 if not tags:
-                    source_numbers = cited_general_ancestor_numbers(
-                        step, TodaProp42GeneralExactnessStatement
+                    source_numbers = direct_premise_citation_numbers(
+                        model, step, locate_step=locate_step, given_type=TodaProp42GeneralExactnessStatement
                     )
                     if source_numbers:
                         prefix = ", ".join(
