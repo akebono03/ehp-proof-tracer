@@ -223,23 +223,10 @@ def render_model_backed_narrative_markdown(
         )
         lines = ["使用する結果", ""]
 
-    from phase172_r5_prior_reference_display.projection import (
-        display_prior_reference_locator,
-    )
+    from phase168_r3_37c_reference_projection import project_reference_locator
+
     for citation in model.citations:
-        locator = citation.reference.locator or citation.reference.label
-        if scoped and locator == "LABEL lem:double-coset":
-            locator = "Lemma 1.1"
-        if group_complete:
-            displayed = display_prior_reference_locator(citation, model)
-            if displayed is not None:
-                locator = displayed
-            from phase174_r3_r6_r3_common_narrative.projection import (
-                display_cited_nu_family_locator,
-            )
-            family_locator = display_cited_nu_family_locator(citation, model)
-            if family_locator is not None:
-                locator = family_locator
+        locator = project_reference_locator(citation, model, completed=not incomplete)
         lines.append(f"**[R{citation.number}] {locator}.**")
         lines.append("")
         for sentence in citation.statement_bodies:

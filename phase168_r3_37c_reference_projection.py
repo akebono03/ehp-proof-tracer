@@ -304,6 +304,48 @@ def _project_certified_general_reference_body(assertion: object, registry: objec
         )
     return None
 
+def project_reference_locator(citation, model, *, completed: bool) -> str:
+    """Display a verified citation heading without changing source identity.
+
+    Incomplete records retain their raw heading. For completed proofs, apply
+    the existing typed DB and family projections and the reviewed source alias.
+    The caller supplies the validated model; no lookup or rule replay occurs.
+    """
+    locator = citation.reference.locator or citation.reference.label
+    if not completed:
+        return locator
+
+    from phase172_r5_prior_reference_display.projection import display_prior_reference_locator
+    from phase174_r3_r6_r3_common_narrative.projection import display_cited_nu_family_locator
+
+    displayed = display_prior_reference_locator(citation, model)
+    family = display_cited_nu_family_locator(citation, model)
+    if family is not None:
+        return family
+    if displayed is not None:
+        return displayed
+
+    if (locator == "LABEL lem:double-coset"
+            and "phase182:typed:toda:tex:ch1:0004" in citation.assertion_ids
+            and citation.reference_ids):
+        from phase182_lemma52_double import Toda11CosetSchema
+        from proof import ProofRule
+
+        for index in citation.step_indices:
+            if type(index) is not int or not 0 <= index < len(model.steps):
+                continue
+            step = model.steps[index]
+            reference = getattr(step.inference_rule, "literature_reference", None)
+            if (step.rule is ProofRule.GIVEN and not step.premises
+                    and type(step.conclusion) is Toda11CosetSchema
+                    and step.conclusion == Toda11CosetSchema()
+                    and getattr(reference, "locator", None) == locator
+                    and index < len(model.step_citation_numbers)
+                    and citation.number in model.step_citation_numbers[index]):
+                return "Lemma 1.1"
+    return locator
+
+
 def project_step_rule_reference(step, *, source_scope=None):
     """Project attached rule metadata under the current source policy.
 
