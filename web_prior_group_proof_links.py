@@ -14,6 +14,7 @@ from phase168_r3_3_proof_narrative_model import (
     ProofNarrativeModel,
     root_ancestor_step_indices,
 )
+from phase168_r3_12_body_binding import validate_narrative_model
 from phase169_r10e4_ordered_db_prior.db_prior import (
     group_coordinates,
     verified_db_step,
@@ -41,7 +42,8 @@ def project_prior_group_proof_links(
 
     Catalog membership records historical completion; the destination must
     still be searched and verified through the ordinary Web route when opened.
-    Citation reference equality checks ownership, never parses display text.
+    Shared structural validation is not DB authentication. Malformed citation
+    bindings fail closed before any navigation-specific source checks.
     """
     if not is_group_proof_result(result):
         raise TypeError("result must be PartialProofResult or a single-group ProofResult")
@@ -55,39 +57,41 @@ def project_prior_group_proof_links(
             or result.abstract_structure is not None
             or model.abstract_structure is not None):
         return ()
-    if (model.target != result.target
+    try:
+        roots, _ = validate_narrative_model(result, model)
+    except (TypeError, ValueError, KeyError):
+        return ()
+    if len(roots) != 1:
+        return ()
+    root = roots[0]
+    # Legacy body models permit value-based display compatibility. Navigation
+    # requires the exact recorded steps and a matching target and conclusion.
+    if isinstance(result, PartialProofResult) and (
+            model.target != result.target
             or len(model.steps) != len(result.proven_steps)
             or any(a is not b for a, b in zip(model.steps, result.proven_steps))
-            or len(model.step_citation_numbers) != len(model.steps)):
-        return ()
-    root = model.root_index
-    if type(root) is not int or not 0 <= root < len(model.steps):
-        return ()
-    if isinstance(result, ProofResult) and model.steps[root] is not result.roots[0]:
-        return ()
-    if model.steps[root].conclusion != result.conclusion:
+            or model.steps[root].conclusion != result.conclusion):
         return ()
     target = group_coordinates(result.conclusion)
     if target != (result.target.sphere_dimension,
                   result.target.group_dimension - result.target.sphere_dimension):
         return ()
     try:
-        scope = root_ancestor_step_indices(model.steps, root)
+        scope = root_ancestor_step_indices(
+            model.steps, root, allow_equal=isinstance(result, PartialProofResult),
+        )
     except ValueError:
         return ()
-    numbers = tuple(citation.number for citation in model.citations)
-    if (any(type(number) is not int for number in numbers)
-            or numbers != tuple(range(1, len(numbers) + 1))):
+    # Navigation anchors retain the original ordered numbering contract.
+    if tuple(citation.number for citation in model.citations) != tuple(range(1, len(model.citations) + 1)):
         return ()
     links = []
     for citation in model.citations:
         indices = citation.step_indices
-        if (not indices or any(type(index) is not int or index not in scope
-                               for index in indices)
-                or len(set(indices)) != len(indices)):
+        if not indices or any(index not in scope for index in indices):
             continue
         for index in indices:
-            if index == root or citation.number not in model.step_citation_numbers[index]:
+            if index == root:
                 continue
             step = model.steps[index]
             coord = group_coordinates(step.conclusion)

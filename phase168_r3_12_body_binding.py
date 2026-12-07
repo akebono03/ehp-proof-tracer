@@ -38,7 +38,7 @@ def validate_narrative_model(
     """
     from statement_proof_scope import StatementProofScope
     from phase165_r52_partial_proof import normalize_proof_result
-    from phase168_r3_3_proof_narrative_model import scoped_narrative_indices
+    from phase168_r3_3_proof_narrative_model import narrative_step_indices
 
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError("model must be ProofNarrativeModel")
@@ -62,12 +62,8 @@ def validate_narrative_model(
                           else "native model must retain exact proof identities")
         if len(model.steps) != len(expected) or any(a is not b for a, b in zip(model.steps, expected)):
             raise ValueError(identity_error)
-        positions = {id(step): i for i, step in enumerate(expected)}
-        roots = tuple(positions[id(root)] for root in common.roots)
-        hypotheses = tuple(positions[id(step)] for step in common.hypothesis_steps)
+        roots, hypotheses = narrative_step_indices(common, expected)
         if scoped:
-            if scoped_narrative_indices(common, expected) != (roots, hypotheses):
-                raise ValueError("scoped narrative indices differ from common result")
             # Keep the current complete-scope publication contract. A model
             # agreeing with a malformed scoped result must not bypass it.
             if (common.status is not ProofSearchStatus.COMPLETE

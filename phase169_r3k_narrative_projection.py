@@ -66,18 +66,43 @@ def project_exactness_sentence(step, latex: str) -> str | None:
     return None
 
 
-def direct_premise_citation_numbers(model, step) -> tuple[int, ...]:
-    """Only exact direct GIVEN premises own these source numbers.
+def project_bound_step_sentence(step, latex: str, *, typed_arrow=False) -> str | None:
+    """Project a bound statement without replacing its mathematical notation.
 
-    The caller supplies a validated Narrative Model. Ancestors of a derived
-    premise are not citations of the current inference.
+    The body formatter has already chosen the formula. Only reuse a finite
+    claim sentence when its typed formatter agrees with that formula. Keep
+    quantified and conditional formulae intact. The historical typed_arrow
+    option is a notation policy, not evidence of a map property.
     """
+    if not isinstance(latex, str) or not latex:
+        return None
+    if r'\Longrightarrow' in latex or r'\forall' in latex:
+        return None
+    from phase179_r18_common_finite_order_renderer.projection import (
+        finite_statement_latex, finite_statement_sentence,
+    )
+    if finite_statement_latex(step.conclusion) == latex:
+        return finite_statement_sentence(step.conclusion, step)
+    return (project_exactness_sentence(step, latex)
+            or project_proven_map_property(step, latex, typed_arrow=typed_arrow))
+
+
+def direct_premise_citation_numbers(model, step, *, locate_step=None) -> tuple[int, ...]:
+    """Bind direct GIVEN citations in recorded order, never by conclusion alone.
+
+    The default is exact identity. A caller of the historical display API may
+    supply its identity-first, unique-equal locator. No ancestor is a direct
+    citation and no source is authenticated by this projection.
+    """
+    from phase168_r3_3_proof_narrative_model import narrative_step_locator
+
     if step.rule is not ProofRule.INFERENCE:
         return ()
-    direct = {id(parent) for parent in step.premises if parent.rule is ProofRule.GIVEN}
+    if locate_step is None:
+        locate_step = narrative_step_locator(model.steps)
+    direct = {locate_step(parent) for parent in step.premises if parent.rule is ProofRule.GIVEN}
     return tuple(dict.fromkeys(
-        number for index, candidate in enumerate(model.steps)
-        if id(candidate) in direct
+        number for index in sorted(direct - {None})
         for number in model.step_citation_numbers[index]
     ))
 

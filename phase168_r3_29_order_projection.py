@@ -22,6 +22,7 @@ class NarrativeOrderEntry:
 def project_narrative_order(
     model: ProofNarrativeModel,
     suppressed_exactness: frozenset[int] | set[int] = frozenset(),
+    *, allow_equal: bool = True,
 ) -> tuple[NarrativeOrderEntry, ...]:
     """Order proven steps without reversing a ProofStep premise dependency.
 
@@ -32,6 +33,7 @@ def project_narrative_order(
     A stable topological order keeps unrelated steps in their original order.
     """
     from heapq import heappop, heappush
+    from phase168_r3_3_proof_narrative_model import narrative_step_locator
 
     from expression import IteratedSuspension
     from homotopy_groups import (
@@ -53,14 +55,13 @@ def project_narrative_order(
     successors = [set() for _ in range(total)]
     predecessors = [set() for _ in range(total)]
 
+    locate_step = narrative_step_locator(model.steps, allow_equal=allow_equal)
+
     def locate(premise):
-        for candidate_index, candidate in enumerate(model.steps):
-            if candidate is premise:
-                return candidate_index
-        for candidate_index, candidate in enumerate(model.steps):
-            if candidate == premise:
-                return candidate_index
-        raise ValueError("Proof Tree premise is missing from narrative model")
+        index = locate_step(premise)
+        if index is None:
+            raise ValueError("Proof Tree premise is missing from narrative model")
+        return index
 
     def precedes_or_equals(start, destination):
         pending = [start]
@@ -126,7 +127,7 @@ def project_narrative_order(
                 and relation_step.conclusion.lhs == iso.map.target_group
                 and isinstance(relation_step.conclusion.rhs, FiniteCyclicGroup)
                 and isinstance(relation_step.conclusion.rhs.generator, IteratedSuspension)
-                and any(parent is iso_step or parent == iso_step
+                and any(locate(parent) == iso_index
                         for parent in relation_step.premises)
                 and any(isinstance(parent.conclusion, Relation)
                         and parent.conclusion.lhs == iso.map.source_group

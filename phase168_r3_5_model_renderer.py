@@ -78,7 +78,11 @@ def render_model_backed_narrative_markdown(
     from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
     from phase165_r12_r21_eta_generator_chain import _eta_pair
     from phase168_r3_29_order_projection import project_narrative_order
-    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+    from phase169_r3k_narrative_projection import project_bound_step_sentence
+    from phase168_r3_3_proof_narrative_model import (
+        narrative_step_locator, root_ancestor_step_indices,
+    )
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
     from phase168_r3_26_exactness_projection import project_exactness_chains
     from phase168_r3_27_typed_statement_projection import (
         group_tex, element_tex, typed_sentence, toda45_specialization_evidence,
@@ -96,8 +100,12 @@ def render_model_backed_narrative_markdown(
         raise TypeError("model must be ProofNarrativeModel")
     body_lines = build_narrative_body_lines(result, model)
     body_by_step = {line.step_index: line for line in body_lines}
+    incomplete = not scoped and result.status is not ProofSearchStatus.COMPLETE
+    group_complete = not incomplete and not scoped
+    legacy = isinstance(result, PartialProofResult)
+    locate_step = None if incomplete else narrative_step_locator(model.steps, allow_equal=legacy)
 
-    def cited_general_ancestor_numbers(step, given_type):
+    def cited_general_ancestor_numbers(step, given_type=object):
         """Return only registered citations of typed GIVEN proof ancestors."""
         numbers = []
         visited = set()
@@ -108,12 +116,11 @@ def render_model_backed_narrative_markdown(
                 continue
             visited.add(id(ancestor))
             if ancestor.rule is ProofRule.GIVEN and isinstance(ancestor.conclusion, given_type):
-                for source_index, candidate in enumerate(model.steps):
-                    if candidate == ancestor:
-                        for number in model.step_citation_numbers[source_index]:
-                            if number not in numbers:
-                                numbers.append(number)
-                        break
+                source_index = locate_step(ancestor)
+                if source_index is not None:
+                    for number in model.step_citation_numbers[source_index]:
+                        if number not in numbers:
+                            numbers.append(number)
             pending.extend(ancestor.premises)
         return tuple(numbers)
 
@@ -151,46 +158,32 @@ def render_model_backed_narrative_markdown(
         )
         if not (is_direct_relation or is_typed_zero or is_cited_typed_statement):
             return ()
-        return tuple(dict.fromkeys(
-            number
-            for source_index, candidate in enumerate(model.steps)
-            if candidate is given_step or (not scoped and candidate == given_step)
-            for number in model.step_citation_numbers[source_index]
-        ))
+        return direct_premise_citation_numbers(model, step, locate_step=locate_step)
 
     def single_source_ancestor_numbers(step):
         """Cite only a unique verified GIVEN ancestor, not every tree source."""
-        sources = set()
-        pending = [step]
-        seen = set()
-        while pending:
-            ancestor = pending.pop()
-            if id(ancestor) in seen:
-                continue
-            seen.add(id(ancestor))
-            if ancestor.rule is ProofRule.GIVEN:
-                for idx, candidate in enumerate(model.steps):
-                    if candidate is ancestor or (not scoped and candidate == ancestor):
-                        sources.update(model.step_citation_numbers[idx])
-                        break
-            pending.extend(ancestor.premises)
-        return tuple(sorted(sources)) if len(sources) == 1 else ()
-
-    if not scoped and model.abstract_structure is not result.abstract_structure:
-        raise ValueError("Narrative Model abstract certificate must match searched result")
-    incomplete = not scoped and result.status is not ProofSearchStatus.COMPLETE
-    group_complete = not incomplete and not scoped
-    if incomplete and (
-        model.status is not result.status
-        or model.target != result.target
-        or model.open_goals != result.open_goals
-        or model.diagnostics != result.diagnostics
-    ):
-        raise ValueError("narrative model partial state must match searched result")
+        sources = cited_general_ancestor_numbers(step)
+        return sources if len(sources) == 1 else ()
+    # Native metadata was validated by build_narrative_body_lines.
+    # The historical manual model API still needs these publication checks.
+    if legacy:
+        if model.abstract_structure is not result.abstract_structure:
+            raise ValueError("Narrative Model abstract certificate must match searched result")
+        if incomplete and (
+            model.status is not result.status
+            or model.target != result.target
+            or model.open_goals != result.open_goals
+            or model.diagnostics != result.diagnostics
+        ):
+            raise ValueError("narrative model partial state must match searched result")
+    if not incomplete:
+        roots = model.root_indices or (model.root_index,)
+        protected_indices = frozenset(roots + model.hypothesis_indices)
+        root_scope = frozenset().union(*(root_ancestor_step_indices(
+            model.steps, i, allow_equal=legacy,
+        ) for i in roots))
 
     if scoped:
-        root_scope = frozenset().union(*(root_ancestor_step_indices(model.steps, i)
-                                         for i in model.root_indices))
         chains = ()
         from phase168_r3_29_order_projection import project_scoped_step_representatives
         representatives = project_scoped_step_representatives(model)
@@ -198,7 +191,7 @@ def render_model_backed_narrative_markdown(
         # A representative is emitted at its first equivalent occurrence;
         # all original indices and citation associations remain in the model.
         order = tuple(dict.fromkeys(representatives[entry.step_index]
-                                    for entry in project_narrative_order(model)
+                                    for entry in project_narrative_order(model, allow_equal=legacy)
                                     if entry.step_index in root_scope))
         from phase176_r3r55_equality_display_isolated.projection import (
             project_zero_transfer_chains, project_zero_reason,
@@ -219,7 +212,6 @@ def render_model_backed_narrative_markdown(
             raise ValueError("unsupported partial target group")
         lines = ["## 証明対象", "", f"${target_latex}$", "", "## 使用する結果", ""]
     else:
-        root_scope = root_ancestor_step_indices(model.steps, model.root_index)
         chains = tuple(
             chain for chain in project_exactness_chains(model)
             if all(index in root_scope for index in chain.step_indices)
@@ -227,28 +219,15 @@ def render_model_backed_narrative_markdown(
         suppressed_exactness = {index for chain in chains for index in chain.step_indices}
         order = tuple(
             entry.step_index
-            for entry in project_narrative_order(model, suppressed_exactness)
+            for entry in project_narrative_order(model, suppressed_exactness, allow_equal=legacy)
             if entry.step_index in root_scope
         )
         lines = ["使用する結果", ""]
 
-    from phase172_r5_prior_reference_display.projection import (
-        display_prior_reference_locator,
-    )
+    from phase168_r3_37c_reference_projection import project_reference_locator
+
     for citation in model.citations:
-        locator = citation.reference.locator or citation.reference.label
-        if scoped and locator == "LABEL lem:double-coset":
-            locator = "Lemma 1.1"
-        if group_complete:
-            displayed = display_prior_reference_locator(citation, model)
-            if displayed is not None:
-                locator = displayed
-            from phase174_r3_r6_r3_common_narrative.projection import (
-                display_cited_nu_family_locator,
-            )
-            family_locator = display_cited_nu_family_locator(citation, model)
-            if family_locator is not None:
-                locator = family_locator
+        locator = project_reference_locator(citation, model, completed=not incomplete)
         lines.append(f"**[R{citation.number}] {locator}.**")
         lines.append("")
         for sentence in citation.statement_bodies:
@@ -314,22 +293,16 @@ def render_model_backed_narrative_markdown(
         from phase165_r12_r13_kernel_image import SuspensionKernelFreeCyclicStatement
         from toda_rules import TodaDeltaImageFreeCyclicStatement
 
-        def unique_step_index(premise):
-            matches = [i for i, candidate in enumerate(model.steps) if candidate is premise]
-            if len(matches) == 1:
-                return matches[0]
-            if matches:
-                return None
-            matches = [i for i, candidate in enumerate(model.steps) if candidate == premise]
-            return matches[0] if len(matches) == 1 else None
+        consumers = [set() for _ in model.steps]
+        for consumer_index, consumer in enumerate(model.steps):
+            for parent in consumer.premises:
+                parent_index = locate_step(parent)
+                if parent_index is not None:
+                    consumers[parent_index].add(consumer_index)
 
         def only_consumed_by(candidate, consumer):
-            return sum(
-                any(parent is candidate or parent == candidate for parent in step.premises)
-                for step in model.steps
-            ) == 1 and any(
-                parent is candidate or parent == candidate for parent in consumer.premises
-            )
+            index = locate_step(candidate)
+            return index is not None and consumers[index] == {locate_step(consumer)}
 
         for later_index in order:
             consumer = model.steps[later_index]
@@ -351,10 +324,10 @@ def render_model_backed_narrative_markdown(
                         and conclusion.map == TodaSuspensionMap(
                             equality.window.middle_term, equality.window.target_term
                         )):
-                    earlier_index = unique_step_index(equality_step)
+                    earlier_index = locate_step(equality_step)
                     if (earlier_index is not None
                             and earlier_index in order
-                            and earlier_index != model.root_index
+                            and earlier_index not in protected_indices
                             and equality_step.rule is ProofRule.INFERENCE
                             and not model.step_citation_numbers[earlier_index]
                             and only_consumed_by(equality_step, consumer)):
@@ -385,10 +358,10 @@ def render_model_backed_narrative_markdown(
                         and transported.lhs == conclusion.lhs
                         and transported.rhs.order == conclusion.rhs.order
                         and transported.lhs == witness_step.conclusion.map.target_group):
-                    earlier_index = unique_step_index(transported_step)
+                    earlier_index = locate_step(transported_step)
                     if (earlier_index is not None
                             and earlier_index in order
-                            and earlier_index != model.root_index
+                            and earlier_index not in protected_indices
                             and not model.step_citation_numbers[earlier_index]
                             and only_consumed_by(transported_step, consumer)):
                         suppressed_body_indices.add(earlier_index)
@@ -427,9 +400,9 @@ def render_model_backed_narrative_markdown(
                                for parent in image_step.premises)):
                 continue
             for parent in image_step.premises:
-                parent_index = unique_step_index(parent)
+                parent_index = locate_step(parent)
                 if (parent_index is not None and parent_index in order
-                        and parent_index != model.root_index
+                        and parent_index not in protected_indices
                         and parent.rule is ProofRule.INFERENCE
                         and not model.step_citation_numbers[parent_index]
                         and only_consumed_by(parent, image_step)):
@@ -598,7 +571,7 @@ def render_model_backed_narrative_markdown(
                 continue
             # R18R1: prefer the checked finite-order sentence for accepted
             # steps. Other statements retain the existing display priority.
-            finite_sentence = None if scoped else finite_statement_sentence(statement, step)
+            finite_sentence = finite_statement_sentence(statement, step) if incomplete else None
             if isinstance(statement, str):
                 statement_text = statement
             elif finite_sentence is not None:
@@ -631,12 +604,11 @@ def render_model_backed_narrative_markdown(
                 source_prefix = ""
             if scoped:
                 from phase169_r3k_narrative_projection import (
-                    direct_premise_citation_numbers, project_exactness_sentence,
-                    project_proven_map_property, project_specialization_citation_numbers,
+                    project_specialization_citation_numbers,
                     project_generator_order_reason,
                 )
                 if not tags:
-                    sources = direct_premise_citation_numbers(model, step)
+                    sources = direct_premise_citation_numbers(model, step, locate_step=locate_step)
                     specialization = () if sources else project_specialization_citation_numbers(
                         model, step, zero_hidden if index in zero_sentences else frozenset(),
                     )
@@ -646,13 +618,9 @@ def render_model_backed_narrative_markdown(
                     if sources:
                         connector = "より, " if len(step.premises) == 1 else "を用いて, "
                         source_prefix = ", ".join(f"[R{number}]" for number in sources) + connector
-                projected = None
-                if body_line is not None:
-                    projected = project_exactness_sentence(step, body_line.statement_latex)
-                    if projected is None:
-                        projected = project_proven_map_property(
-                            step, body_line.statement_latex, typed_arrow=True,
-                        )
+                projected = (project_bound_step_sentence(
+                    step, body_line.statement_latex, typed_arrow=True,
+                ) if body_line is not None else None)
                 sentence = zero_sentences.get(index, projected if projected is not None
                                               else statement_text + ".")
                 reason = (project_zero_reason(step) or project_equality_reason(step)
@@ -694,7 +662,7 @@ def render_model_backed_narrative_markdown(
                         and derived_index != index
                         and derived.rule is ProofRule.INFERENCE
                         and isinstance(derived.conclusion, Relation)
-                        and any(parent is step or parent == step
+                        and any(locate_step(parent) == index
                                 for parent in derived.premises)
                         and specialize_typed_statement(
                             statement, derived.conclusion
@@ -735,7 +703,7 @@ def render_model_backed_narrative_markdown(
                 lhs = render_toda_expression_latex(statement.element)
                 rhs = render_toda_expression_latex(statement.positive_value)
                 sentence = rf"$\Delta({lhs})={rhs}$."
-        if index != model.root_index:
+        if index not in protected_indices:
             from phase174_r3_r6_r3_common_narrative.projection import (
                 project_verified_cyclic_extension_reason,
             )
@@ -752,7 +720,7 @@ def render_model_backed_narrative_markdown(
             if (isinstance(statement, SuspensionKernelFreeCyclicStatement)
                     and any(
                         isinstance(parent.conclusion, EHPImageEqualsKernelStatement)
-                        and unique_step_index(parent) in suppressed_body_indices
+                        and locate_step(parent) in suppressed_body_indices
                         for parent in step.premises
                     )):
                 generator = element_tex(statement.kernel_group.generator)
@@ -837,12 +805,8 @@ def render_model_backed_narrative_markdown(
                         step.rule is ProofRule.INFERENCE
                         and len(step.premises) == 1
                         and step.premises[0].rule is ProofRule.GIVEN
-                        and any(
-                            (candidate is step.premises[0] or candidate == step.premises[0])
-                            and tuple(model.step_citation_numbers[source_index])
-                                == tuple(body_line.citation_numbers)
-                            for source_index, candidate in enumerate(model.steps)
-                        )
+                        and direct_premise_citation_numbers(model, step, locate_step=locate_step)
+                            == tuple(body_line.citation_numbers)
                     )
                     if matching_direct_given:
                         prefix = f"{tags}より, "
@@ -855,6 +819,7 @@ def render_model_backed_narrative_markdown(
                         if sources else ""
                     )
             statement_latex = body_line.statement_latex
+            projected = project_bound_step_sentence(step, statement_latex)
             if isinstance(step.conclusion, TodaProp42ExactnessStatement):
                 # An individual certified EHP window is sourced by the
                 # actual universal Proposition 4.2 GIVEN proof ancestor.
@@ -866,15 +831,11 @@ def render_model_backed_narrative_markdown(
                         prefix = ", ".join(
                             f"[R{number}]" for number in source_numbers
                         ) + "より, "
-                from phase169_r3k_narrative_projection import project_exactness_sentence
-                projected = project_exactness_sentence(step, statement_latex)
                 if projected is None:
                     statement_latex = statement_latex.replace(r" \text{ is exact}", "")
                     projected = f"${statement_latex}$ は完全."
                 lines.append(prefix + projected)
             else:
-                from phase169_r3k_narrative_projection import project_proven_map_property
-                projected = project_proven_map_property(step, statement_latex)
                 lines.append(f"{prefix}{projected}" if projected is not None
                              else f"{prefix}${statement_latex}$.")
             lines.append("")
