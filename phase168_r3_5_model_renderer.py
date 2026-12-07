@@ -74,11 +74,11 @@ def render_model_backed_narrative_markdown(
     from toda_rules import TodaProp42ExactnessStatement
     from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
     from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
     from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
-    from phase165_r12_r21_eta_generator_chain import _eta_pair
     from phase168_r3_29_order_projection import project_narrative_order
-    from phase169_r3k_narrative_projection import project_bound_step_sentence
+    from phase169_r3k_narrative_projection import (
+        project_bound_step_sentence, project_specialization_citation_numbers,
+    )
     from phase168_r3_3_proof_narrative_model import (
         narrative_step_locator, root_ancestor_step_indices,
     )
@@ -394,9 +394,7 @@ def render_model_backed_narrative_markdown(
                     or len(image_step.premises) != 2
                     or element_tex(image.source_generator) is None
                     or element_tex(image.target_generator) is None
-                    or not cited_general_ancestor_numbers(
-                        image_step, TodaEtaFamilyGeneralDefinition
-                    )
+                    or not project_specialization_citation_numbers(model, image_step)
                     or not all(isinstance(parent.conclusion, GeneratorSuspension)
                                for parent in image_step.premises)):
                 continue
@@ -748,28 +746,11 @@ def render_model_backed_narrative_markdown(
                     )
                     sentence = f"{source_tags}を " + sentence
                 else:
-                    eta_numbers = (
-                        cited_general_ancestor_numbers(step, TodaEtaFamilyGeneralDefinition)
-                        if ((isinstance(statement, GeneratorSuspension)
-                             and _eta_pair(statement) is not None)
-                            or (isinstance(statement, GeneratorImage)
-                                and isinstance(statement.map, TodaSuspensionMap)
-                                and element_tex(statement.source_generator) is not None
-                                and element_tex(statement.target_generator) is not None))
-                        else ()
-                    )
-                    if eta_numbers:
-                        source_tags = ", ".join(
-                            f"[R{number}]" for number in eta_numbers
-                        )
+                    source_numbers = (project_specialization_citation_numbers(model, step)
+                                      or single_source_ancestor_numbers(step))
+                    if source_numbers:
+                        source_tags = ", ".join(f"[R{number}]" for number in source_numbers)
                         sentence = f"{source_tags}より, " + sentence
-                    elif not sourced_numbers:
-                        unique_source = single_source_ancestor_numbers(step)
-                        if unique_source:
-                            source_tags = ", ".join(
-                                f"[R{number}]" for number in unique_source
-                            )
-                            sentence = f"{source_tags}より, " + sentence
             from homotopy_groups import TodaSuspensionIsomorphismStatement
             if (isinstance(statement, TodaSuspensionIsomorphismStatement)
                     and step.rule is ProofRule.INFERENCE
