@@ -785,25 +785,14 @@ def render_model_backed_narrative_markdown(
                     )
             statement_latex = body_line.statement_latex
             projected = project_bound_step_sentence(step, statement_latex)
-            if isinstance(step.conclusion, TodaProp42ExactnessStatement):
-                # An individual certified EHP window is sourced by the
-                # actual universal Proposition 4.2 GIVEN proof ancestor.
-                if not tags:
-                    source_numbers = direct_premise_citation_numbers(
-                        model, step, locate_step=locate_step, given_type=TodaProp42GeneralExactnessStatement
-                    )
-                    if source_numbers:
-                        prefix = ", ".join(
-                            f"[R{number}]" for number in source_numbers
-                        ) + "より, "
-                if projected is None:
-                    statement_latex = statement_latex.replace(r" \text{ is exact}", "")
-                    projected = f"${statement_latex}$ は完全."
-                lines.append(prefix + projected)
-            else:
-                lines.append(f"{prefix}{projected}" if projected is not None
-                             else f"{prefix}${statement_latex}$.")
-            lines.append("")
+            if isinstance(step.conclusion, TodaProp42ExactnessStatement) and not tags:
+                # Cite the actual universal Proposition 4.2 direct GIVEN premise.
+                source_numbers = direct_premise_citation_numbers(
+                    model, step, locate_step=locate_step, given_type=TodaProp42GeneralExactnessStatement
+                )
+                if source_numbers:
+                    prefix = ", ".join(f"[R{number}]" for number in source_numbers) + "より, "
+            lines.extend((prefix + (projected or f"${statement_latex}$."), ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
             from phase177_r17r5_duplicate_cited_equality.projection import (

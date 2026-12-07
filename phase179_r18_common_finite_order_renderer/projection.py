@@ -119,10 +119,10 @@ def replayable_inference(statement, step):
         return False
 
 
-def finite_statement_sentence(statement, step):
-    """Project known claim types; enrich only from their real checked parents."""
+def finite_statement_sentence(statement, step, *, bound_latex=None):
+    """Project typed finite claims; when bound, require the canonical formula."""
     latex = finite_statement_latex(statement)
-    if latex is None:
+    if latex is None or (bound_latex is not None and latex != bound_latex):
         return None
     if type(statement) is EHPShortExactSequence:
         return f'${latex}$ は短完全列.'

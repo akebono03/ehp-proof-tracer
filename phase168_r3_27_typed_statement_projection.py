@@ -273,7 +273,7 @@ def map_property_sentence(statement, step):
         has_injective = any(isinstance(parent, injective) and parent.map == mapping for parent in premises)
         has_surjective = any(isinstance(parent, surjective) and parent.map == mapping for parent in premises)
         if has_injective and has_surjective:
-            return rf"単射性と全射性より, ${symbol}: {source}\to {target}$ は同型."
+            return "単射性と全射性より, " + result
 
     if isinstance(statement, zero) and isinstance(mapping, TodaDeltaMap):
         window = window_for(EHP_H_MAP, EHP_DELTA_MAP,
@@ -284,13 +284,8 @@ def map_property_sentence(statement, step):
                         and parent.map == TodaHopfInvariantMap(window.source_term, window.middle_term)
                         for parent in premises)):
             return (rf"$H$ の全射性と完全性より, "
-                    rf"$\ker\Delta=\operatorname{{Im}}H={source}$ なので, "
-                    rf"${symbol}: {source}\to {target}$ は零写像.")
-
-    if isinstance(statement, zero) and isinstance(mapping, TodaDeltaMap):
-        # Another valid source of Delta=0: the following suspension E is
-        # already an isomorphism, so its kernel vanishes. This is the same
-        # typed exactness principle, not a sphere/stem-specific exception.
+                    rf"$\ker\Delta=\operatorname{{Im}}H={source}$ なので, " + result)
+        # The following suspension E being an isomorphism also kills Delta.
         window = window_for(EHP_DELTA_MAP, EHP_E_MAP,
                             source_term=mapping.source_group,
                             middle_term=mapping.target_group)
@@ -298,8 +293,7 @@ def map_property_sentence(statement, step):
                 and any(isinstance(parent, TodaSuspensionIsomorphismStatement)
                         and parent.map == TodaSuspensionMap(window.middle_term, window.target_term)
                         for parent in premises)):
-            return (rf"完全性より, $\operatorname{{Im}}\Delta=\ker E=0$ なので, "
-                    rf"${symbol}: {source}\to {target}$ は零写像.")
+            return r"完全性より, $\operatorname{Im}\Delta=\ker E=0$ なので, " + result
 
     if isinstance(statement, zero) and isinstance(mapping, TodaHopfInvariantMap):
         window = window_for(EHP_H_MAP, EHP_DELTA_MAP,
@@ -309,8 +303,7 @@ def map_property_sentence(statement, step):
                 and any(isinstance(parent, TodaDeltaInjectiveStatement)
                         and parent.map == TodaDeltaMap(window.middle_term, window.target_term)
                         for parent in premises)):
-            return (rf"完全性より, $\operatorname{{Im}}H=\ker\Delta=0$ なので, "
-                    rf"${symbol}: {source}\to {target}$ は零写像.")
+            return r"完全性より, $\operatorname{Im}H=\ker\Delta=0$ なので, " + result
 
     if isinstance(statement, injective) and isinstance(mapping, TodaSuspensionMap):
         window = window_for(EHP_DELTA_MAP, EHP_E_MAP,
@@ -320,8 +313,7 @@ def map_property_sentence(statement, step):
                 and any(isinstance(parent, TodaDeltaZeroStatement)
                         and parent.map == TodaDeltaMap(window.source_term, window.middle_term)
                         for parent in premises)):
-            return (rf"完全性より, $\ker E=\operatorname{{Im}}\Delta=0$ なので, "
-                    rf"${symbol}: {source}\to {target}$ は単射.")
+            return r"完全性より, $\ker E=\operatorname{Im}\Delta=0$ なので, " + result
 
     if isinstance(statement, surjective) and isinstance(mapping, TodaSuspensionMap):
         window = window_for(EHP_E_MAP, EHP_H_MAP,
@@ -331,8 +323,7 @@ def map_property_sentence(statement, step):
                 and any(isinstance(parent, TodaHopfInvariantZeroStatement)
                         and parent.map == TodaHopfInvariantMap(window.middle_term, window.target_term)
                         for parent in premises)):
-            return (rf"完全性より, $\operatorname{{Im}}E=\ker H={target}$ なので, "
-                    rf"${symbol}: {source}\to {target}$ は全射.")
+            return rf"完全性より, $\operatorname{{Im}}E=\ker H={target}$ なので, " + result
 
     # Preserve the existing general map-property wording for other proved
     # EHP inferences.  It is deliberately subordinate to exact window matches.

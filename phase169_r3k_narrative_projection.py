@@ -67,23 +67,12 @@ def project_exactness_sentence(step, latex: str) -> str | None:
 
 
 def project_bound_step_sentence(step, latex: str, *, typed_arrow=False) -> str | None:
-    """Project a bound statement without replacing its mathematical notation.
-
-    The body formatter has already chosen the formula. Only reuse a finite
-    claim sentence when its typed formatter agrees with that formula. Keep
-    quantified and conditional formulae intact. The historical typed_arrow
-    option is a notation policy, not evidence of a map property.
-    """
-    if not isinstance(latex, str) or not latex:
+    """Project a bound formula without changing its notation or conditions."""
+    if not isinstance(latex, str) or not latex or r'\Longrightarrow' in latex or r'\forall' in latex:
         return None
-    if r'\Longrightarrow' in latex or r'\forall' in latex:
-        return None
-    from phase179_r18_common_finite_order_renderer.projection import (
-        finite_statement_latex, finite_statement_sentence,
-    )
-    if finite_statement_latex(step.conclusion) == latex:
-        return finite_statement_sentence(step.conclusion, step)
-    return (project_exactness_sentence(step, latex)
+    from phase179_r18_common_finite_order_renderer.projection import finite_statement_sentence
+    return (finite_statement_sentence(step.conclusion, step, bound_latex=latex)
+            or project_exactness_sentence(step, latex)
             or project_proven_map_property(step, latex, typed_arrow=typed_arrow))
 
 
