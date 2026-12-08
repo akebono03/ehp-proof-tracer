@@ -53,7 +53,6 @@ def test_actual_public_chain_and_redundant_reason(actual):
     assert '証明済みの二倍関係が' not in body
     assert 'よって $|' in body and 'この群を生成する.' in body
     assert body.rstrip().endswith('□')
-    assert projection.project_multiple_suspension_chain(new.splitlines(),model)==new.splitlines()
     assert (model.steps,citation_identity(model),model.step_citation_numbers)==(steps,citations,numbers)
     assert all(a is b for a,b in zip(model.steps,steps))
     print('R33_N9_PUBLIC_ROOT=VERIFIED')
@@ -63,14 +62,33 @@ def test_actual_public_chain_and_redundant_reason(actual):
 
 def test_incomplete_missing_citation_and_interrupted_block(actual):
     _,_,result,model,_=actual
-    lines=baseline(result,model).splitlines()
+    project = projection.project_multiple_suspension_chain_steps
+    calls = []
+
+    def record(original, order, body, suppressed, protected):
+        calls.append((original, tuple(order), dict(body), frozenset(suppressed), frozenset(protected)))
+        return project(original, order, body, suppressed, protected)
+
+    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record) as observed:
+        render_model_backed_narrative_markdown(result,model)
+    observed.assert_called_once()
+    (original, order, body, suppressed, protected), = calls
+    assert original is model
+    hidden, sentences = project(original, order, body, suppressed, protected)
+    assert hidden and len(sentences) == 1
+    empty = (frozenset(), {})
     for bad in (replace(model,status=ProofSearchStatus.PARTIAL),
                 replace(model,open_goals=(model.target,)),
                 replace(model,citations=tuple(c for c in model.citations if c.number!=6))):
-        assert projection.project_multiple_suspension_chain(lines,bad)==lines
-    pos=next(i for i,line in enumerate(lines) if line.startswith('[R6]より,'))
-    altered=lines[:pos]+['other proof sentence']+lines[pos:]
-    assert projection.project_multiple_suspension_chain(altered,model)==altered
+        assert project(bad, order, body, suppressed, protected) == empty
+    scope, _, _, locate = projection.narrative_graph_context(model)
+    (data,) = [d for i in scope if (d := projection.chain_inputs(model, model.steps[i], scope)) is not None]
+    _, _, _, image, nodes, _ = data
+    branch = {locate(node) for node in nodes}
+    outside = next(i for i in order if i not in branch and i not in suppressed)
+    changed = [i for i in order if i != outside]
+    changed.insert(changed.index(locate(image)), outside)
+    assert project(model, changed, body, suppressed, protected) == empty
 
 
 def test_n8_direct_sum_control():

@@ -1,4 +1,4 @@
-"""No automatic legacy text compression, even when the typed plan is rejected."""
+"""No legacy text compressor remains, even when the typed plan is rejected."""
 from unittest.mock import patch
 
 import pytest
@@ -20,12 +20,9 @@ def test_rejected_plan_never_uses_legacy_text_compression(live):
     result, model = live
     normal = render_model_backed_narrative_markdown(result, model)
     with patch.object(projection, 'project_multiple_suspension_chain_steps',
-                      return_value=(frozenset(), {})) as plan, patch.object(
-            projection, 'project_multiple_suspension_chain',
-            side_effect=AssertionError('automatic legacy compression is forbidden')) as legacy:
+                      return_value=(frozenset(), {})) as plan:
         ordinary = render_model_backed_narrative_markdown(result, model)
     plan.assert_called_once()
-    legacy.assert_not_called()
     assert normal != ordinary
     normal_ref, normal_body = normal.split('\n証明\n', 1)
     ordinary_ref, ordinary_body = ordinary.split('\n証明\n', 1)
@@ -46,8 +43,19 @@ def test_rejected_plan_never_uses_legacy_text_compression(live):
 
 def test_accepted_plan_never_uses_legacy_text_compression(live):
     result, model = live
-    expected = render_model_backed_narrative_markdown(result, model)
-    with patch.object(projection, 'project_multiple_suspension_chain',
-                      side_effect=AssertionError('automatic legacy compression is forbidden')) as legacy:
-        assert render_model_backed_narrative_markdown(result, model) == expected
-    legacy.assert_not_called()
+    assert 'project_multiple_suspension_chain' not in vars(projection)
+    assert 'normalized' not in vars(projection)
+    real = projection.project_multiple_suspension_chain_steps
+    plans = []
+
+    def record(*args, **kwargs):
+        result = real(*args, **kwargs)
+        plans.append(result)
+        return result
+
+    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record) as plan:
+        markdown = render_model_backed_narrative_markdown(result, model)
+    plan.assert_called_once()
+    ((hidden, sentences),) = plans
+    assert hidden and len(sentences) == 1
+    assert markdown.split('\n証明\n', 1)[1].count(next(iter(sentences.values()))) == 1

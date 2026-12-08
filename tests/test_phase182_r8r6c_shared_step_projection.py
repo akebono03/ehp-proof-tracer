@@ -108,13 +108,19 @@ def test_live_prose_and_trace_share_the_same_representatives():
     quantified_hidden, quantified_chains = project_quantified_zero_chains(model, order, {line.step_index: line for line in lines})
     hidden = hidden | quantified_hidden
     chains.update(quantified_chains)
-    expected = Counter(
-        chains.get(line.step_index)
+    from phase169_r3k_narrative_projection import project_exhaustive_case_sentences
+    case_hidden, cases = project_exhaustive_case_sentences(
+        model, order, {line.step_index: line for line in lines},
+        suppressed=hidden, replaced=chains,
+    )
+    expected_sentences = (
+        cases.get(line.step_index) or chains.get(line.step_index)
         or project_exactness_sentence(model.steps[line.step_index], line.statement_latex)
         or project_proven_map_property(model.steps[line.step_index], line.statement_latex, typed_arrow=True)
         or '$' + line.statement_latex + '$.'
-        for line in lines if line.step_index in unique and line.step_index not in hidden and line.role != 'hypothesis'
+        for line in lines if line.step_index in unique and line.step_index not in hidden | case_hidden and line.role != 'hypothesis'
     )
+    expected = Counter(sentence[sentence.index('$'):] for sentence in expected_sentences)
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected
     for line in lines:

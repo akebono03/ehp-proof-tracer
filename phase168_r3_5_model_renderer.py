@@ -75,7 +75,7 @@ def render_model_backed_narrative_markdown(
     from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
     from phase165_r14_r6_generic_iso import GeneratorImage
     from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
-    from phase168_r3_29_order_projection import project_narrative_order
+    from phase168_r3_29_order_projection import project_narrative_order, project_step_representatives
     from phase169_r3k_narrative_projection import (
         project_bound_step_sentence, project_specialization_citation_numbers,
         project_compact_reason_citation_numbers,
@@ -153,6 +153,7 @@ def render_model_backed_narrative_markdown(
             or model.diagnostics != result.diagnostics
         ):
             raise ValueError("narrative model partial state must match searched result")
+    chains = ()
     if not incomplete:
         roots = model.root_indices or (model.root_index,)
         protected_indices = frozenset(roots + model.hypothesis_indices)
@@ -160,16 +161,20 @@ def render_model_backed_narrative_markdown(
             model.steps, i, allow_equal=legacy,
         ) for i in roots))
 
-    if scoped:
-        chains = ()
-        from phase168_r3_29_order_projection import project_scoped_step_representatives
-        representatives = project_scoped_step_representatives(model)
-        # Every original premise precedes its consumer in the existing order.
-        # A representative is emitted at its first equivalent occurrence;
-        # all original indices and citation associations remain in the model.
+        # Single-root projections still consume original step indices.
+        # Keep that compatibility contract until those projections are migrated.
+        preserve_indices = model.root_index is not None
+        if preserve_indices:
+            chains = tuple(chain for chain in project_exactness_chains(model)
+                           if all(i in root_scope for i in chain.step_indices))
+        suppressed_exactness = {i for chain in chains for i in chain.step_indices}
+        representatives = project_step_representatives(model, preserve_recorded_indices=preserve_indices)
         order = tuple(dict.fromkeys(representatives[entry.step_index]
-                                    for entry in project_narrative_order(model, allow_equal=legacy)
+                                    for entry in project_narrative_order(model, suppressed_exactness, allow_equal=legacy)
                                     if entry.step_index in root_scope))
+
+    lines = ["使用する結果", ""]
+    if scoped:
         from phase176_r3r55_equality_display_isolated.projection import (
             project_zero_transfer_chains, project_zero_reason,
             project_quantified_zero_chains, project_equality_reason,
@@ -178,29 +183,19 @@ def render_model_backed_narrative_markdown(
         quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
         zero_hidden = zero_hidden | quantified_hidden
         zero_sentences.update(quantified_sentences)
+        from phase169_r3k_narrative_projection import project_exhaustive_case_sentences
+        case_hidden, case_sentences = project_exhaustive_case_sentences(
+            model, order, body_by_step, suppressed=zero_hidden, replaced=zero_sentences,
+        )
         covered_definition_indices = set()
-        lines = ["使用する結果", ""]
     elif incomplete:
         # A partial Proof Tree may contain pending premises. Display each
         # observed step in its recorded order, without claiming a new proof.
-        chains = ()
         order = tuple(range(len(model.steps)))
         target_latex = group_tex(model.target)
         if target_latex is None:
             raise ValueError("unsupported partial target group")
         lines = ["## 証明対象", "", f"${target_latex}$", "", "## 使用する結果", ""]
-    else:
-        chains = tuple(
-            chain for chain in project_exactness_chains(model)
-            if all(index in root_scope for index in chain.step_indices)
-        )
-        suppressed_exactness = {index for chain in chains for index in chain.step_indices}
-        order = tuple(
-            entry.step_index
-            for entry in project_narrative_order(model, suppressed_exactness, allow_equal=legacy)
-            if entry.step_index in root_scope
-        )
-        lines = ["使用する結果", ""]
 
     from phase168_r3_37c_reference_projection import project_reference_locator
 
@@ -578,7 +573,7 @@ def render_model_backed_narrative_markdown(
         if scoped:
             # Declared hypotheses and unrenderable intermediates remain in
             # the query view/trace. Do not discard a binder to obtain prose.
-            if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden
+            if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden or index in case_hidden
                     or (body_line is None and not isinstance(statement, str))):
                 continue
             from phase169_r3k_narrative_projection import (
@@ -602,7 +597,7 @@ def render_model_backed_narrative_markdown(
                     prefix = ", ".join(f"[R{number}]" for number in sources) + connector
             prefix += (project_zero_reason(step) or project_equality_reason(step)
                        or project_generator_order_reason(step) or "")
-            sentence = zero_sentences.get(index)
+            sentence = case_sentences.get(index, zero_sentences.get(index))
         else:
             # The symbolic circle theorem belongs in Reference; the proof uses
             # its certified integer specialization and must not lose i > 1.
