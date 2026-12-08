@@ -166,34 +166,18 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     stay in Reference, but a displayed premise needed by another branch stays
     visible. No proof step, source or citation is manufactured.
     """
-    from phase165_r52_partial_proof import ProofSearchStatus
     from phase171_r2j_r4_r3_double_image_bridge.source import typed_double_image_conclusion
+    from phase178_r17r3_common_renderer.projection import graph_context
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase179_r33_common_equality_chain_renderer.projection import equation, source_number
 
-    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, 'open_goals', ())
-            or type(getattr(model, 'root_index', None)) is not int
-            or not isinstance(getattr(model, 'steps', None), tuple)
-            or not isinstance(getattr(model, 'step_citation_numbers', None), tuple)
-            or not isinstance(getattr(model, 'citations', None), tuple)
-            or len(model.steps) != len(model.step_citation_numbers)
-            or lines.count('証明') != 1 or lines.count('□') != 1):
+    if type(getattr(model, 'root_index', None)) is not int:
         return lines
-    steps = model.steps
-    root = model.root_index
-    if not 0 <= root < len(steps):
+    context = graph_context(lines, model)
+    if context is None or not isinstance(getattr(model, 'citations', None), tuple) or lines.count('□') != 1:
         return lines
-    try:
-        scope = root_ancestor_step_indices(steps, root)
-    except (ValueError, IndexError, TypeError):
-        return lines
-    lookup = {id(step): i for i, step in enumerate(steps)}
-    if len(lookup) != len(steps):
-        return lines
-    parents = {i: tuple(lookup.get(id(p)) for p in steps[i].premises) for i in scope}
-    if any(p not in scope or p >= i for i, ps in parents.items() for p in ps):
-        return lines
+    scope, parents, begin = context
+    steps, root = model.steps, model.root_index
     users = {i: {j for j in scope if i in parents[j]} for i in scope}
 
     def ancestors(i):
@@ -217,7 +201,7 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
             pending.extend(users[j])
         return True
 
-    begin, end = lines.index('証明'), lines.index('□')
+    end = lines.index('□')
     if begin >= end:
         return lines
     for i in sorted(scope):
@@ -303,7 +287,14 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
 
 
 def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
-    """Keep the original tree/citations; alter only completed narrative prose."""
+    """Format completed prose; single-root graph transformations retain their contracts."""
+    from phase165_r52_partial_proof import ProofSearchStatus
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ())):
+        return lines
+    if model.root_index is None:
+        return split_completed_proof_sentences(lines)
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
         project_verified_general_narrative,
     )

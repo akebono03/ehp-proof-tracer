@@ -11,20 +11,20 @@ def test_complete_group_and_statement_use_same_bound_projection_site(monkeypatch
     real = projection.project_bound_step_sentence
     calls = []
 
-    def record(step, latex, *, typed_arrow=False):
+    def record(step, latex):
         caller = sys._getframe(1)
         if caller.f_code is render_model_backed_narrative_markdown.__code__:
-            calls.append((caller.f_lineno, typed_arrow))
-        return real(step, latex, typed_arrow=typed_arrow)
+            calls.append(caller.f_lineno)
+        return real(step, latex)
 
     monkeypatch.setattr(projection, 'project_bound_step_sentence', record)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
-    assert calls and all(not mode for _, mode in calls)
-    group_sites = {site for site, _ in calls}
+    assert calls
+    group_sites = set(calls)
     calls.clear()
     statement = build_standard_web_statement_proof_view(LEMMA52)
     assert len(statement.trace) == 95 and statement.rendered_lines
-    assert calls and all(mode for _, mode in calls)
+    assert calls
     assert len(group_sites) == 1
-    assert {site for site, _ in calls} == group_sites
+    assert set(calls) == group_sites

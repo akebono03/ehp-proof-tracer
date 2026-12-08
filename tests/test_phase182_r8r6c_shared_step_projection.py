@@ -116,7 +116,7 @@ def test_live_prose_and_trace_share_the_same_representatives():
     expected_sentences = (
         cases.get(line.step_index) or chains.get(line.step_index)
         or project_exactness_sentence(model.steps[line.step_index], line.statement_latex)
-        or project_proven_map_property(model.steps[line.step_index], line.statement_latex, typed_arrow=True)
+        or project_proven_map_property(model.steps[line.step_index], line.statement_latex)
         or '$' + line.statement_latex + '$.'
         for line in lines if line.step_index in unique and line.step_index not in hidden | case_hidden and line.role != 'hypothesis'
     )
