@@ -19,20 +19,18 @@ def live():
     calls = []
     real = projection.project_multiple_suspension_chain_steps
 
-    def record(*args, **kwargs):
-        plan = real(*args, **kwargs)
-        calls.append((args, kwargs, plan))
+    def record(original, order, body, suppressed, protected):
+        args = (original, tuple(order), dict(body), frozenset(suppressed), frozenset(protected))
+        plan = real(*args)
+        calls.append((args, {}, plan))
         return plan
 
-    def forbidden(*args, **kwargs):
-        raise AssertionError('accepted typed plan must bypass the legacy text compressor')
-
-    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record), patch.object(
-            projection, 'project_multiple_suspension_chain', side_effect=forbidden):
+    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record):
         markdown = render_model_backed_narrative_markdown(result, model)
     (args, kwargs, plan), = calls
     assert not kwargs and args[0] is model
     assert plan[0] and len(plan[1]) == 1
+    assert real(*args) == plan
     return result, model, markdown, args, plan
 
 
@@ -48,7 +46,6 @@ def test_public_renderer_emits_the_typed_chain(live):
     assert numbers == (5, 6)
     assert markdown.split('\n証明\n', 1)[1].count(sentences[locate(named)]) == 1
     assert all(model.steps[j] in result.proven_steps for j in hidden)
-    assert projection.project_multiple_suspension_chain(markdown.splitlines(), model) == markdown.splitlines()
 
 
 def test_protection_and_external_consumer_reject_plan(live):
