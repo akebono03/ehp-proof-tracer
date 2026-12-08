@@ -126,3 +126,69 @@ def test_completed_routes_share_reason_and_direct_evidence_sites(monkeypatch):
     assert {kind for kind, _ in group_sites} == {'direct', 'specialization', 'reason'}
     assert len(group_sites) == 3
     assert set(calls) == group_sites
+
+
+def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
+    import sys
+    from importlib import import_module
+    from web_group_proof import build_standard_web_group_proof_view
+    from web_statement_proof import LEMMA52, build_standard_web_statement_proof_view
+
+    entries = (
+        ('phase177_r17r6r1_suspension_composition_display.projection', 'project_suspension_composition_display'),
+        ('phase178_r17r3_common_renderer.projection', 'project_composite_suspension_lines'),
+        ('phase178_r17r3_common_renderer.projection', 'project_typed_suspension_iso_lines'),
+        ('phase178_r17r3_common_renderer.projection', 'project_finite_quotient_order'),
+        ('phase178_r12r1_suspension_composition_display.projection', 'project_zero_suspension_composition'),
+        ('phase178_r12r2_zero_composition_elision.projection', 'project_zero_composition_elision'),
+        ('phase179_r6r1_common_renderer_refinement.projection', 'project_zero_reason_lines'),
+        ('phase179_r18r2_concise_nonzero_renderer.projection', 'project_concise_nonzero_chain'),
+        ('phase179_r25_concise_full_order_renderer.projection', 'project_concise_full_order_chain'),
+        ('phase179_r29_common_direct_sum_renderer.projection', 'project_cited_direct_sum'),
+    )
+    calls = []
+
+    def record(name, original):
+        def run(*args, **kwargs):
+            frame = sys._getframe(1)
+            if frame.f_code is render_model_backed_narrative_markdown.__code__:
+                calls.append((name, frame.f_lineno))
+            return original(*args, **kwargs)
+        return run
+
+    for module_name, name in entries:
+        module = import_module(module_name)
+        monkeypatch.setattr(module, name, record(name, getattr(module, name)))
+    group = build_standard_web_group_proof_view(n=3, k=3)
+    assert group.key == 'generic-complete-proof' and group.rendered_lines
+    group_calls = tuple(calls)
+    assert tuple(name for name, _ in group_calls) == tuple(name for _, name in entries)
+    calls.clear()
+    statement = build_standard_web_statement_proof_view(LEMMA52)
+    assert statement.rendered_lines and len(statement.trace) == 95
+    assert tuple(calls) == group_calls
+
+
+def test_zero_composition_projections_fail_closed_on_invalid_graphs():
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
+    from phase178_r12r1_suspension_composition_display.projection import project_zero_suspension_composition
+    from phase178_r12r2_zero_composition_elision.projection import project_zero_composition_elision
+
+    leaf = ProofStep('leaf', (), ProofRule.GIVEN)
+    root = ProofStep('root', (leaf,), ProofRule.INFERENCE)
+    model = ProofNarrativeModel((leaf, root), (), ((), ()), 1, ProofSearchStatus.COMPLETE)
+    invalid = (
+        replace(model, status=ProofSearchStatus.PARTIAL),
+        replace(model, root_index=None, root_indices=(0, 1)),
+        replace(model, root_index=99),
+        replace(model, steps=(leaf, replace(root, premises=(replace(leaf),)))),
+        replace(model, steps=(root, leaf), root_index=0),
+        replace(model, steps=(leaf, leaf), root_index=1),
+        replace(model, step_citation_numbers=((),)),
+    )
+    before = ['reference', '証明', 'old.', '', '□']
+    normalized = ['reference', '証明', 'new.', '', '□']
+    for candidate in invalid:
+        assert project_zero_suspension_composition(before, candidate) == before
+        assert project_zero_composition_elision(before, normalized, candidate) == (normalized, {})

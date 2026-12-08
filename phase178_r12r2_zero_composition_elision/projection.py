@@ -25,9 +25,8 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     """
     from expression import Zero
     from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase165_r52_partial_proof import ProofSearchStatus
     from phase168_r3_27_typed_statement_projection import typed_sentence
-    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+    from phase178_r17r3_common_renderer.projection import graph_context
     from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
     from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME, right_zero_transport_inputs
     from phase175_r3r9_lemma57_explicit_public import rule as lemma_rule, source as lemma_source
@@ -37,24 +36,15 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     from proof import ProofRule
     from toda_human_readable_renderer import render_toda_public_group_generator_latex
 
-    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
-            or type(model.root_index) is not int or before.count('証明') != 1
-            or len(before) != len(lines)):
+    if len(before) != len(lines):
         return lines, {}
-    boundary = before.index('証明')
+    context = graph_context(before, model)
+    if context is None:
+        return lines, {}
+    scope, parents, boundary = context
     if before[:boundary + 1] != lines[:boundary + 1]:
         return lines, {}
     steps, numbers = model.steps, model.step_citation_numbers
-    lookup = {id(s): i for i, s in enumerate(steps)}
-    if len(lookup) != len(steps) or len(numbers) != len(steps):
-        return lines, {}
-    parents = tuple(tuple(lookup.get(id(p)) for p in s.premises) for s in steps)
-    if any(type(p) is not int or not 0 <= p < i for i, ps in enumerate(parents) for p in ps):
-        return lines, {}
-    try:
-        scope = root_ancestor_step_indices(steps, model.root_index)
-    except ValueError:
-        return lines, {}
     citations = {c.number: c for c in model.citations}
     if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
         return lines, {}

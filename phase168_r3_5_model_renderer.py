@@ -442,8 +442,8 @@ def render_model_backed_narrative_markdown(
                 model, order, suppressed_body_indices,
             )
         )
+    protected_equalities = set(protected_indices) if scoped else set()
     if group_complete:
-        protected_equalities = set()
         if order_summary is not None:
             protected_equalities.update(order)
         if direct_sum_display is not None:
@@ -813,6 +813,7 @@ def render_model_backed_narrative_markdown(
             format_complete_proof_sentences,
         )
         lines = format_complete_proof_sentences(lines, model)
+    if not incomplete:
         from phase177_r17r6r1_suspension_composition_display.projection import (
             project_suspension_composition_display,
         )
