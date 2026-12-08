@@ -77,3 +77,39 @@ def test_compact_reason_keeps_direct_eligibility_without_ancestor_fallback():
     assert project_compact_reason_citation_numbers(model, mixed) == ()
     assert project_compact_reason_citation_numbers(model, replace(direct, premises=(replace(first),))) == ()
     assert project_compact_reason_citation_numbers(model, first) == ()
+
+
+def test_completed_routes_share_reason_and_direct_evidence_sites(monkeypatch):
+    import sys
+    import phase169_r3k_narrative_projection as citation_projection
+    import phase176_r3r55_equality_display_isolated.projection as reason_projection
+    from web_group_proof import build_standard_web_group_proof_view
+    from web_statement_proof import LEMMA52, build_standard_web_statement_proof_view
+
+    calls = []
+    original_direct = citation_projection.direct_premise_citation_numbers
+    original_reason = reason_projection.project_zero_reason
+
+    def direct(*args, **kwargs):
+        frame = sys._getframe(1)
+        if frame.f_code is render_model_backed_narrative_markdown.__code__ and not kwargs.get('given_type'):
+            calls.append(('direct', frame.f_lineno))
+        return original_direct(*args, **kwargs)
+
+    def reason(step):
+        frame = sys._getframe(1)
+        if frame.f_code is render_model_backed_narrative_markdown.__code__:
+            calls.append(('reason', frame.f_lineno))
+        return original_reason(step)
+
+    monkeypatch.setattr(citation_projection, 'direct_premise_citation_numbers', direct)
+    monkeypatch.setattr(reason_projection, 'project_zero_reason', reason)
+    group = build_standard_web_group_proof_view(n=3, k=3)
+    assert group.key == 'generic-complete-proof' and group.rendered_lines
+    group_sites = set(calls)
+    calls.clear()
+    statement = build_standard_web_statement_proof_view(LEMMA52)
+    assert statement.rendered_lines and len(statement.trace) == 95
+    assert {kind for kind, _ in group_sites} == {'direct', 'reason'}
+    assert len(group_sites) == 2
+    assert set(calls) == group_sites

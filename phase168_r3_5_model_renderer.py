@@ -78,8 +78,9 @@ def render_model_backed_narrative_markdown(
     from phase168_r3_29_order_projection import project_narrative_order, project_step_representatives
     from phase169_r3k_narrative_projection import (
         project_bound_step_sentence, project_specialization_citation_numbers,
-        project_compact_reason_citation_numbers,
+        project_compact_reason_citation_numbers, project_generator_order_reason,
     )
+    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
     from phase168_r3_3_proof_narrative_model import (
         narrative_step_locator, root_ancestor_step_indices,
     )
@@ -106,7 +107,7 @@ def render_model_backed_narrative_markdown(
     legacy = isinstance(result, PartialProofResult)
     locate_step = None if incomplete else narrative_step_locator(model.steps, allow_equal=legacy)
 
-    def direct_given_premise_citation_numbers(step):
+    def direct_given_premise_citation_numbers(step, direct_numbers):
         """Use citations of an existing direct GIVEN premise, without replaying a rule.
 
         The Proof Tree is supplied by Backward Search. Citation ownership is
@@ -139,7 +140,7 @@ def render_model_backed_narrative_markdown(
         )
         if not (is_direct_relation or is_typed_zero or is_cited_typed_statement):
             return ()
-        return direct_premise_citation_numbers(model, step, locate_step=locate_step)
+        return direct_numbers
 
     # Native metadata was validated by build_narrative_body_lines.
     # The historical manual model API still needs these publication checks.
@@ -176,8 +177,7 @@ def render_model_backed_narrative_markdown(
     lines = ["使用する結果", ""]
     if scoped:
         from phase176_r3r55_equality_display_isolated.projection import (
-            project_zero_transfer_chains, project_zero_reason,
-            project_quantified_zero_chains, project_equality_reason,
+            project_zero_transfer_chains, project_quantified_zero_chains,
         )
         zero_hidden, zero_sentences = project_zero_transfer_chains(model, order, body_by_step)
         quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
@@ -550,7 +550,7 @@ def render_model_backed_narrative_markdown(
         body_line = body_by_step.get(index)
         tags = ", ".join(f"[R{number}]" for number in model.step_citation_numbers[index])
         prefix = ((f"{tags}より, " if step.rule is ProofRule.GIVEN else f"{tags}を用いて, ")
-                  if tags and not group_complete else "")
+                  if tags and (step.rule is ProofRule.GIVEN or not group_complete) else "")
         if incomplete:
             # Observed steps and unresolved goals are not a completed proof.
             finite_sentence = finite_statement_sentence(statement, step)
@@ -570,18 +570,16 @@ def render_model_backed_narrative_markdown(
             role = "与件" if step.rule is ProofRule.GIVEN else "推論"
             lines.append(f"- {role}: {prefix}{statement_text}")
             continue
+        direct_numbers = direct_premise_citation_numbers(model, step, locate_step=locate_step)
         if scoped:
             # Declared hypotheses and unrenderable intermediates remain in
             # the query view/trace. Do not discard a binder to obtain prose.
             if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden or index in case_hidden
                     or (body_line is None and not isinstance(statement, str))):
                 continue
-            from phase169_r3k_narrative_projection import (
-                project_specialization_citation_evidence,
-                project_generator_order_reason,
-            )
+            from phase169_r3k_narrative_projection import project_specialization_citation_evidence
             if not tags:
-                sources = direct_premise_citation_numbers(model, step, locate_step=locate_step)
+                sources = direct_numbers
                 specialization, definitions = ((), ()) if sources else project_specialization_citation_evidence(
                     model, step, zero_hidden if index in zero_sentences else frozenset(),
                 )
@@ -595,8 +593,6 @@ def render_model_backed_narrative_markdown(
                 if sources:
                     connector = "より, " if len(step.premises) == 1 else "を用いて, "
                     prefix = ", ".join(f"[R{number}]" for number in sources) + connector
-            prefix += (project_zero_reason(step) or project_equality_reason(step)
-                       or project_generator_order_reason(step) or "")
             sentence = case_sentences.get(index, zero_sentences.get(index))
         else:
             # The symbolic circle theorem belongs in Reference; the proof uses
@@ -698,9 +694,7 @@ def render_model_backed_narrative_markdown(
                             rf"完全性より, $\ker E=\operatorname{{Im}}\Delta="
                             rf"\mathbb{{Z}}\{{{generator}\}}$."
                         )
-                if tags and step.rule is ProofRule.GIVEN:
-                    prefix = f"{tags}より, "
-                elif step.rule is ProofRule.INFERENCE:
+                if step.rule is ProofRule.INFERENCE:
                     sourced_numbers = project_toda45_specialization_citation_numbers(
                         model, index
                     )
@@ -743,7 +737,7 @@ def render_model_backed_narrative_markdown(
                     sentence = sentence[:-6] + "."
             elif body_line is not None:
                 if body_line.role == "given":
-                    prefix = f"{tags}より, " if tags else "前提として, "
+                    prefix = prefix or "前提として, "
                 elif body_line.role == "root":
                     prefix = f"{tags}を用いて, " if tags else "以上より, "
                 elif tags:
@@ -752,12 +746,11 @@ def render_model_backed_narrative_markdown(
                         step.rule is ProofRule.INFERENCE
                         and len(step.premises) == 1
                         and step.premises[0].rule is ProofRule.GIVEN
-                        and direct_premise_citation_numbers(model, step, locate_step=locate_step)
-                            == tuple(body_line.citation_numbers)
+                        and direct_numbers == tuple(body_line.citation_numbers)
                     )
                     prefix = f"{tags}より, " if matching_direct_given else f"{tags}を用いて, "
                 else:
-                    sources = direct_given_premise_citation_numbers(step)
+                    sources = direct_given_premise_citation_numbers(step, direct_numbers)
                     prefix = (", ".join(f"[R{number}]" for number in sources) + "より, "
                               if sources else "")
                 if isinstance(step.conclusion, TodaProp42ExactnessStatement) and not tags:
@@ -777,7 +770,8 @@ def render_model_backed_narrative_markdown(
                         else f"${body_line.statement_latex}$." if body_line is not None else None)
             sentence = projected or fallback
         if sentence is not None:
-            lines.extend((prefix + sentence, ""))
+            reason = project_zero_reason(step) or project_equality_reason(step) or project_generator_order_reason(step)
+            lines.extend((prefix + (reason or "") + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
             from phase177_r17r5_duplicate_cited_equality.projection import (
