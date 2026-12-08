@@ -42,24 +42,15 @@ def project_zero_suspension_composition(lines, model, protected=frozenset()):
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from proof import ProofRule
 
-    context = graph_context(lines, model)
+    context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return lines
-    scope, parents, boundary = context
+    scope, _, boundary, _, _, given_refs = context
     steps, numbers = model.steps, model.step_citation_numbers
-    citations = {c.number for c in model.citations}
-    if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
-        return lines
-    ancestry = []
-    for i, ps in enumerate(parents):
-        nodes = {i}
-        for p in ps:
-            nodes.update(ancestry[p])
-        ancestry.append(nodes)
     rows = []
     for i, step in enumerate(steps):
         value = step.conclusion
-        refs = sorted({n for j in ancestry[i] if steps[j].rule is ProofRule.GIVEN for n in numbers[j]})
+        refs = given_refs[i]
         old = typed_sentence(value, step)
         pos = unique_body_anchor(lines, boundary, old, refs)
         new = None

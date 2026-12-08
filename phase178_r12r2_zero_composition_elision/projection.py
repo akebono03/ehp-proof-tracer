@@ -35,27 +35,14 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
 
     if len(before) != len(lines):
         return lines, {}
-    context = graph_context(before, model)
+    context = graph_context(before, model, with_dependencies=True)
     if context is None:
         return lines, {}
-    scope, parents, boundary = context
+    scope, parents, boundary, users, citations, refs = context
     if before[:boundary + 1] != lines[:boundary + 1]:
         return lines, {}
     steps, numbers = model.steps, model.step_citation_numbers
-    citations = {c.number: c for c in model.citations}
-    if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
-        return lines, {}
     blocked = set(protected) | {model.root_index}
-    ancestry = []
-    for i, ps in enumerate(parents):
-        nodes = {i}
-        for p in ps:
-            nodes.update(ancestry[p])
-        ancestry.append(nodes)
-    def users(i):
-        return {j for j, ps in enumerate(parents) if i in ps}
-    def refs(i):
-        return tuple(sorted({n for j in ancestry[i] if steps[j].rule is ProofRule.GIVEN for n in numbers[j]}))
     def eligible(i):
         return i in scope and i not in blocked and not numbers[i]
     def transport(i):
@@ -72,7 +59,7 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     positions = {}
     for i, step in enumerate(steps):
         old = typed_sentence(step.conclusion, step)
-        pos = unique_body_anchor(before, boundary, old, refs(i))
+        pos = unique_body_anchor(before, boundary, old, refs[i])
         if pos is not None:
             positions[i] = pos
             owners.setdefault(pos, set()).add(i)
@@ -81,31 +68,31 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
         return pos if pos is not None and owners[pos] == {i} else None
     candidates = []
     for later in sorted(scope):
-        if not transport(later) or len(refs(later)) != 1:
+        if not transport(later) or len(refs[later]) != 1:
             continue
         base, = parents[later]
         lp = owned(later)
         if lp is None or before[lp] == lines[lp]:
             continue
         later_value = steps[later].conclusion
-        tag = f'[R{refs(later)[0]}]より, '
+        tag = f'[R{refs[later][0]}]より, '
         formula = canonical(later)
         if not formula or lines[lp] != tag + formula:
             continue
-        consumers = users(later)
+        consumers = users[later]
         if len(consumers) != 1:
             continue
         child, = consumers
-        if not transport(child) or parents[child] != (later,) or refs(child) != refs(later):
+        if not transport(child) or parents[child] != (later,) or refs[child] != refs[later]:
             continue
         cp = owned(child)
         child_formula = canonical(child)
         if cp is None or cp <= lp or not child_formula or lines[cp] != tag + child_formula:
             continue
-        for earlier in sorted(scope):
+        for earlier in sorted(users[base] & scope):
             if earlier >= later or parents[earlier] != (base,) or not transport(earlier):
                 continue
-            if refs(earlier) != refs(later) or steps[earlier].inference_rule.literature_reference != steps[later].inference_rule.literature_reference:
+            if refs[earlier] != refs[later] or steps[earlier].inference_rule.literature_reference != steps[later].inference_rule.literature_reference:
                 continue
             value = steps[earlier].conclusion
             if (value.map != later_value.map or value.target_generator != later_value.target_generator
@@ -119,7 +106,7 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
                 continue
             if [p for p in range(boundary + 1, len(lines)) if lines[p] == tag + formula] != [ep, lp]:
                 continue
-            if not users(earlier) or not users(earlier) <= scope:
+            if not users[earlier] or not users[earlier] <= scope:
                 continue
             candidates.append((earlier, later, child, base, ep, lp, cp, tag))
     if len(candidates) != 1:
@@ -129,15 +116,15 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     base_removed = False
     # The base can be represented by the actual reference clause instead of
     # repeating it in the body. This is not inferred from citation text alone.
-    if eligible(base) and users(base) == {earlier, later} and len(parents[base]) == 1:
+    if eligible(base) and users[base] == {earlier, later} and len(parents[base]) == 1:
         leaf, = parents[base]
-        n, = refs(later)
+        n, = refs[later]
         cite = citations[n]
         source = steps[leaf]
         base_step = steps[base]
         if (source.rule is ProofRule.GIVEN and not source.premises and numbers[leaf] == (n,)
                 and leaf in cite.step_indices and base_step.rule is ProofRule.INFERENCE
-                and replayed(base_step) and refs(base) == (n,)):
+                and replayed(base_step) and refs[base] == (n,)):
             formula = canonical(base)
             starts = [j for j, line in enumerate(lines[:boundary]) if line.startswith(f'**[R{n}] ')]
             if formula and len(starts) == 1:

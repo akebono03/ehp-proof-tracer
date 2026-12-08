@@ -29,25 +29,17 @@ def project_cited_composite_zero(lines, model, protected=frozenset()):
     if (lines.count('□') != 1 or type(model.root_index) is not int
             or not 0 <= model.root_index < len(model.steps)):
         return lines
-    context = graph_context(lines, model)
+    context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return lines
-    scope, parents, boundary = context
+    scope, parents, boundary, users, citations, refs = context
     end = lines.index('□')
     if boundary >= end:
         return lines
     steps, numbers = model.steps, model.step_citation_numbers
     if not any(getattr(steps[i].inference_rule, 'name', None) == RULE_NAME for i in scope):
         return lines
-    citations = {c.number: c for c in model.citations}
-    if (len(citations) != len(model.citations)
-            or any(n not in citations for ns in numbers for n in ns)):
-        return lines
     blocked = set(protected) | {model.root_index}
-    users = [set() for _ in steps]
-    for i, ps in enumerate(parents):
-        for p in ps:
-            users[p].add(i)
 
     def eligible(i):
         s = steps[i]
@@ -145,28 +137,15 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
     retained conclusions are mandatory. It never changes ProofSteps or sources.
     """
     lines = project_cited_composite_zero(lines, model, protected)
-    context = graph_context(lines, model)
+    context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return lines
-    scope, parents, boundary = context
+    scope, parents, boundary, users, citations, refs = context
     steps, numbers = model.steps, model.step_citation_numbers
-    citations = {c.number: c for c in model.citations}
-    if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
-        return lines
     if not any(steps[i].inference_rule is not None
                and steps[i].inference_rule.name in (TRANSPORT, ZERO_DOMAIN) for i in scope):
         return lines
     blocked = set(protected) | {model.root_index}
-    ancestors, users = [], [set() for _ in steps]
-    for i, ps in enumerate(parents):
-        nodes = {i}
-        for p in ps:
-            nodes.update(ancestors[p])
-            users[p].add(i)
-        ancestors.append(nodes)
-
-    def refs(i):
-        return tuple(sorted({n for j in ancestors[i] if steps[j].rule is ProofRule.GIVEN for n in numbers[j]}))
 
     def eligible(i):
         s = steps[i]
@@ -191,7 +170,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
                 old = '$' + group + ' = 0$.'
         canonical = zero_generator_sentence(s)
         bare = {x for x in (old, canonical) if x}
-        ns = refs(i)
+        ns = refs[i]
         if len(ns) == 1:
             bare |= {f'[R{ns[0]}]より, ' + x for x in tuple(bare)}
         return bare
@@ -205,7 +184,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
         return unique_body_line(lines, boundary, sentence)
 
     def tagged(i):
-        ns = refs(i)
+        ns = refs[i]
         formula = zero_generator_sentence(steps[i])
         if len(ns) != 1 or formula is None:
             return None
@@ -222,7 +201,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
         leaf, = parents[i]
         cite = source_citation(model, scope, leaf, lemma_source.TodaLemma57ExplicitNuPrimeZero(),
                                lemma_source.ASSERTION_ID, lemma_source.REFERENCE_ID, 'Lemma 5.7')
-        if cite is None or refs(i) != (cite.number,) or numbers[leaf] != (cite.number,):
+        if cite is None or refs[i] != (cite.number,) or numbers[leaf] != (cite.number,):
             return False
         starts = [j for j in range(boundary) if lines[j].startswith(f'**[R{cite.number}] ')]
         if len(starts) != 1:
@@ -242,7 +221,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
             child = chain[-1]
             parent, = parents[child]
             if (not eligible(parent) or users[parent] != {child}
-                    or refs(parent) != refs(final)):
+                    or refs[parent] != refs[final]):
                 break
             chain.append(parent)
         if (len(chain) < 3 or transport(chain[-1])
@@ -269,7 +248,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset()):
             continue
         parent, = parents[i]
         premise, step = steps[parent], steps[i]
-        ns = refs(i)
+        ns = refs[i]
         if (parent in blocked or premise.rule is not ProofRule.GIVEN or premise.premises
                 or len(ns) != 1 or numbers[parent] != ns or parent not in citations[ns[0]].step_indices
                 or zero_domain_inputs(step.conclusion) != (premise.conclusion,) or not replayed(step)):
