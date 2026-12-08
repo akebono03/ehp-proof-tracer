@@ -73,11 +73,12 @@ def render_model_backed_narrative_markdown(
     from map_facts import EHP_DELTA_MAP, EHP_E_MAP, EHP_H_MAP
     from toda_rules import TodaProp42ExactnessStatement
     from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
-    from phase165_r14_r6_generic_iso import GeneratorImage
+    from phase165_r14_r6_generic_iso import GeneratorImage, MapInjective
     from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
+    from phase165_r52_r27_r5_literature import TodaProp44UniversalStatement
     from phase168_r3_29_order_projection import project_narrative_order, project_step_representatives
     from phase169_r3k_narrative_projection import (
-        project_bound_step_sentence, project_specialization_citation_numbers,
+        project_bound_step_sentence, project_specialization_citation_evidence,
         project_compact_reason_citation_numbers, project_generator_order_reason,
     )
     from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
@@ -175,6 +176,7 @@ def render_model_backed_narrative_markdown(
                                     if entry.step_index in root_scope))
 
     lines = ["使用する結果", ""]
+    zero_hidden, zero_sentences = frozenset(), {}
     if scoped:
         from phase176_r3r55_equality_display_isolated.projection import (
             project_zero_transfer_chains, project_quantified_zero_chains,
@@ -259,6 +261,12 @@ def render_model_backed_narrative_markdown(
     # A later certified step can subsume a purely intermediate display step.
     # Keep both ProofSteps in the tree; omit prose only when the consumed
     # premise has no distinct citation and no other consumers.
+    specialization_evidence = {}
+    if not incomplete:
+        for index in order:
+            specialization_evidence[index] = project_specialization_citation_evidence(
+                model, model.steps[index], zero_hidden if index in zero_sentences else frozenset(),
+            )
     suppressed_body_indices = set()
     if group_complete:
         from expression import IteratedSuspension
@@ -367,7 +375,7 @@ def render_model_backed_narrative_markdown(
                     or len(image_step.premises) != 2
                     or element_tex(image.source_generator) is None
                     or element_tex(image.target_generator) is None
-                    or not project_specialization_citation_numbers(model, image_step)
+                    or not specialization_evidence[image_index][0]
                     or not all(isinstance(parent.conclusion, GeneratorSuspension)
                                for parent in image_step.premises)):
                 continue
@@ -571,28 +579,26 @@ def render_model_backed_narrative_markdown(
             lines.append(f"- {role}: {prefix}{statement_text}")
             continue
         direct_numbers = direct_premise_citation_numbers(model, step, locate_step=locate_step)
+        specialization, definitions = specialization_evidence[index]
+        specialization_prefix = (", ".join(f"[R{number}]" for number in specialization) + (
+            "の定義と既に示した零等式より, " if index in zero_sentences else "より, ")
+            if specialization else "")
         if scoped:
             # Declared hypotheses and unrenderable intermediates remain in
             # the query view/trace. Do not discard a binder to obtain prose.
             if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden or index in case_hidden
                     or (body_line is None and not isinstance(statement, str))):
                 continue
-            from phase169_r3k_narrative_projection import project_specialization_citation_evidence
             if not tags:
-                sources = direct_numbers
-                specialization, definitions = ((), ()) if sources else project_specialization_citation_evidence(
-                    model, step, zero_hidden if index in zero_sentences else frozenset(),
-                )
-                if specialization:
-                    connector = "の定義と既に示した零等式より, " if index in zero_sentences else "より, "
-                    prefix = ", ".join(f"[R{number}]" for number in specialization) + connector
+                if direct_numbers:
+                    connector = "より, " if len(step.premises) == 1 else "を用いて, "
+                    prefix = ", ".join(f"[R{number}]" for number in direct_numbers) + connector
+                elif specialization_prefix:
+                    prefix = specialization_prefix
                     for definition in definitions:
                         definition_index = locate_step(definition)
                         if definition_index is not None and definition_index not in protected_indices:
                             covered_definition_indices.add(representatives[definition_index])
-                if sources:
-                    connector = "より, " if len(step.premises) == 1 else "を用いて, "
-                    prefix = ", ".join(f"[R{number}]" for number in sources) + connector
             sentence = case_sentences.get(index, zero_sentences.get(index))
         else:
             # The symbolic circle theorem belongs in Reference; the proof uses
@@ -695,21 +701,15 @@ def render_model_backed_narrative_markdown(
                             rf"\mathbb{{Z}}\{{{generator}\}}$."
                         )
                 if step.rule is ProofRule.INFERENCE:
-                    sourced_numbers = project_toda45_specialization_citation_numbers(
-                        model, index
-                    )
+                    sourced_numbers = project_toda45_specialization_citation_numbers(model, index)
                     if sourced_numbers:
-                        source_tags = ", ".join(
-                            f"[R{number}]" for number in sourced_numbers
-                        )
-                        prefix = f"{source_tags}を "
+                        prefix = ", ".join(f"[R{number}]" for number in sourced_numbers) + "を "
+                    elif specialization_prefix:
+                        prefix = specialization_prefix
                     else:
-                        source_numbers = (project_specialization_citation_numbers(model, step)
-                                          or project_compact_reason_citation_numbers(
-                                              model, step, locate_step=locate_step))
+                        source_numbers = project_compact_reason_citation_numbers(model, step, locate_step=locate_step)
                         if source_numbers:
-                            source_tags = ", ".join(f"[R{number}]" for number in source_numbers)
-                            prefix = f"{source_tags}より, "
+                            prefix = ", ".join(f"[R{number}]" for number in source_numbers) + "より, "
                 from homotopy_groups import TodaSuspensionIsomorphismStatement
                 if (isinstance(statement, TodaSuspensionIsomorphismStatement)
                         and step.rule is ProofRule.INFERENCE
@@ -719,18 +719,6 @@ def render_model_backed_narrative_markdown(
                             for parent in step.premises
                         )):
                     prefix = "これより, " + prefix
-                # Cite the actual Proposition 4.4 GIVEN ancestor of a
-                # proved injective map; no rule-name or locator guessing.
-                from phase165_r14_r6_generic_iso import MapInjective
-                from phase165_r52_r27_r5_literature import TodaProp44UniversalStatement
-                if step.rule is ProofRule.INFERENCE and isinstance(statement, MapInjective):
-                    prop44_numbers = direct_premise_citation_numbers(
-                        model, step, locate_step=locate_step, given_type=TodaProp44UniversalStatement
-                    )
-                    if prop44_numbers:
-                        prop44_tags = ", ".join(f"[R{number}]" for number in prop44_numbers)
-                        if prop44_tags not in prefix + sentence:
-                            prefix = f"{prop44_tags}より, " + prefix
                 if sentence.endswith("である."):
                     sentence = sentence[:-4] + "."
                 elif sentence.endswith("が成り立つ."):
@@ -753,13 +741,6 @@ def render_model_backed_narrative_markdown(
                     sources = direct_given_premise_citation_numbers(step, direct_numbers)
                     prefix = (", ".join(f"[R{number}]" for number in sources) + "より, "
                               if sources else "")
-                if isinstance(step.conclusion, TodaProp42ExactnessStatement) and not tags:
-                    # Cite the actual universal Proposition 4.2 direct GIVEN premise.
-                    source_numbers = direct_premise_citation_numbers(
-                        model, step, locate_step=locate_step, given_type=TodaProp42GeneralExactnessStatement
-                    )
-                    if source_numbers:
-                        prefix = ", ".join(f"[R{number}]" for number in source_numbers) + "より, "
         # All completed, retained steps use the same bound projection and
         # emission; the preceding policies supply only sentence candidates.
         if sentence is None:
@@ -770,6 +751,19 @@ def render_model_backed_narrative_markdown(
                         else f"${body_line.statement_latex}$." if body_line is not None else None)
             sentence = projected or fallback
         if sentence is not None:
+            # Theorem citations use only the actual direct typed GIVEN premises.
+            source_type = (TodaProp44UniversalStatement if isinstance(statement, MapInjective)
+                           else TodaProp42GeneralExactnessStatement
+                           if isinstance(statement, TodaProp42ExactnessStatement) and not tags else None)
+            if source_type is not None and direct_numbers:
+                source_numbers = direct_premise_citation_numbers(
+                    model, step, locate_step=locate_step, given_type=source_type,
+                )
+                missing = tuple(n for n in source_numbers if f"[R{n}]" not in prefix + sentence)
+                if missing:
+                    if source_type is TodaProp42GeneralExactnessStatement and prefix == "以上より, ":
+                        prefix = ""
+                    prefix = ", ".join(f"[R{n}]" for n in missing) + "より, " + prefix
             reason = project_zero_reason(step) or project_equality_reason(step) or project_generator_order_reason(step)
             lines.extend((prefix + (reason or "") + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2

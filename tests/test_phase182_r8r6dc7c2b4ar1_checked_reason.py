@@ -88,6 +88,8 @@ def test_completed_routes_share_reason_and_direct_evidence_sites(monkeypatch):
 
     calls = []
     original_direct = citation_projection.direct_premise_citation_numbers
+    specialization_steps = set()
+    original_specialization = citation_projection.project_specialization_citation_evidence
     original_reason = reason_projection.project_zero_reason
 
     def direct(*args, **kwargs):
@@ -96,6 +98,15 @@ def test_completed_routes_share_reason_and_direct_evidence_sites(monkeypatch):
             calls.append(('direct', frame.f_lineno))
         return original_direct(*args, **kwargs)
 
+    def specialization(*args, **kwargs):
+        frame = sys._getframe(1)
+        if frame.f_code is render_model_backed_narrative_markdown.__code__:
+            step_id = id(args[1])
+            assert step_id not in specialization_steps
+            specialization_steps.add(step_id)
+            calls.append(('specialization', frame.f_lineno))
+        return original_specialization(*args, **kwargs)
+
     def reason(step):
         frame = sys._getframe(1)
         if frame.f_code is render_model_backed_narrative_markdown.__code__:
@@ -103,13 +114,15 @@ def test_completed_routes_share_reason_and_direct_evidence_sites(monkeypatch):
         return original_reason(step)
 
     monkeypatch.setattr(citation_projection, 'direct_premise_citation_numbers', direct)
+    monkeypatch.setattr(citation_projection, 'project_specialization_citation_evidence', specialization)
     monkeypatch.setattr(reason_projection, 'project_zero_reason', reason)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
     group_sites = set(calls)
     calls.clear()
+    specialization_steps.clear()
     statement = build_standard_web_statement_proof_view(LEMMA52)
     assert statement.rendered_lines and len(statement.trace) == 95
-    assert {kind for kind, _ in group_sites} == {'direct', 'reason'}
-    assert len(group_sites) == 2
+    assert {kind for kind, _ in group_sites} == {'direct', 'specialization', 'reason'}
+    assert len(group_sites) == 3
     assert set(calls) == group_sites
