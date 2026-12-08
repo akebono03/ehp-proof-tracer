@@ -185,7 +185,7 @@ def _project_zero_chains(model, order, body_by_step, *, quantified):
     context = narrative_graph_context(model, representatives=reps)
     if context is None:
         return frozenset(), {}
-    _, _, consumers, locate = context
+    _, parents, consumers, locate = context
     order = tuple(order)
     positions = {j: p for p, j in enumerate(order)}
     if len(positions) != len(order) or any(type(j) is not int or j not in reps for j in order):
@@ -242,6 +242,56 @@ def _project_zero_chains(model, order, body_by_step, *, quantified):
         left, right = (s.strip() for s in latex.split('='))
         return (prefix, left, right) if left and right else None
 
+    def consolidation_prefix(indices, edges):
+        """Hide an entire exclusive interval only with accounted-for evidence."""
+        start = min(positions[k] for k in indices)
+        end = positions[indices[-1]]
+        if set(order[start:end + 1]) != set(indices):
+            return None
+        # Every suppressed inference must replay and have only its chain consumer.
+        # Own citation bindings are not transferable; direct GIVEN sources are.
+        citations = set()
+        prior_zero = False
+        for k, consumer in edges:
+            node = model.steps[k]
+            if (k in protected or k in hidden or k in sentences
+                    or consumers[k] != {consumer} or node.rule is not ProofRule.INFERENCE
+                    or model.step_citation_numbers[k]
+                    or not replayable_inference(node.conclusion, node)):
+                return None
+            for parent_index in parents[k]:
+                parent = model.steps[parent_index]
+                rep = reps[parent_index]
+                if rep in indices:
+                    continue
+                if rep not in positions or positions[rep] >= start or rep in hidden:
+                    return None
+                if parent.rule is ProofRule.GIVEN:
+                    numbers = model.step_citation_numbers[parent_index]
+                    if not numbers or not all(
+                            len([c for c in model.citations if c.number == n
+                                 and parent_index in c.step_indices and c.statement_bodies]) == 1
+                            for n in numbers):
+                        return None
+                    citations.update(numbers)
+                elif parent.rule is ProofRule.INFERENCE:
+                    # Do not suppress an additional cited inference or a separate
+                    # displayed argument. Typed, non-renderable prerequisites
+                    # remain in the detailed trace, as before.
+                    if is_zero_relation(parent.conclusion, lhs_type=Expression):
+                        line = body_by_step.get(rep)
+                        if not getattr(line, 'statement_latex', None):
+                            return None
+                        prior_zero = True
+                    elif rep in body_by_step:
+                        return None
+                else:
+                    return None
+        if not citations or not prior_zero:
+            return None
+        tags = ', '.join(f'[R{number}]' for number in sorted(citations))
+        return tags + 'および既に示した零等式より, '
+
     for j in order:
         step = model.steps[j]
         if j in protected or j in hidden or cited(j, step):
@@ -286,8 +336,11 @@ def _project_zero_chains(model, order, body_by_step, *, quantified):
                 continue
         if result[1:] != (left, '0'):
             continue
+        reason = consolidation_prefix(indices, edges) if quantified else None
         hidden.add(omit)
-        sentences[j] = '$' + prefix + ' = '.join(terms) + '$.'
+        if reason is not None:
+            hidden.update(retained)
+        sentences[j] = (reason or '') + '$' + prefix + ' = '.join(terms) + '$.'
     return frozenset(hidden), sentences
 
 

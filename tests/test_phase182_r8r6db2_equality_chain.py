@@ -33,50 +33,97 @@ def live():
 
 
 def test_live_quantified_chain_preserves_binding_and_citations(live):
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+
     result, model, order, body = live
     hidden, sentences = project_quantified_zero_chains(model, order, body)
-    assert len(hidden) == len(sentences) == 1
-    middle, = hidden
+    assert len(hidden) == 4 and len(sentences) == 1
     final, = sentences
-    assert not hidden.intersection(model.root_indices + model.hypothesis_indices)
-    assert not model.step_citation_numbers[middle]
-    assert isinstance(model.steps[middle].conclusion, UniversalGroupClaim)
-    assert model.steps[middle].conclusion.binding == model.steps[final].conclusion.binding
+    reps = project_scoped_step_representatives(model)
+    _, parents, consumers, locate = narrative_graph_context(model, representatives=reps)
+    assert not hidden.intersection(reps[i] for i in model.root_indices + model.hypothesis_indices)
+    assert all(consumers[i] <= hidden | {final} for i in hidden)
+    assert all(model.steps[i].rule is ProofRule.INFERENCE for i in hidden)
+    assert all(not model.step_citation_numbers[i] for i in hidden)
+    assert all(isinstance(model.steps[i].conclusion, UniversalGroupClaim) for i in hidden)
+    assert all(model.steps[i].conclusion.binding == model.steps[final].conclusion.binding for i in hidden)
+    citations = sorted({n for i in hidden for n in direct_premise_citation_numbers(
+        model, model.steps[i], locate_step=locate)})
+    assert citations == [6]
     prefix = body[final].statement_latex.split(r':\quad ')[0] + r':\quad '
     sentence = sentences[final]
-    assert sentence.startswith('$' + prefix)
+    assert sentence.startswith('[R6]および既に示した零等式より, $' + prefix)
     assert sentence.count(' = ') == 3 and sentence.endswith(' = 0$.')
     assert sentence.count(r'\forall') == 1
     text = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
-    assert sentence in text
+    assert text.splitlines().count(sentence) == 1
+    assert all('$' + body[i].statement_latex + '$' not in text for i in hidden)
     for line in body.values():
         if line.role == 'root':
             assert line.statement_latex in text
-    # Cited quantified equalities are not suppressed or reassigned.
     for index in order:
-        if isinstance(model.steps[index].conclusion, UniversalGroupClaim) and index != middle and index != final:
+        if isinstance(model.steps[index].conclusion, UniversalGroupClaim) and index not in hidden | {final}:
             assert body[index].statement_latex in text
+    assert len(model.steps) == 223 and len(model.citations) == 13
 
 
 def test_quantified_chain_rejects_changed_binding_and_protects_consumers(live):
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from phase179_r18_common_finite_order_renderer import projection as finite
+    from unittest.mock import patch
+
     _, model, order, body = live
     hidden, sentences = project_quantified_zero_chains(model, order, body)
-    middle, = hidden
+    assert len(hidden) == 4 and len(sentences) == 1
     final, = sentences
+    reps = project_scoped_step_representatives(model)
+    _, parents, consumers, _ = narrative_graph_context(model, representatives=reps)
+    middle, = [i for i in hidden if set(reps[p] for p in parents[i]) <= hidden
+               and len(parents[i]) == 2]
+    empty = (frozenset(), {})
     protected = replace(model, root_indices=model.root_indices + (middle,))
-    assert project_quantified_zero_chains(protected, order, body) == (frozenset(), {})
+    assert project_quantified_zero_chains(protected, order, body) == empty
     citations = list(model.step_citation_numbers)
     citations[middle] = (1,)
-    assert project_quantified_zero_chains(replace(model, step_citation_numbers=tuple(citations)), order, body) == (frozenset(), {})
+    assert project_quantified_zero_chains(replace(model, step_citation_numbers=tuple(citations)), order, body) == empty
     changed = dict(body)
     changed[middle] = SimpleNamespace(statement_latex=body[middle].statement_latex.replace(r'\forall\,', r'\forall\,x, '))
-    assert project_quantified_zero_chains(model, order, changed) == (frozenset(), {})
-    consumer = ProofStep('another consumer', (model.steps[middle],), ProofRule.INFERENCE,
-                         inference_rule=InferenceRule('additional consumer'))
-    added = replace(model, steps=model.steps + (consumer,),
-                    step_citation_numbers=model.step_citation_numbers + ((),),
-                    root_indices=model.root_indices + (len(model.steps),))
-    assert project_quantified_zero_chains(added, order + (len(model.steps),), body) == (frozenset(), {})
+    assert project_quantified_zero_chains(model, order, changed) == empty
+
+    # If an individual equation is also needed elsewhere, preserve it and
+    # the other individual equations: only the old intermediate is hidden.
+    for index in sorted(hidden):
+        consumer = ProofStep('another consumer', (model.steps[index],), ProofRule.INFERENCE,
+                             inference_rule=InferenceRule('additional consumer'))
+        added = replace(model, steps=model.steps + (consumer,),
+                        step_citation_numbers=model.step_citation_numbers + ((),),
+                        root_indices=model.root_indices + (len(model.steps),))
+        plan = project_quantified_zero_chains(added, order + (len(model.steps),), body)
+        if index == middle:
+            assert plan == empty
+        else:
+            assert plan == (frozenset({middle}), {final: '$' + sentences[final].split('$', 1)[1]})
+    individual = hidden - {middle}
+    fallback = (frozenset({middle}), {final: '$' + sentences[final].split('$', 1)[1]})
+    for index in individual:
+        assert project_quantified_zero_chains(
+            replace(model, root_indices=model.root_indices + (index,)), order, body) == fallback
+    no_source_body = replace(model, citations=tuple(
+        replace(c, statement_bodies=()) if c.number == 6 else c for c in model.citations))
+    assert project_quantified_zero_chains(no_source_body, order, body) == fallback
+    # An unrelated display between chain nodes must prevent consolidation.
+    first = min(order.index(i) for i in hidden)
+    intruder = order[-1]
+    assert intruder not in hidden | {final}
+    interrupted = tuple(i for i in order if i != intruder)
+    interrupted = interrupted[:first + 1] + (intruder,) + interrupted[first + 1:]
+    assert project_quantified_zero_chains(model, interrupted, body) == fallback
+    real = finite.replayable_inference
+    blocked = model.steps[min(individual)]
+    with patch.object(finite, 'replayable_inference', side_effect=lambda claim, node: (
+            False if node is blocked else real(claim, node))):
+        assert project_quantified_zero_chains(model, order, body) == fallback
 
 
 def test_sign_and_substitution_reasons_require_actual_premises(live):
