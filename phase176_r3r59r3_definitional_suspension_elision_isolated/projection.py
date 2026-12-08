@@ -9,7 +9,6 @@ from phase165_r12_r20_eta_definition import (
     ASSERTION_ID, REFERENCE_ID, TodaEtaFamilyGeneralDefinition,
 )
 from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
-from phase165_r52_partial_proof import ProofSearchStatus
 from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, root_ancestor_step_indices
 from phase168_r3_27_typed_statement_projection import typed_sentence
 from phase169_r10eq_r1_universal_stable_definition.definition import is_defined_stable_image
@@ -119,23 +118,17 @@ def source_prefix(line, numbers):
 
 def project_definitional_suspension_elision(markdown, model):
     """Return (unchanged or projected Markdown, audit plan); no proof changes."""
-    if (not isinstance(model, ProofNarrativeModel) or model.status is not ProofSearchStatus.COMPLETE
-            or model.open_goals or type(model.root_index) is not int
-            or len(model.steps) != len(model.step_citation_numbers)):
-        return markdown, {}
-    try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
-    except ValueError:
-        return markdown, {}
-    steps = model.steps
-    lookup = {id(s): i for i, s in enumerate(steps)}
-    parents = {i: tuple(lookup.get(id(p)) for p in steps[i].premises) for i in scope}
-    if len(lookup) != len(steps) or any(p not in scope or p >= i for i, ps in parents.items() for p in ps):
+    from phase178_r17r3_common_renderer.projection import graph_context
+
+    if not isinstance(model, ProofNarrativeModel):
         return markdown, {}
     lines = markdown.splitlines()
-    if lines.count('証明') != 1:
+    context = graph_context(lines, model)
+    if context is None:
         return markdown, {}
-    boundary = lines.index('証明')
+    scope, parent_rows, boundary = context
+    steps = model.steps
+    parents = {i: parent_rows[i] for i in scope}
     body = [(i, s) for i, s in enumerate(lines) if i > boundary and s.strip()]
     def unique(s):
         hits = [i for i, line in body if line == s]

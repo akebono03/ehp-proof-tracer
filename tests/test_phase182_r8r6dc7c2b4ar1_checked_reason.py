@@ -135,6 +135,7 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     from web_statement_proof import LEMMA52, build_standard_web_statement_proof_view
 
     entries = (
+        ('phase171_r20r13_eta_sentence_layout.projection', 'format_complete_proof_sentences'),
         ('phase177_r17r6r1_suspension_composition_display.projection', 'project_suspension_composition_display'),
         ('phase178_r17r3_common_renderer.projection', 'project_composite_suspension_lines'),
         ('phase178_r17r3_common_renderer.projection', 'project_typed_suspension_iso_lines'),
@@ -192,3 +193,34 @@ def test_zero_composition_projections_fail_closed_on_invalid_graphs():
     for candidate in invalid:
         assert project_zero_suspension_composition(before, candidate) == before
         assert project_zero_composition_elision(before, normalized, candidate) == (normalized, {})
+
+
+def test_compound_formatter_layout_and_graph_guards():
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase168_r3_3_proof_narrative_model import ProofNarrativeModel
+    from phase171_r20r13_eta_sentence_layout.projection import (
+        format_complete_proof_sentences, project_cited_double_image,
+    )
+    from phase176_r3r59r3_definitional_suspension_elision_isolated.projection import (
+        project_definitional_suspension_elision,
+    )
+
+    leaf = ProofStep('leaf', (), ProofRule.GIVEN)
+    root = ProofStep('root', (leaf,), ProofRule.INFERENCE)
+    model = ProofNarrativeModel((leaf, root), (), ((), ()), 1, ProofSearchStatus.COMPLETE)
+    forest = replace(model, root_index=None, root_indices=(0, 1))
+    lines = ['reference. unchanged.', '証明', 'first. second.', '', '□']
+    expected = ['reference. unchanged.', '証明', 'first.', '', 'second.', '', '□']
+    assert format_complete_proof_sentences(lines, forest) == expected
+    for incomplete in (replace(forest, status=ProofSearchStatus.PARTIAL),
+                       replace(forest, open_goals=('pending',))):
+        assert format_complete_proof_sentences(lines, incomplete) == lines
+    markdown = '\n'.join(lines)
+    for invalid in (forest, replace(model, status=ProofSearchStatus.PARTIAL),
+                    replace(model, root_index=99),
+                    replace(model, steps=(leaf, replace(root, premises=(replace(leaf),)))),
+                    replace(model, steps=(root, leaf), root_index=0),
+                    replace(model, steps=(leaf, leaf)),
+                    replace(model, step_citation_numbers=((),))):
+        assert project_cited_double_image(lines, invalid) == lines
+        assert project_definitional_suspension_elision(markdown, invalid) == (markdown, {})
