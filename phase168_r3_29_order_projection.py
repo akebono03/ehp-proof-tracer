@@ -181,26 +181,37 @@ def project_narrative_order(
 
 
 def project_scoped_step_representatives(model: ProofNarrativeModel) -> tuple[int, ...]:
-    """Map every scoped node to its first structurally equivalent display node.
+    """Retain the historical scoped-model API and its validation contract."""
+    if not isinstance(model, ProofNarrativeModel):
+        raise TypeError('model must be ProofNarrativeModel')
+    if not model.root_indices or model.root_index is not None:
+        raise ValueError('scoped narrative forest required')
+    return project_step_representatives(model)
 
-    The input is the verified identity-preserving postorder, not rendered text.
-    Keep all GIVEN and HYPOTHESIS identities separate, even when their typed
-    values compare equal. Share INFERENCE prose only when typed conclusions,
-    ordered premise representatives, citation numbers, and rule presentation
-    metadata agree. This is not equality of executable inference rules and
-    never changes or certifies a ProofStep.
+
+def project_step_representatives(
+    model: ProofNarrativeModel, *, preserve_recorded_indices: bool = False,
+) -> tuple[int, ...]:
+    """Project exact recorded nodes, independently of the type of proof goal.
+
+    Exact-index consumers can request identity representatives. Otherwise use
+    identity postorder and share only structurally equivalent inference prose.
+    This does not change, merge, or certify any ProofStep. GIVEN and HYPOTHESIS
+    nodes always retain their original identities.
     """
     from proof import ProofRule
 
     if not isinstance(model, ProofNarrativeModel):
         raise TypeError('model must be ProofNarrativeModel')
-    if not model.root_indices or model.root_index is not None:
-        raise ValueError('scoped narrative forest required')
     if len(model.step_citation_numbers) != len(model.steps):
         raise ValueError('invalid step citation map')
     positions = {id(step): i for i, step in enumerate(model.steps)}
     if len(positions) != len(model.steps):
         raise ValueError('duplicate ProofStep identities')
+    if preserve_recorded_indices:
+        # Existing exact-index projections and the historical equal-premise
+        # order API retain their recorded nodes. Ordering validates edges.
+        return tuple(range(len(model.steps)))
     representatives: list[int] = []
     buckets: dict[tuple, list[int]] = {}
     for index, step in enumerate(model.steps):
