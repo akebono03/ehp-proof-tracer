@@ -38,23 +38,14 @@ def test_typed_chain_does_not_render_equations(live, monkeypatch):
 
 def test_display_guard_remains_fail_closed(live, monkeypatch):
     result, model, scope, i, expected = live
-    inputs = []
-    real = projection.project_multiple_suspension_chain
-
-    def record(lines, received_model):
-        inputs.append((list(lines), received_model))
-        return real(lines, received_model)
-
     with patch.object(projection, 'project_multiple_suspension_chain_steps',
-                      return_value=(frozenset(), {})), patch.object(
-            projection, 'project_multiple_suspension_chain', side_effect=record):
-        render_model_backed_narrative_markdown(result, model)
-    (baseline, received_model), = inputs
-    assert received_model is model
+                      return_value=(frozenset(), {})):
+        baseline = render_model_backed_narrative_markdown(result, model).splitlines()
+    real = projection.project_multiple_suspension_chain
     assert real(baseline, model) != baseline
     monkeypatch.setattr(projection, 'equation', lambda *_: None)
     assert projection.chain_inputs(model, model.steps[i], scope) == expected
-    assert projection.project_multiple_suspension_chain(baseline, model) == baseline
+    assert real(baseline, model) == baseline
 
 
 def test_external_consumer_of_chain_is_protected(live):

@@ -458,7 +458,6 @@ def render_model_backed_narrative_markdown(
     concise_delta_sentences = {}
     equality_chain_sentences = {}
     retained_cited_equalities = {}
-    multiple_chain_projected = False
     if group_complete:
         from phase177_r17r1_finite_delta_reason_display.projection import project_concise_delta_display
         hidden, concise_delta_sentences = project_concise_delta_display(
@@ -489,7 +488,6 @@ def render_model_backed_narrative_markdown(
         )
         suppressed_body_indices.update(hidden)
         equality_chain_sentences.update(multiple_chain_sentences)
-        multiple_chain_projected = bool(multiple_chain_sentences)
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -831,9 +829,7 @@ def render_model_backed_narrative_markdown(
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
-        lines = format_complete_proof_sentences(
-            lines, model, multiple_chain_projected=multiple_chain_projected,
-        )
+        lines = format_complete_proof_sentences(lines, model)
         from phase177_r17r6r1_suspension_composition_display.projection import (
             project_suspension_composition_display,
         )

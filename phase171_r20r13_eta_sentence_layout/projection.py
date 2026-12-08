@@ -302,7 +302,7 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     return lines
 
 
-def format_complete_proof_sentences(lines: list[str], model, *, multiple_chain_projected=False) -> list[str]:
+def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
     """Keep the original tree/citations; alter only completed narrative prose."""
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
         project_verified_general_narrative,
@@ -337,11 +337,6 @@ def format_complete_proof_sentences(lines: list[str], model, *, multiple_chain_p
     )
     simplified, _ = project_citation_premise_elision(elided, model)
     result = formatted if simplified == markdown else simplified.split("\n")
-    if not multiple_chain_projected:
-        from phase179_r33_common_equality_chain_renderer.projection import (
-            project_multiple_suspension_chain,
-        )
-        result = project_multiple_suspension_chain(result, model)
     from phase179_r18_common_finite_order_renderer.projection import (
         project_redundant_group_order_lines,
     )

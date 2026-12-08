@@ -140,8 +140,7 @@ def project_multiple_suspension_chain_steps(model, order, body_by_step,
 
     Only display indices change. The original citation records and ProofSteps
     remain intact. Refuse competing projections, interrupted branches, and
-    unrecognized visible intermediate statements; the legacy API can handle
-    a case not accepted by this conservative pre-emission plan.
+    unrecognized visible intermediate statements; rejected plans leave normal prose.
     """
     context = narrative_graph_context(model)
     if context is None or type(model.root_index) is not int:

@@ -18,10 +18,9 @@ def actual():
 
 
 def baseline(result,model):
-    # Disable both the step-index plan and the compatibility formatter.
+    # Disable the sole automatic chain projection to obtain ordinary prose.
     with patch.object(projection, 'project_multiple_suspension_chain_steps',
-                      return_value=(frozenset(), {})), patch.object(
-            projection, 'project_multiple_suspension_chain', side_effect=lambda lines, model: lines):
+                      return_value=(frozenset(), {})):
         return render_model_backed_narrative_markdown(result,model)
 
 
