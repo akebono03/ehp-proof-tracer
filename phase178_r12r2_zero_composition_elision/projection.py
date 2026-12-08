@@ -23,9 +23,7 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     verified right transport. Absorb the common base only if its exact formula
     is already in its own cited reference block and all its uses are covered.
     """
-    from expression import Zero
-    from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase168_r3_27_typed_statement_projection import typed_sentence, zero_generator_sentence
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
     from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME, right_zero_transport_inputs
@@ -34,7 +32,6 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from phase178_r12r1_suspension_composition_display.projection import unique_body_anchor
     from proof import ProofRule
-    from toda_human_readable_renderer import render_toda_public_group_generator_latex
 
     if len(before) != len(lines):
         return lines, {}
@@ -70,16 +67,7 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
         base = steps[parents[i][0]].conclusion
         return right_zero_transport_inputs(s.conclusion, base) == (base,) and replayed(s)
     def canonical(i):
-        value = steps[i].conclusion
-        if type(value) is not GeneratorImage or type(value.target_generator) is not Zero:
-            return None
-        factors = typed_composition_factors(value.source_generator)
-        if factors is None:
-            return None
-        latex = render_toda_public_group_generator_latex(value.source_generator)
-        if not latex or '\n' in latex or '\r' in latex:
-            return None
-        return '$E(' + latex + ')=0$.'
+        return zero_generator_sentence(steps[i], require_typed_factors=True)
     owners = {}
     positions = {}
     for i, step in enumerate(steps):

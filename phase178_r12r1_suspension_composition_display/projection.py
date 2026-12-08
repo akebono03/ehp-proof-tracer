@@ -35,13 +35,12 @@ def project_zero_suspension_composition(lines, model, protected=frozenset()):
     from expression import Composition, Zero
     from homotopy_groups import TodaPrimaryGroup, TodaSuspensionMap
     from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase168_r3_27_typed_statement_projection import typed_sentence, zero_generator_sentence
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase174_r3_r7_r7_composite_zero_audit.rule import expression_endpoints
     from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from proof import ProofRule
-    from toda_human_readable_renderer import render_toda_public_group_generator_latex
 
     context = graph_context(lines, model)
     if context is None:
@@ -77,8 +76,6 @@ def project_zero_suspension_composition(lines, model, protected=frozenset()):
                     and expression_endpoints(value.source_generator) == (domain.group_dimension, domain.sphere_dimension)
                     and target == TodaPrimaryGroup(domain.group_dimension + 1, domain.sphere_dimension + 1)
                     and replayed(step)):
-                latex = render_toda_public_group_generator_latex(value.source_generator)
-                if latex and '\n' not in latex and '\r' not in latex:
-                    new = '$E(' + latex + ')=0$.'
+                new = zero_generator_sentence(step, require_typed_factors=True)
         rows.append((i, pos, old, new, refs))
     return project_owned_lines(lines, boundary, rows)

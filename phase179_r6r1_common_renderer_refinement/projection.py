@@ -1,8 +1,5 @@
 """Display-only compression of verified right-zero chains and zero-domain reasoning."""
-from expression import Composition, Zero
-from homotopy_groups import TodaSuspensionMap
-from phase165_r14_r6_generic_iso import GeneratorImage
-from phase168_r3_27_typed_statement_projection import group_tex, typed_sentence
+from phase168_r3_27_typed_statement_projection import group_tex, typed_sentence, zero_generator_sentence
 from phase175_r3r9_lemma57_explicit_public import rule as lemma_rule, source as lemma_source
 from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME as TRANSPORT, right_zero_transport_inputs
 from phase176_r3r56_cited_source_display_isolated.projection import source_citation
@@ -11,23 +8,6 @@ from phase178_r12r2_zero_composition_elision.projection import remove_owned_para
 from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line
 from phase179_r5_zero_domain_image_isolated.rule import RULE_NAME as ZERO_DOMAIN, zero_domain_inputs
 from proof import ProofRule
-from toda_human_readable_renderer import render_toda_public_group_generator_latex
-
-
-def zero_generator_sentence(step):
-    """Use the same normalized notation as the existing R12R1 projector."""
-    value = step.conclusion
-    if (type(value) is not GeneratorImage or type(value.map) is not TodaSuspensionMap
-            or type(value.target_generator) is not Zero
-            or type(value.source_generator) is not Composition):
-        return None
-    try:
-        latex = render_toda_public_group_generator_latex(value.source_generator)
-    except (TypeError, ValueError):
-        return None
-    if not latex or '\n' in latex or '\r' in latex:
-        return None
-    return '$E(' + latex + ')=0$.'
 
 
 def project_cited_composite_zero(lines, model, protected=frozenset()):
