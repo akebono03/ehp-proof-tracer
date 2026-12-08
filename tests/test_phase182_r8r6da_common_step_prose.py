@@ -53,9 +53,9 @@ def test_exactness_and_injection_preserve_math_and_types():
     mapping = MapInjective(TodaSuspensionMap(TodaPrimaryGroup(4, 3), TodaPrimaryGroup(5, 4)))
     injection = ProofStep(mapping, (wrong,), ProofRule.INFERENCE, inference_rule=rule)
     latex = r'E:\pi_{4}(S^{3})\hookrightarrow \pi_{5}(S^{4})'
-    assert project_proven_map_property(injection, latex, typed_arrow=True) == r'$E:\pi_{4}(S^{3})\to \pi_{5}(S^{4})$ は単射.'
-    assert project_proven_map_property(injection, latex) is None
-    assert project_proven_map_property(wrong, latex, typed_arrow=True) is None
+    assert project_proven_map_property(injection, latex) == r'$E:\pi_{4}(S^{3})\to \pi_{5}(S^{4})$ は単射.'
+    assert project_proven_map_property(injection, r'\forall i: ' + latex) is None
+    assert project_proven_map_property(wrong, latex) is None
 
 
 def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():

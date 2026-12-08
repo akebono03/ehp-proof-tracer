@@ -771,11 +771,11 @@ def render_model_backed_narrative_markdown(
         # emission; the preceding policies supply only sentence candidates.
         if sentence is None:
             projected = (project_bound_step_sentence(
-                step, body_line.statement_latex, typed_arrow=scoped,
+                step, body_line.statement_latex,
             ) if body_line is not None else None)
             fallback = (statement + "." if scoped and isinstance(statement, str)
                         else f"${body_line.statement_latex}$." if body_line is not None else None)
-            sentence = projected if projected is not None and (scoped or projected) else fallback
+            sentence = projected or fallback
         if sentence is not None:
             lines.extend((prefix + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2

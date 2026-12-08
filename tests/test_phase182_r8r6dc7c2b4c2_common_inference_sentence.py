@@ -21,12 +21,11 @@ def test_actual_exactness_formatter_needs_no_renderer_fallback(scoped):
     step = ProofStep(claim, (), ProofRule.GIVEN)
     latex, fallback = _group_proof_statement_latex(claim, scoped=scoped)
     assert latex and fallback is None
-    sentence = project_bound_step_sentence(step, latex, typed_arrow=scoped)
+    sentence = project_bound_step_sentence(step, latex)
     assert sentence and sentence.endswith(' は完全.')
-    assert project_bound_step_sentence(replace(step, conclusion='not exactness'), latex,
-                                       typed_arrow=scoped) is None
-    assert project_bound_step_sentence(step, r'\forall i: ' + latex, typed_arrow=scoped) is None
-    assert project_bound_step_sentence(step, r'i>3\Longrightarrow ' + latex, typed_arrow=scoped) is None
+    assert project_bound_step_sentence(replace(step, conclusion='not exactness'), latex) is None
+    assert project_bound_step_sentence(step, r'\forall i: ' + latex) is None
+    assert project_bound_step_sentence(step, r'i>3\Longrightarrow ' + latex) is None
 
 
 def test_finite_bound_projection_formats_once_and_rejects_mismatched_math(monkeypatch):
@@ -41,10 +40,8 @@ def test_finite_bound_projection_formats_once_and_rejects_mismatched_math(monkey
         return real(statement)
 
     monkeypatch.setattr(finite, 'finite_statement_latex', record)
-    for arrow in (False, True):
-        calls.clear()
-        assert project_bound_step_sentence(step, latex, typed_arrow=arrow) == '$' + latex + '$.'
-        assert calls == [claim]
+    assert project_bound_step_sentence(step, latex) == '$' + latex + '$.'
+    assert calls == [claim]
     assert finite.finite_statement_sentence(claim, step) == '$' + latex + '$.'
     assert finite.finite_statement_sentence(claim, step, bound_latex=latex) == '$' + latex + '$.'
     assert finite.finite_statement_sentence(claim, step, bound_latex=latex.replace('=4', '=8')) is None

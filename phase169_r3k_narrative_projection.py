@@ -24,24 +24,16 @@ _PROPERTY_PATTERN = re.compile(
 )
 
 
-def project_proven_map_property(step, latex: str, *, typed_arrow=False) -> str | None:
-    """Translate a known suffix without changing the map or its proof.
-
-    The renderer uses the returned *whole sentence* only for derived ProofSteps.
-    An unknown suffix, an unproved step, or a non-LaTeX field stays unchanged.
-    """
-    if step.rule is not ProofRule.INFERENCE or not isinstance(latex, str):
+def project_proven_map_property(step, latex: str) -> str | None:
+    """Translate a proven map property without changing its bound groups."""
+    if (step.rule is not ProofRule.INFERENCE or not isinstance(latex, str)
+            or r"\Longrightarrow" in latex or r"\forall" in latex):
         return None
-    if typed_arrow:
-        # The scoped formatter can express injectivity by a typed arrow.
-        # Do not replace its ordinary sphere groups by Toda groups.
-        from phase165_r14_r6_generic_iso import MapInjective
-        if (isinstance(step.conclusion, MapInjective)
-                and latex.count(r"\hookrightarrow") == 1):
-            math = latex.replace(r"\hookrightarrow", r"\to", 1)
-            return f"${math}$ は単射."
-        if r"\Longrightarrow" in latex or r"\forall" in latex:
-            return None
+    from phase165_r14_r6_generic_iso import MapInjective
+    if (isinstance(step.conclusion, MapInjective)
+            and latex.count(r"\hookrightarrow") == 1):
+        math = latex.replace(r"\hookrightarrow", r"\to", 1)
+        return f"${math}$ は単射."
     match = _PROPERTY_PATTERN.search(latex)
     if match is None:
         return None
@@ -66,14 +58,14 @@ def project_exactness_sentence(step, latex: str) -> str | None:
     return None
 
 
-def project_bound_step_sentence(step, latex: str, *, typed_arrow=False) -> str | None:
+def project_bound_step_sentence(step, latex: str) -> str | None:
     """Project a bound formula without changing its notation or conditions."""
     if not isinstance(latex, str) or not latex or r'\Longrightarrow' in latex or r'\forall' in latex:
         return None
     from phase179_r18_common_finite_order_renderer.projection import finite_statement_sentence
     return (finite_statement_sentence(step.conclusion, step, bound_latex=latex)
             or project_exactness_sentence(step, latex)
-            or project_proven_map_property(step, latex, typed_arrow=typed_arrow))
+            or project_proven_map_property(step, latex))
 
 
 def direct_premise_citation_numbers(model, step, *, locate_step=None, given_type=object) -> tuple[int, ...]:
