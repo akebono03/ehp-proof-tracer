@@ -90,6 +90,43 @@ def root_ancestor_step_indices(
     return frozenset(visited)
 
 
+def narrative_graph_context(model, *, representatives=None):
+    """Resolve exact recorded edges and consumers, never certify a proof.
+
+    Parent rows retain original indices. Consumers include every recorded
+    node, even outside the root scope; optional display representatives
+    merge only consumer accounting, not premise identities.
+    """
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ())):
+        return None
+    steps = getattr(model, 'steps', None)
+    numbers = getattr(model, 'step_citation_numbers', None)
+    root = getattr(model, 'root_index', None)
+    roots = (root,) if root is not None else getattr(model, 'root_indices', ())
+    if (not isinstance(steps, tuple) or not isinstance(numbers, tuple)
+            or len(steps) != len(numbers) or not roots):
+        return None
+    try:
+        locate = narrative_step_locator(steps)
+        scope = frozenset().union(*(root_ancestor_step_indices(steps, r, allow_equal=False)
+                                    for r in roots))
+    except ValueError:
+        return None
+    parents = tuple(tuple(locate(p) for p in step.premises) for step in steps)
+    if any(p is None for ps in parents for p in ps):
+        return None
+    reps = tuple(range(len(steps))) if representatives is None else representatives
+    if (len(reps) != len(steps) or any(type(r) is not int or not 0 <= r <= i
+                                     or reps[r] != r for i, r in enumerate(reps))):
+        return None
+    consumers = {i: set() for i in reps}
+    for i, ps in enumerate(parents):
+        for p in ps:
+            consumers[reps[p]].add(reps[i])
+    return scope, parents, consumers, locate
+
+
 def verified_narrative_steps(result: PartialProofResult | StatementProof | ProofResult) -> tuple[ProofStep, ...]:
     """Collect presentation nodes from the common result, never certify them.
 

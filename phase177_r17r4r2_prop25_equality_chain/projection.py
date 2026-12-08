@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from phase165_r52_partial_proof import ProofSearchStatus
-from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase175_r4r7_prop25_typed_composition.rule import typed_endpoints
 from phase176_r3r55_equality_display_isolated.projection import is_symmetry, is_transitivity, rendered_math
 from phase177_r3_unsigned_delta_composition_isolated.rule import RULE_NAME, unsigned_prop25_inputs
@@ -21,25 +21,14 @@ def project_prop25_equality_chain(model, order, suppressed=frozenset(), protecte
     branch (direct or followed by symmetry) may be replaced by their
     already-proved transitivity conclusion.
     """
-    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
-            or type(model.root_index) is not int
-            or len(model.steps) != len(model.step_citation_numbers)):
+    context = narrative_graph_context(model)
+    if context is None or type(model.root_index) is not int:
         return frozenset(), {}
+    scope, parents, consumer_graph, _ = context
     steps = model.steps
     numbers = model.step_citation_numbers
-    try:
-        scope = root_ancestor_step_indices(steps, model.root_index)
-    except ValueError:
-        return frozenset(), {}
     positions = {i: p for p, i in enumerate(order)}
     if len(positions) != len(order) or not set(positions) <= scope:
-        return frozenset(), {}
-    lookup = {id(step): i for i, step in enumerate(steps)}
-    if len(lookup) != len(steps):
-        return frozenset(), {}
-    parents = {i: tuple(lookup.get(id(p)) for p in step.premises)
-               for i, step in enumerate(steps)}
-    if any(p is None for ps in parents.values() for p in ps):
         return frozenset(), {}
     citations = {c.number for c in model.citations}
     hidden, sentences = set(), {}
@@ -89,8 +78,7 @@ def project_prop25_equality_chain(model, order, suppressed=frozenset(), protecte
         consumers = {p: {i}, a: {i}}
         if witness_index != a:
             consumers[witness_index] = {a}
-        if any({j for j, ps in parents.items() if k in ps} != allowed
-               for k, allowed in consumers.items()):
+        if any(consumer_graph[k] != allowed for k, allowed in consumers.items()):
             continue
         source, base, *identity = prop.premises
         c, b, *aux = parents[p]

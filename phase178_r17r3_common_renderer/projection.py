@@ -2,7 +2,7 @@
 from math import gcd
 
 from phase165_r52_partial_proof import ProofSearchStatus
-from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
 from phase177_r17r6r1_suspension_composition_display.projection import match_composition_branch
 from phase178_r17_finite_cyclic_quotient_isolated.rule import RULE_NAME, finite_cyclic_quotient_inputs
@@ -62,21 +62,12 @@ def finite_cyclic_quotient_reason(statement, step):
 
 
 def graph_context(lines, model):
-    """Resolve the complete model by identity; reject ambiguous ancestry."""
-    if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
-            or type(model.root_index) is not int or lines.count('証明') != 1
-            or len(model.steps) != len(model.step_citation_numbers)):
+    """Compatibility entry for complete, postordered single-root body projections."""
+    context = narrative_graph_context(model)
+    if context is None or type(model.root_index) is not int or lines.count('証明') != 1:
         return None
-    steps = model.steps
-    lookup = {id(s): i for i, s in enumerate(steps)}
-    if len(lookup) != len(steps):
-        return None
-    parents = tuple(tuple(lookup.get(id(p)) for p in s.premises) for s in steps)
-    if any(type(p) is not int or not 0 <= p < i for i, ps in enumerate(parents) for p in ps):
-        return None
-    try:
-        scope = root_ancestor_step_indices(steps, model.root_index)
-    except ValueError:
+    scope, parents, _, _ = context
+    if any(p >= i for i, ps in enumerate(parents) for p in ps):
         return None
     return scope, parents, lines.index('証明')
 

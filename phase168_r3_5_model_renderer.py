@@ -456,7 +456,7 @@ def render_model_backed_narrative_markdown(
             model, order, suppressed_body_indices, protected_equalities,
         ))
     concise_delta_sentences = {}
-    prop25_chain_sentences = {}
+    equality_chain_sentences = {}
     retained_cited_equalities = {}
     if group_complete:
         from phase177_r17r1_finite_delta_reason_display.projection import project_concise_delta_display
@@ -473,10 +473,21 @@ def render_model_backed_narrative_markdown(
         from phase177_r17r4r2_prop25_equality_chain.projection import (
             project_prop25_equality_chain,
         )
-        hidden, prop25_chain_sentences = project_prop25_equality_chain(
+        hidden, equality_chain_sentences = project_prop25_equality_chain(
             model, order, suppressed_body_indices, protected_equalities,
         )
         suppressed_body_indices.update(hidden)
+        from phase179_r33_common_equality_chain_renderer.projection import (
+            project_multiple_suspension_chain_steps,
+        )
+        hidden, multiple_chain_sentences = project_multiple_suspension_chain_steps(
+            model, order, body_by_step, suppressed_body_indices,
+            protected_indices | protected_equalities | set(concise_delta_sentences)
+            | set(equality_chain_sentences)
+            | {i for i in order if id(model.steps[i]) in covered_order_steps},
+        )
+        suppressed_body_indices.update(hidden)
+        equality_chain_sentences.update(multiple_chain_sentences)
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -500,8 +511,8 @@ def render_model_backed_narrative_markdown(
             lines.extend((f"{prefix}{compressed_statement}.", ""))
         if index in suppressed_body_indices:
             continue
-        if index in prop25_chain_sentences:
-            lines.extend((prop25_chain_sentences[index], ""))
+        if index in equality_chain_sentences:
+            lines.extend((equality_chain_sentences[index], ""))
             continue
         if hopf_display is not None and index in (
             hopf_display.formula_index, hopf_display.image_index,
