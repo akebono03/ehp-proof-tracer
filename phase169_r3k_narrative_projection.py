@@ -345,3 +345,102 @@ def project_generator_order_reason(step):
             and replayable_inference(rel, step)):
         return '生成元の位数より, '
     return None
+
+
+def project_exhaustive_case_sentences(model, order, body_by_step, *, suppressed=(), replaced=()):
+    """Consolidate exclusive, replayable exhaustive cases before emitting prose.
+
+    The case statements and replayed elimination supply the mathematical
+    evidence; the rendered text is only a presentation guard. The underlying
+    steps and citation ownership remain unchanged.
+    """
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from phase168_r3_29_order_projection import project_scoped_step_representatives
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase182_lemma52_double import CaseClaim, IndexCase
+    from web_group_proof_common import _group_proof_statement_latex
+
+    empty = (frozenset(), {})
+    if model.status is not ProofSearchStatus.COMPLETE or model.open_goals:
+        return empty
+    try:
+        reps = project_scoped_step_representatives(model)
+    except ValueError:
+        return empty
+    context = narrative_graph_context(model, representatives=reps)
+    if context is None:
+        return empty
+    scope, parents, consumers, _ = context
+    order = tuple(order)
+    positions = {i: p for p, i in enumerate(order)}
+    if len(positions) != len(order) or any(type(i) is not int or i not in reps or i not in scope for i in order):
+        return empty
+    protected = {reps[i] for i in model.root_indices + model.hypothesis_indices}
+    occupied = set(suppressed) | set(replaced) | protected
+    hidden, sentences = set(), {}
+
+    def display(i):
+        latex = getattr(body_by_step.get(i), 'statement_latex', None)
+        expected, fallback = _group_proof_statement_latex(model.steps[i].conclusion, scoped=True)
+        return latex if isinstance(latex, str) and latex and latex == expected and fallback is None else None
+
+    for i in order:
+        step = model.steps[i]
+        if (i in occupied or i in hidden or i in sentences or step.rule is not ProofRule.INFERENCE
+                or len(parents[i]) != 2 or model.step_citation_numbers[i]):
+            continue
+        branches = tuple(reps[p] for p in parents[i])
+        claims = tuple(model.steps[p].conclusion for p in branches)
+        if (not all(type(c) is CaseClaim for c in claims)
+                or {c.case for c in claims} != {IndexCase.POSITIVE_STEM, IndexCase.LOW_DIMENSION}
+                or claims[0].index != claims[1].index
+                or any(type(c.statement) is not type(step.conclusion) or c.statement != step.conclusion for c in claims)):
+            continue
+        if not replayable_inference(step.conclusion, step):
+            continue
+        if any(p not in positions or p in occupied or p in hidden or p in sentences
+               or consumers[p] != {i} or model.steps[p].rule is not ProofRule.INFERENCE
+               or model.step_citation_numbers[p] or not replayable_inference(model.steps[p].conclusion, model.steps[p])
+               for p in branches):
+            continue
+        start = min(positions[p] for p in branches)
+        if positions[i] != start + 2 or set(order[start:positions[i]]) != set(branches):
+            continue
+        target = display(i)
+        if not target or any(not (text := display(p)) or text.count(r'\quad\Longrightarrow\quad ') != 1
+                             or text.split(r'\quad\Longrightarrow\quad ')[1] != target for p in branches):
+            continue
+        citations = set()
+        admissible = True
+        for p, claim in zip(branches, claims):
+            prior_case = False
+            for original in parents[p]:
+                premise, r = model.steps[original], reps[original]
+                if r not in positions or positions[r] >= start or r in suppressed or r in replaced or r in hidden or r in sentences:
+                    admissible = False
+                    break
+                if premise.rule is ProofRule.GIVEN:
+                    numbers = model.step_citation_numbers[original]
+                    if not numbers or not all(len([c for c in model.citations if c.number == n
+                                                  and original in c.step_indices and c.statement_bodies]) == 1
+                                              for n in numbers):
+                        admissible = False
+                        break
+                    citations.update(numbers)
+                elif (premise.rule is ProofRule.INFERENCE and type(premise.conclusion) is CaseClaim
+                      and premise.conclusion.index == claim.index and premise.conclusion.case is claim.case
+                      and display(r)):
+                    prior_case = True
+                else:
+                    admissible = False
+                    break
+            if not admissible or not prior_case:
+                admissible = False
+                break
+        if not admissible or not citations:
+            continue
+        tags = ', '.join(f'[R{n}]' for n in sorted(citations))
+        hidden.update(branches)
+        sentences[i] = tags + 'および既に示した各場合の結果より, いずれの場合も $' + target + '$.'
+    return frozenset(hidden), sentences

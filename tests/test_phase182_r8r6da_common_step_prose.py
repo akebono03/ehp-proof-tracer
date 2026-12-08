@@ -80,12 +80,17 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     quantified_hidden, quantified_chains = project_quantified_zero_chains(model, order, {line.step_index: line for line in lines})
     hidden = hidden | quantified_hidden
     chains.update(quantified_chains)
+    from phase169_r3k_narrative_projection import project_exhaustive_case_sentences
+    case_hidden, cases = project_exhaustive_case_sentences(
+        model, order, {line.step_index: line for line in lines},
+        suppressed=hidden, replaced=chains,
+    )
     _, parents, consumers, locate = narrative_graph_context(model, representatives=representatives)
     expected = Counter()
     direct_exactness = 0
     injections = 0
     for line in lines:
-        if line.step_index not in reps or line.step_index in hidden or line.role == 'hypothesis':
+        if line.step_index not in reps or line.step_index in hidden | case_hidden or line.role == 'hypothesis':
             continue
         step = model.steps[line.step_index]
         citations = line.citation_numbers or tuple(dict.fromkeys(
@@ -125,6 +130,16 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
             citations = tuple(sorted({n for index in covered for n in direct_premise_citation_numbers(
                 model, model.steps[index], locate_step=locate)}))
             assert citations == (6,)
+        if line.step_index in cases:
+            # Independently compute citation transfer from actual exclusive branches.
+            branches = {representatives[p] for p in parents[line.step_index]}
+            assert branches <= case_hidden and len(branches) == 2
+            assert all(consumers[p] == {line.step_index} for p in branches)
+            assert not citations
+            citations = tuple(sorted({n for p in branches for n in direct_premise_citation_numbers(
+                model, model.steps[p], locate_step=locate)}))
+            assert citations == (6, 10)
+            sentence = cases[line.step_index]
         expected[(tuple(citations), sentence[sentence.index('$'):])] += 1
     actual = Counter()
     for sentence in body.splitlines():

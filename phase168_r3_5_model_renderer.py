@@ -178,6 +178,10 @@ def render_model_backed_narrative_markdown(
         quantified_hidden, quantified_sentences = project_quantified_zero_chains(model, order, body_by_step)
         zero_hidden = zero_hidden | quantified_hidden
         zero_sentences.update(quantified_sentences)
+        from phase169_r3k_narrative_projection import project_exhaustive_case_sentences
+        case_hidden, case_sentences = project_exhaustive_case_sentences(
+            model, order, body_by_step, suppressed=zero_hidden, replaced=zero_sentences,
+        )
         covered_definition_indices = set()
         lines = ["使用する結果", ""]
     elif incomplete:
@@ -578,7 +582,7 @@ def render_model_backed_narrative_markdown(
         if scoped:
             # Declared hypotheses and unrenderable intermediates remain in
             # the query view/trace. Do not discard a binder to obtain prose.
-            if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden
+            if (step.rule is ProofRule.HYPOTHESIS or index in zero_hidden or index in case_hidden
                     or (body_line is None and not isinstance(statement, str))):
                 continue
             from phase169_r3k_narrative_projection import (
@@ -602,7 +606,7 @@ def render_model_backed_narrative_markdown(
                     prefix = ", ".join(f"[R{number}]" for number in sources) + connector
             prefix += (project_zero_reason(step) or project_equality_reason(step)
                        or project_generator_order_reason(step) or "")
-            sentence = zero_sentences.get(index)
+            sentence = case_sentences.get(index, zero_sentences.get(index))
         else:
             # The symbolic circle theorem belongs in Reference; the proof uses
             # its certified integer specialization and must not lose i > 1.
