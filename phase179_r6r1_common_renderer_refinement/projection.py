@@ -287,6 +287,78 @@ def project_cited_composite_zero(lines, model, protected=frozenset()):
     return remove_owned_paragraphs(lines, boundary, candidates[0])
 
 
+def _zero_reason_forms(model, context, index):
+    """Exact ordinary and canonical spellings, including the zero-group GIVEN."""
+    from homotopy_groups import TodaPrimaryGroupZeroStatement
+
+    step = model.steps[index]
+    bare = _bare_forms(step)
+    if type(step.conclusion) is TodaPrimaryGroupZeroStatement:
+        group = group_tex(step.conclusion.group)
+        if group:
+            bare = {x for x in (zero_generator_sentence(step), '$' + group + ' = 0$.') if x}
+    refs = context[5][index]
+    if len(refs) == 1:
+        bare |= {f'[R{refs[0]}]より, ' + x for x in tuple(bare)}
+    return bare
+
+
+def _zero_domain_evidence(model, context, blocked, index):
+    """Shared typed rule, actual cited premise and exact display evidence."""
+    scope, parents, _, _, citations, refs = context
+    steps, numbers = model.steps, model.step_citation_numbers
+    if (not _eligible(model, scope, blocked, index) or len(parents[index]) != 1
+            or steps[index].inference_rule.name != ZERO_DOMAIN):
+        return None
+    parent, = parents[index]
+    premise, step = steps[parent], steps[index]
+    ns = refs[index]
+    if (parent in blocked or premise.rule is not ProofRule.GIVEN or premise.premises
+            or len(ns) != 1 or numbers[parent] != ns or parent not in citations[ns[0]].step_indices
+            or zero_domain_inputs(step.conclusion) != (premise.conclusion,) or not replayed(step)):
+        return None
+    group = group_tex(premise.conclusion.group)
+    sentence = typed_sentence(step.conclusion, step)
+    if not group or not sentence:
+        return None
+    tag = f'[R{ns[0]}]より, '
+    return parent, ns[0], tag, tag + '$' + group + ' = 0$.', sentence
+
+
+def project_zero_domain_reason(model, index, sentence, prefix, reason, context,
+                               *, protected=frozenset(), suppressed=frozenset(), lines=()):
+    """Select the ordinary reason before emission, never edit emitted prose.
+
+    The given must already be the last emitted paragraph and both typed
+    owners must be unique. The historical paragraph API shares the same
+    mathematical evidence but is not invoked here.
+    """
+    if (context is None or reason or index not in context[0]
+            or getattr(model.steps[index].inference_rule, 'name', None) != ZERO_DOMAIN):
+        return None
+    blocked = set(protected) | set(suppressed) | set(model.hypothesis_indices) | {model.root_index}
+    try:
+        evidence = _zero_domain_evidence(model, context, blocked, index)
+        if evidence is None:
+            return None
+        parent, number, tag, previous, expected = evidence
+        boundary = context[2]
+        if (prefix != tag or sentence != expected or '\n' in sentence or '\r' in sentence
+                or len(lines) <= boundary + 2 or list(lines[-2:]) != [previous, '']
+                or _reference_block(lines, boundary, number) is None
+                or unique_body_line(lines, boundary, previous) != len(lines) - 2
+                or tag + sentence in lines[boundary + 1:]
+                or 'よって, ' + sentence in lines[boundary + 1:]):
+            return None
+        forms = tuple(_zero_reason_forms(model, context, j) for j in range(len(model.steps)))
+        for owner, text in ((parent, previous), (index, tag + sentence)):
+            if text not in forms[owner] or any(j != owner and text in other for j, other in enumerate(forms)):
+                return None
+        return 'よって, '
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return None
+
+
 def project_zero_reason_lines(lines, model, protected=frozenset(), *, elide=True):
     """Explain zero domains; historical callers may still request paragraph elision."""
     if elide:
@@ -301,20 +373,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset(), *, elide=True
         return lines
     blocked = set(protected) | {model.root_index}
 
-    def sentences(i):
-        step = steps[i]
-        bare = _bare_forms(step)
-        # A typed zero-group GIVEN uses the fallback formatter, not typed_sentence.
-        from homotopy_groups import TodaPrimaryGroupZeroStatement
-        if type(step.conclusion) is TodaPrimaryGroupZeroStatement:
-            group = group_tex(step.conclusion.group)
-            if group:
-                bare = {x for x in (zero_generator_sentence(step), '$' + group + ' = 0$.') if x}
-        if len(refs[i]) == 1:
-            bare |= {f'[R{refs[i][0]}]より, ' + x for x in tuple(bare)}
-        return bare
-
-    forms = [sentences(i) for i in range(len(steps))]
+    forms = [_zero_reason_forms(model, context, i) for i in range(len(steps))]
 
     def owned(i, sentence):
         if not sentence or sentence not in forms[i]:
@@ -350,22 +409,11 @@ def project_zero_reason_lines(lines, model, protected=frozenset(), *, elide=True
             remove.update(hidden)
 
     for i in sorted(scope):
-        if (not _eligible(model, scope, blocked, i) or len(parents[i]) != 1
-                or steps[i].inference_rule.name != ZERO_DOMAIN):
+        evidence = _zero_domain_evidence(model, context, blocked, i)
+        if evidence is None:
             continue
-        parent, = parents[i]
-        premise, step = steps[parent], steps[i]
-        ns = refs[i]
-        if (parent in blocked or premise.rule is not ProofRule.GIVEN or premise.premises
-                or len(ns) != 1 or numbers[parent] != ns or parent not in citations[ns[0]].step_indices
-                or zero_domain_inputs(step.conclusion) != (premise.conclusion,) or not replayed(step)):
-            continue
-        group = group_tex(premise.conclusion.group)
-        sentence = typed_sentence(step.conclusion, step)
-        if not group or not sentence:
-            continue
-        tag = f'[R{ns[0]}]より, '
-        previous = owned(parent, tag + '$' + group + ' = 0$.')
+        parent, _, tag, previous_text, sentence = evidence
+        previous = owned(parent, previous_text)
         pos = owned(i, tag + sentence)
         if (previous is None or pos is None or previous >= pos
                 or any(line.strip() for line in lines[previous + 1:pos])):

@@ -43,18 +43,19 @@ def canonical():
     assert all(a is b for a, b in zip(result.proven_steps, checks[0].proven_steps))
     assert len(model.citations) == 4
     raw = []
-    original = projection.project_zero_reason_lines
+    from phase178_r17r3_common_renderer import projection as common
+    original = common.project_finite_quotient_order
 
-    def without_elision(lines, passed_model, protected=frozenset(), **kwargs):
+    def without_elision(lines, passed_model, protected=frozenset()):
         assert passed_model is model
-        assert kwargs.get('elide') is False
-        raw.append((list(lines), frozenset(protected)))
-        return original(lines, passed_model, protected, **kwargs)
+        output = original(lines, passed_model, protected)
+        raw.append((list(output), frozenset(protected)))
+        return output
 
     # Capture the same unelided input for direct legacy API tests, now that
     # production no longer calls project_cited_composite_zero.
     with patch.object(projection, 'project_typed_zero_inference_elision_indices', return_value=frozenset()), \
-            patch.object(projection, 'project_zero_reason_lines', side_effect=without_elision):
+            patch.object(common, 'project_finite_quotient_order', side_effect=without_elision):
         before = render_model_backed_narrative_markdown(result, model)
     assert len(raw) == 1
     return result, model, raw[0][0], raw[0][1], before, actual_view

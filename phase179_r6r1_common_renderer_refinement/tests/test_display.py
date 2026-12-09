@@ -50,7 +50,7 @@ def actual():
     assert len(model.citations) == 5 and data['model_citation_count'] == 5
     # Obtain the historical pre-elision prose for the compatibility API tests.
     with patch.object(projection,'project_typed_zero_inference_elision_indices',return_value=frozenset()), \
-            patch.object(projection,'project_zero_reason_lines',side_effect=lambda lines,*args,**kwargs:lines):
+            patch.object(projection,'project_zero_domain_reason',return_value=None):
         baseline = render_model_backed_narrative_markdown(result,model).splitlines()
         old_view = real(result,max_depth=2,mode='narrative',narrative_model=model)
     return result,model,view,old_view,baseline,data

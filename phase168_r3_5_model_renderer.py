@@ -523,6 +523,7 @@ def render_model_backed_narrative_markdown(
     if not incomplete:
         from phase178_r17r3_common_renderer.projection import graph_context
         from phase178_r12r1_suspension_composition_display.projection import project_zero_equation_sentence
+        from phase179_r6r1_common_renderer_refinement.projection import project_zero_domain_reason
         zero_equation_context = graph_context(lines, model, with_dependencies=True)
     for index in order:
         if order_summary is not None and index == model.root_index:
@@ -799,6 +800,12 @@ def render_model_backed_narrative_markdown(
                     prefix = ", ".join(f"[R{n}]" for n in missing) + "より, " + prefix
             reason = project_zero_reason(step) or project_equality_reason(step) or project_generator_order_reason(step)
             if zero_equation_context is not None:
+                domain_reason = project_zero_domain_reason(
+                    model, index, sentence, prefix, reason, zero_equation_context,
+                    protected=unavailable, suppressed=suppressed_body_indices, lines=lines,
+                )
+                if domain_reason is not None:
+                    prefix, reason = "", domain_reason
                 sentence = project_zero_equation_sentence(
                     model, index, sentence, prefix, reason, zero_equation_context,
                     protected=unavailable, suppressed=suppressed_body_indices, lines=lines,
@@ -859,8 +866,6 @@ def render_model_backed_narrative_markdown(
             project_finite_quotient_order,
         )
         lines = project_finite_quotient_order(lines, model, protected_equalities)
-        from phase179_r6r1_common_renderer_refinement.projection import project_zero_reason_lines
-        lines = project_zero_reason_lines(lines, model, protected_equalities, elide=False)
         from phase179_r18r2_concise_nonzero_renderer.projection import (
             project_concise_nonzero_chain,
         )
