@@ -13,21 +13,25 @@ from web_group_proof import build_standard_web_group_proof_view
 def test_composite_elision_canonical_routes(n, expected, monkeypatch):
     real = projection.project_composite_suspension_indices
     calls = []
+    planner = projection.project_composite_suspension_plan
 
     def observed(lines, model, order, **kwargs):
-        value = real(lines, model, order, **kwargs)
-        calls.append((list(lines), model, tuple(order), dict(kwargs, suppressed=frozenset(kwargs['suppressed'])), value))
+        value = planner(lines, model, order, **kwargs)
+        ordinary_kwargs = {k:v for k,v in kwargs.items() if k != 'body_by_step'}
+        calls.append((list(lines), model, tuple(order), dict(ordinary_kwargs, suppressed=frozenset(kwargs['suppressed'])), value[0]))
+        assert not value[1]
         return value
 
     def forbidden(*args, **kwargs):
         raise AssertionError('historical paragraph projector called')
 
-    monkeypatch.setattr(projection, 'project_composite_suspension_indices', observed)
+    monkeypatch.setattr(projection, 'project_composite_suspension_plan', observed)
     monkeypatch.setattr(projection, 'project_composite_suspension_lines', forbidden)
     monkeypatch.setattr(projection, 'composition_display_plan', forbidden)
     view = build_standard_web_group_proof_view(n=n, k=6, require_catalog_match=True)
     assert view.key == 'generic-complete-proof' and view.rendered_lines
     assert len(calls) == 1
+    monkeypatch.setattr(projection, 'project_composite_suspension_plan', planner)
     lines, model, order, kwargs, actual = calls[0]
     assert actual == expected
     before = (model.steps, model.citations, model.step_citation_numbers)
@@ -59,14 +63,21 @@ def test_composite_elision_canonical_routes(n, expected, monkeypatch):
 @pytest.mark.parametrize('n,k', [(5, 4), (5, 5), (3, 6)])
 def test_other_elision_contracts_are_not_claimed(n, k, monkeypatch):
     real = projection.project_composite_suspension_indices
+    planner = projection.project_composite_suspension_plan
     calls = []
 
-    def observed(*args, **kwargs):
-        value = real(*args, **kwargs)
-        calls.append(value)
+    def observed(lines, model, order, **kwargs):
+        value = planner(lines, model, order, **kwargs)
+        calls.append((list(lines), model, tuple(order), dict(kwargs,
+            suppressed=frozenset(kwargs['suppressed'])), (value[0], dict(value[1]))))
         return value
 
-    monkeypatch.setattr(projection, 'project_composite_suspension_indices', observed)
+    monkeypatch.setattr(projection, 'project_composite_suspension_plan', observed)
     view = build_standard_web_group_proof_view(n=n, k=k, require_catalog_match=True)
     assert view.key == 'generic-complete-proof' and view.rendered_lines
-    assert calls == [frozenset()]
+    assert len(calls) == 1
+    lines, model, order, kwargs, plan = calls[0]
+    monkeypatch.setattr(projection, 'project_composite_suspension_plan', planner)
+    assert not real(lines, model, order, **{k:v for k,v in kwargs.items() if k != 'body_by_step'})
+    expected = {(5,4):({19,20},{22}), (5,5):({38,39},{41})}.get((n,k),(set(),set()))
+    assert plan[0] == expected[0] and set(plan[1]) == expected[1]

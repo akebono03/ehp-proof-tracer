@@ -90,7 +90,7 @@ def unique_body_line(lines, boundary, sentence):
     return matches[0] if len(matches) == 1 else None
 
 
-def _composition_branch_evidence(lines, model, index, protected, context):
+def _composition_branch_evidence(lines, model, index, protected, context, *, embedded_body=None):
     """Check typed branch, exclusive ownership, and visible source evidence."""
     scope, parents, boundary = context
     if index not in scope or index in protected:
@@ -117,7 +117,7 @@ def _composition_branch_evidence(lines, model, index, protected, context):
         if ref_text not in lines[start + 1:end]:
             return None
     step = model.steps[index]
-    body = typed_sentence(step.conclusion, step)
+    body = typed_sentence(step.conclusion, step) if embedded_body is None else embedded_body
     if body is None or not body.startswith('$E('):
         return None
     replacement = (', '.join(f'[R{n}]' for n in refs) + 'より, ' + body
@@ -136,11 +136,12 @@ def _composition_display_unique_owner(model, scope, branch, old, body):
     return True
 
 
-def project_composite_suspension_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
-    """Suppress only exclusive typed factor images already covered by a retained composite.
+def project_composite_suspension_plan(lines, model, order, *, suppressed, protected,
+                                      specialization_evidence, body_by_step=None):
+    """Plan exclusive factor omission and any embedded quotient citation together.
 
-    Use the existing citation projection. Never rewrite sentences, generate a
-    trial body, call the historical projector, or remove proof nodes.
+    Without body bindings, retain the historical ordinary-image-only contract.
+    All proof nodes, citations and dependency edges are left untouched.
     """
     from phase168_r3_27_typed_statement_projection import (
         typed_sentence, project_toda45_specialization_citation_numbers,
@@ -154,18 +155,32 @@ def project_composite_suspension_indices(lines, model, order, *, suppressed, pro
 
     dependency_context = graph_context(lines, model, with_dependencies=True)
     if dependency_context is None:
-        return frozenset()
+        return frozenset(), {}
     context = dependency_context[:3]
     scope, parents, _ = context
-    # Only the pre-emission reference/intro section is accepted. The actual
-    # eligibility uses typed dependencies and the existing display order.
     order = tuple(order)
     if (any(type(i) is not int for i in order) or len(order) != len(set(order))
             or not set(order) <= scope):
-        return frozenset()
+        return frozenset(), {}
     blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
     hidden = set()
+    embedded = []
     steps = model.steps
+
+    def ordinary(i):
+        node = steps[i]
+        if (node.rule is not ProofRule.INFERENCE or model.step_citation_numbers[i]
+                or project_toda45_specialization_citation_numbers(model, i)
+                or project_zero_reason(node) or project_equality_reason(node)
+                or project_generator_order_reason(node)):
+            return None
+        text = typed_sentence(node.conclusion, node)
+        if not text:
+            return None
+        numbers = (specialization_evidence[i][0]
+                   or project_compact_reason_citation_numbers(model, node))
+        return (', '.join(f'[R{n}]' for n in numbers) + 'より, ' if numbers else '') + text
+
     try:
         for index in order:
             step = steps[index]
@@ -176,44 +191,83 @@ def project_composite_suspension_indices(lines, model, order, *, suppressed, pro
             if (len(factors) != 2 or len(set(factors)) != 2
                     or not set(factors) <= set(order) - occupied):
                 continue
-            # The earlier rank-two quotient projector has a different contract:
-            # its composite is displayed inside the quotient explanation.
-            if any(index in ps and project_rank_two_quotient_reason(steps[j].conclusion, steps[j]) is not None
-                   for j, ps in enumerate(parents)):
-                continue
-            evidence = _composition_branch_evidence(lines, model, index, blocked, context)
+            consumers = [j for j, ps in enumerate(parents) if index in ps]
+            quotients = [(j, project_rank_two_quotient_reason(steps[j].conclusion, steps[j]))
+                         for j in consumers]
+            quotients = [(j, reason) for j, reason in quotients if reason is not None]
+            q = None
+            body = None
+            if quotients:
+                # The retained image belongs to a compound quotient sentence,
+                # not a separate GeneratorImage body paragraph.
+                if body_by_step is None or len(quotients) != 1:
+                    continue
+                q, reason = quotients[0]
+                if (consumers != [q] or q not in scope or q not in order or q in occupied
+                        or parents[q][-1] != index or not replayed(steps[q])
+                        or index in body_by_step or typed_sentence(step.conclusion, step) is not None
+                        or ordinary(q) != reason):
+                    continue
+                parts = reason.split('. ')
+                if len(parts) != 3 or not parts[1].startswith('また, $E('):
+                    continue
+                body = parts[1].removeprefix('また, ') + '.'
+            evidence = _composition_branch_evidence(lines, model, index, blocked, context,
+                                                     embedded_body=body)
             if evidence is None:
                 continue
             branch, leaves, old, body, retained = evidence
             start = min(order.index(i) for i in factors)
-            end = order.index(index)
+            end = order.index(index if q is None else q)
             raw_interval = order[start:end+1]
             interval = tuple(i for i in raw_interval if i not in suppressed and i not in hidden)
-            if (set(raw_interval) & blocked or start >= end or len(interval) != 3 or interval[-1] != index
-                    or set(interval) != {*factors, index}):
+            expected = (*factors, index) if q is None else (*factors, index, q)
+            if (set(raw_interval) & blocked or start >= end or len(interval) != len(expected)
+                    or interval[-1] != expected[-1] or set(interval) != set(expected)):
                 continue
-            # All three ordinary GeneratorImage emissions must already carry
-            # their exact checked source tags, or no tag for definitions only.
-            def ordinary(i):
-                node = steps[i]
-                if (node.rule is not ProofRule.INFERENCE or model.step_citation_numbers[i]
-                        or project_toda45_specialization_citation_numbers(model, i)
-                        or project_zero_reason(node) or project_equality_reason(node)
-                        or project_generator_order_reason(node)):
-                    return None
-                text = typed_sentence(node.conclusion, node)
-                if not text:
-                    return None
-                numbers = (specialization_evidence[i][0]
-                           or project_compact_reason_citation_numbers(model, node))
-                return (', '.join(f'[R{n}]' for n in numbers) + 'より, ' if numbers else '') + text
-            if (tuple(ordinary(i) for i in factors) != old or ordinary(index) != retained
+            if (tuple(ordinary(i) for i in factors) != old
                     or not _composition_display_unique_owner(model, scope, branch, old, body)):
                 continue
-            hidden.update(factors)
+            if q is None:
+                if ordinary(index) == retained:
+                    hidden.update(factors)
+                continue
+            if (not leaves or branch & occupied or any(i >= q for i in branch)
+                    or set(parents[q]).intersection(branch) != {index}
+                    or interval != expected):
+                continue
+            refs = tuple(sorted({n for i in leaves for n in model.step_citation_numbers[i]}))
+            if tuple(project_compact_reason_citation_numbers(model, step)) != refs:
+                continue
+            replacement = project_rank_two_quotient_reason(steps[q].conclusion, steps[q],
+                                                          citation_numbers=refs)
+            if not replacement or replacement == reason:
+                continue
+            # Reject duplicate compound sentence ownership. Factor ownership
+            # and visible source clauses have already been checked above.
+            if any(j != q and typed_sentence(steps[j].conclusion, steps[j]) in (reason, replacement)
+                   for j in scope):
+                continue
+            embedded.append((frozenset(factors), q, (refs, reason, replacement)))
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
-        return frozenset()
-    return frozenset(hidden)
+        return frozenset(), {}
+    # Preserve the historical uniqueness guard for the embedded projection.
+    transfers = {}
+    if len(embedded) == 1:
+        factors, q, transfer = embedded[0]
+        if not factors & hidden and q not in hidden:
+            hidden.update(factors)
+            transfers[q] = transfer
+    return frozenset(hidden), transfers
+
+
+def project_composite_suspension_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
+    """Compatibility API: plan ordinary retained composite-image omissions only."""
+    hidden, _ = project_composite_suspension_plan(
+        lines, model, order, suppressed=suppressed, protected=protected,
+        specialization_evidence=specialization_evidence,
+    )
+    return hidden
 
 
 def composition_display_plan(lines, model, index, protected=frozenset()):

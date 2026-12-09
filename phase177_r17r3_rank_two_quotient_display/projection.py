@@ -4,7 +4,7 @@ from phase175_r4r3_two_summand_quotient.rule import RULE_NAME, two_summand_quoti
 from toda_human_readable_renderer import render_toda_public_group_generator_latex
 
 
-def project_rank_two_quotient_reason(statement, step):
+def project_rank_two_quotient_reason(statement, step, *, citation_numbers=()):
     """Describe only the exact six premises; never create a ProofStep."""
     if (not isinstance(step, ProofStep) or step.rule is not ProofRule.INFERENCE
             or step.conclusion != statement or step.inference_rule is None
@@ -28,8 +28,14 @@ def project_rank_two_quotient_reason(statement, step):
     a, b = group_tex(middle.lhs), group_tex(statement.group)
     if not all((killed, survivor, target_generator, a, b)):
         return None
+    if (not isinstance(citation_numbers, tuple)
+            or any(type(n) is not int or n <= 0 for n in citation_numbers)
+            or tuple(sorted(set(citation_numbers))) != citation_numbers):
+        return None
+    connector = (', '.join(f'[R{n}]' for n in citation_numbers) + 'を用いて, '
+                 if citation_numbers else 'また, ')
     return (
         rf"完全性より, $\ker E=\operatorname{{Im}}\Delta=\mathbb{{Z}}/2\{{{killed}\}}$. "
-        rf"また, $E({survivor})={target_generator}$. "
+        rf"{connector}$E({survivor})={target_generator}$. "
         rf"$E$ は全射なので, 準同型定理より ${b}\cong {a}/\ker E$."
     )

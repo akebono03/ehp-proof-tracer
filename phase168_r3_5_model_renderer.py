@@ -491,6 +491,7 @@ def render_model_backed_narrative_markdown(
         )
         suppressed_body_indices.update(hidden)
         equality_chain_sentences.update(multiple_chain_sentences)
+    composition_transfers = {}
     if not incomplete:
         from phase178_r12r2_zero_composition_elision.projection import (
             project_typed_zero_elision_indices,
@@ -504,11 +505,13 @@ def render_model_backed_narrative_markdown(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
         ))
-        from phase178_r17r3_common_renderer.projection import project_composite_suspension_indices
-        suppressed_body_indices.update(project_composite_suspension_indices(
+        from phase178_r17r3_common_renderer.projection import project_composite_suspension_plan
+        composition_hidden, composition_transfers = project_composite_suspension_plan(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
-        ))
+            body_by_step=body_by_step,
+        )
+        suppressed_body_indices.update(composition_hidden)
         from phase178_r17r3_common_renderer.projection import project_typed_suspension_iso_indices
         suppressed_body_indices.update(project_typed_suspension_iso_indices(
             lines, model, order, suppressed=suppressed_body_indices,
@@ -810,6 +813,11 @@ def render_model_backed_narrative_markdown(
                     model, index, sentence, prefix, reason, zero_equation_context,
                     protected=unavailable, suppressed=suppressed_body_indices, lines=lines,
                 ) or sentence
+            if index in composition_transfers:
+                _, original, replacement = composition_transfers.pop(index)
+                if sentence != original or prefix or reason:
+                    raise ValueError("planned composition citation has a different body owner")
+                sentence = replacement
             lines.extend((prefix + (reason or "") + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
@@ -821,6 +829,8 @@ def render_model_backed_narrative_markdown(
                 protected_equalities,
             ):
                 del lines[cited_equality_start:]
+    if composition_transfers:
+        raise ValueError("planned composition citation was not emitted")
     if incomplete:
         if model.open_goals:
             lines.extend(("", "## 未解決 Goal", ""))
@@ -858,10 +868,6 @@ def render_model_backed_narrative_markdown(
             format_complete_proof_sentences,
         )
         lines = format_complete_proof_sentences(lines, model)
-        from phase177_r17r6r1_suspension_composition_display.projection import (
-            project_suspension_composition_display,
-        )
-        lines, _ = project_suspension_composition_display(lines, model, protected_equalities)
         from phase178_r17r3_common_renderer.projection import (
             project_finite_quotient_order,
         )

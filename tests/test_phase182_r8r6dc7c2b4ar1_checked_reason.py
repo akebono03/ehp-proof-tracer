@@ -136,7 +136,6 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
 
     entries = (
         ('phase171_r20r13_eta_sentence_layout.projection', 'format_complete_proof_sentences'),
-        ('phase177_r17r6r1_suspension_composition_display.projection', 'project_suspension_composition_display'),
         ('phase178_r17r3_common_renderer.projection', 'project_finite_quotient_order'),
         ('phase179_r18r2_concise_nonzero_renderer.projection', 'project_concise_nonzero_chain'),
         ('phase179_r25_concise_full_order_renderer.projection', 'project_concise_full_order_chain'),
@@ -163,6 +162,8 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     monkeypatch.setattr(zero_elision, 'project_zero_composition_elision', forbidden)
     composite = import_module('phase178_r17r3_common_renderer.projection')
     monkeypatch.setattr(composite, 'project_composite_suspension_lines', forbidden)
+    old_composition = import_module('phase177_r17r6r1_suspension_composition_display.projection')
+    monkeypatch.setattr(old_composition, 'project_suspension_composition_display', forbidden)
     monkeypatch.setattr(composite, 'project_typed_suspension_iso_lines', forbidden)
     zero_formula = import_module('phase178_r12r1_suspension_composition_display.projection')
     monkeypatch.setattr(zero_formula, 'project_zero_suspension_composition', forbidden)
