@@ -342,6 +342,34 @@ def map_property_sentence(statement, step):
             return "完全性より, " + result
     return result
 
+def zero_generator_sentence(step, *, require_typed_factors=False):
+    """Canonical zero-image notation under the existing projection contracts.
+
+    Factor-based callers retain their broader collision check; the default
+    is the historical suspension/composition-only reason projection.
+    """
+    from expression import Composition, Zero
+    from toda_human_readable_renderer import render_toda_public_group_generator_latex
+    value = step.conclusion
+    if type(value) is not GeneratorImage or type(value.target_generator) is not Zero:
+        return None
+    if require_typed_factors:
+        from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
+        if typed_composition_factors(value.source_generator) is None:
+            return None
+    elif type(value.map) is not TodaSuspensionMap or type(value.source_generator) is not Composition:
+        return None
+    try:
+        latex = render_toda_public_group_generator_latex(value.source_generator)
+    except (TypeError, ValueError):
+        if require_typed_factors:
+            raise
+        return None
+    if not latex or '\n' in latex or '\r' in latex:
+        return None
+    return '$E(' + latex + ')=0$.'
+
+
 def typed_sentence(statement, step):
     from phase179_r18_common_finite_order_renderer.projection import finite_statement_sentence
     finite_sentence = finite_statement_sentence(statement, step)

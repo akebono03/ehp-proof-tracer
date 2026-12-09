@@ -35,32 +35,22 @@ def project_zero_suspension_composition(lines, model, protected=frozenset()):
     from expression import Composition, Zero
     from homotopy_groups import TodaPrimaryGroup, TodaSuspensionMap
     from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase168_r3_27_typed_statement_projection import typed_sentence, zero_generator_sentence
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase174_r3_r7_r7_composite_zero_audit.rule import expression_endpoints
     from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from proof import ProofRule
-    from toda_human_readable_renderer import render_toda_public_group_generator_latex
 
-    context = graph_context(lines, model)
+    context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return lines
-    scope, parents, boundary = context
+    scope, _, boundary, _, _, given_refs = context
     steps, numbers = model.steps, model.step_citation_numbers
-    citations = {c.number for c in model.citations}
-    if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
-        return lines
-    ancestry = []
-    for i, ps in enumerate(parents):
-        nodes = {i}
-        for p in ps:
-            nodes.update(ancestry[p])
-        ancestry.append(nodes)
     rows = []
     for i, step in enumerate(steps):
         value = step.conclusion
-        refs = sorted({n for j in ancestry[i] if steps[j].rule is ProofRule.GIVEN for n in numbers[j]})
+        refs = given_refs[i]
         old = typed_sentence(value, step)
         pos = unique_body_anchor(lines, boundary, old, refs)
         new = None
@@ -77,8 +67,6 @@ def project_zero_suspension_composition(lines, model, protected=frozenset()):
                     and expression_endpoints(value.source_generator) == (domain.group_dimension, domain.sphere_dimension)
                     and target == TodaPrimaryGroup(domain.group_dimension + 1, domain.sphere_dimension + 1)
                     and replayed(step)):
-                latex = render_toda_public_group_generator_latex(value.source_generator)
-                if latex and '\n' not in latex and '\r' not in latex:
-                    new = '$E(' + latex + ')=0$.'
+                new = zero_generator_sentence(step, require_typed_factors=True)
         rows.append((i, pos, old, new, refs))
     return project_owned_lines(lines, boundary, rows)

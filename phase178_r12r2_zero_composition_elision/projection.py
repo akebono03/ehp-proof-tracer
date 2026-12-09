@@ -16,16 +16,14 @@ def remove_owned_paragraphs(lines, boundary, positions):
 
 
 def project_zero_composition_elision(before, lines, model, protected=frozenset()):
-    """Use original unique line ownership and verified identical typed factors.
+    """Select verified typed candidates, then check original unique line ownership.
 
     Only the same cited premise, same zero-transport rule, same typed map and
     ordered factors qualify. The later duplicate must feed a visibly retained
     verified right transport. Absorb the common base only if its exact formula
     is already in its own cited reference block and all its uses are covered.
     """
-    from expression import Zero
-    from phase165_r14_r6_generic_iso import GeneratorImage
-    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase168_r3_27_typed_statement_projection import typed_sentence, zero_generator_sentence
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
     from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME, right_zero_transport_inputs
@@ -34,31 +32,17 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from phase178_r12r1_suspension_composition_display.projection import unique_body_anchor
     from proof import ProofRule
-    from toda_human_readable_renderer import render_toda_public_group_generator_latex
 
     if len(before) != len(lines):
         return lines, {}
-    context = graph_context(before, model)
+    context = graph_context(before, model, with_dependencies=True)
     if context is None:
         return lines, {}
-    scope, parents, boundary = context
+    scope, parents, boundary, users, citations, refs = context
     if before[:boundary + 1] != lines[:boundary + 1]:
         return lines, {}
     steps, numbers = model.steps, model.step_citation_numbers
-    citations = {c.number: c for c in model.citations}
-    if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
-        return lines, {}
     blocked = set(protected) | {model.root_index}
-    ancestry = []
-    for i, ps in enumerate(parents):
-        nodes = {i}
-        for p in ps:
-            nodes.update(ancestry[p])
-        ancestry.append(nodes)
-    def users(i):
-        return {j for j, ps in enumerate(parents) if i in ps}
-    def refs(i):
-        return tuple(sorted({n for j in ancestry[i] if steps[j].rule is ProofRule.GIVEN for n in numbers[j]}))
     def eligible(i):
         return i in scope and i not in blocked and not numbers[i]
     def transport(i):
@@ -69,87 +53,67 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
             return False
         base = steps[parents[i][0]].conclusion
         return right_zero_transport_inputs(s.conclusion, base) == (base,) and replayed(s)
-    def canonical(i):
-        value = steps[i].conclusion
-        if type(value) is not GeneratorImage or type(value.target_generator) is not Zero:
-            return None
-        factors = typed_composition_factors(value.source_generator)
-        if factors is None:
-            return None
-        latex = render_toda_public_group_generator_latex(value.source_generator)
-        if not latex or '\n' in latex or '\r' in latex:
-            return None
-        return '$E(' + latex + ')=0$.'
-    owners = {}
-    positions = {}
-    for i, step in enumerate(steps):
-        old = typed_sentence(step.conclusion, step)
-        pos = unique_body_anchor(before, boundary, old, refs(i))
-        if pos is not None:
-            positions[i] = pos
-            owners.setdefault(pos, set()).add(i)
-    def owned(i):
-        pos = positions.get(i)
-        return pos if pos is not None and owners[pos] == {i} else None
-    candidates = []
-    for later in sorted(scope):
-        if not transport(later) or len(refs(later)) != 1:
+    # Select typed candidates before looking for any sentence ownership.
+    transports = {i for i in scope if transport(i)}
+    typed_candidates = []
+    for later in sorted(transports):
+        if len(refs[later]) != 1 or len(users[later]) != 1:
             continue
         base, = parents[later]
-        lp = owned(later)
-        if lp is None or before[lp] == lines[lp]:
+        child, = users[later]
+        if child not in transports or parents[child] != (later,) or refs[child] != refs[later]:
             continue
         later_value = steps[later].conclusion
-        tag = f'[R{refs(later)[0]}]より, '
-        formula = canonical(later)
-        if not formula or lines[lp] != tag + formula:
-            continue
-        consumers = users(later)
-        if len(consumers) != 1:
-            continue
-        child, = consumers
-        if not transport(child) or parents[child] != (later,) or refs(child) != refs(later):
-            continue
-        cp = owned(child)
-        child_formula = canonical(child)
-        if cp is None or cp <= lp or not child_formula or lines[cp] != tag + child_formula:
-            continue
-        for earlier in sorted(scope):
-            if earlier >= later or parents[earlier] != (base,) or not transport(earlier):
-                continue
-            if refs(earlier) != refs(later) or steps[earlier].inference_rule.literature_reference != steps[later].inference_rule.literature_reference:
+        for earlier in sorted(users[base] & transports):
+            if (earlier >= later or parents[earlier] != (base,) or not users[earlier]
+                    or not users[earlier] <= scope or refs[earlier] != refs[later]
+                    or steps[earlier].inference_rule.literature_reference != steps[later].inference_rule.literature_reference):
                 continue
             value = steps[earlier].conclusion
-            if (value.map != later_value.map or value.target_generator != later_value.target_generator
-                    or value.source_generator == later_value.source_generator
-                    or typed_composition_factors(value.source_generator) != typed_composition_factors(later_value.source_generator)):
-                continue
-            ep = owned(earlier)
-            if (ep is None or ep >= lp or before[ep] == lines[ep]
-                    or before[ep] == before[lp] or lines[ep] != tag + formula
-                    or canonical(earlier) != formula):
-                continue
-            if [p for p in range(boundary + 1, len(lines)) if lines[p] == tag + formula] != [ep, lp]:
-                continue
-            if not users(earlier) or not users(earlier) <= scope:
-                continue
-            candidates.append((earlier, later, child, base, ep, lp, cp, tag))
+            if (value.map == later_value.map and value.target_generator == later_value.target_generator
+                    and value.source_generator != later_value.source_generator
+                    and typed_composition_factors(value.source_generator) == typed_composition_factors(later_value.source_generator)):
+                typed_candidates.append((earlier, later, child, base))
+    if not typed_candidates:
+        return lines, {}
+
+    def canonical(i):
+        return zero_generator_sentence(steps[i], require_typed_factors=True)
+    positions = [unique_body_anchor(before, boundary, typed_sentence(s.conclusion, s), refs[i])
+                 for i, s in enumerate(steps)]
+    def owned(i):
+        pos = positions[i]
+        return pos if pos is not None and positions.count(pos) == 1 else None
+    candidates = []
+    for earlier, later, child, base in typed_candidates:
+        ep, lp, cp = (owned(i) for i in (earlier, later, child))
+        if None in (ep, lp, cp) or not ep < lp < cp:
+            continue
+        tag = f'[R{refs[later][0]}]より, '
+        formula, child_formula = canonical(later), canonical(child)
+        if (not formula or not child_formula or before[ep] == lines[ep]
+                or before[lp] == lines[lp] or before[ep] == before[lp]
+                or lines[ep] != tag + formula or lines[lp] != tag + formula
+                or lines[cp] != tag + child_formula or canonical(earlier) != formula):
+            continue
+        if [p for p in range(boundary + 1, len(lines)) if lines[p] == tag + formula] == [ep, lp]:
+            candidates.append((earlier, later, child, base, ep, lp, tag))
     if len(candidates) != 1:
         return lines, {}
-    earlier, later, child, base, ep, lp, cp, tag = candidates[0]
+    earlier, later, child, base, ep, lp, tag = candidates[0]
     remove = [lp]
     base_removed = False
     # The base can be represented by the actual reference clause instead of
     # repeating it in the body. This is not inferred from citation text alone.
-    if eligible(base) and users(base) == {earlier, later} and len(parents[base]) == 1:
+    if eligible(base) and users[base] == {earlier, later} and len(parents[base]) == 1:
         leaf, = parents[base]
-        n, = refs(later)
+        n, = refs[later]
         cite = citations[n]
         source = steps[leaf]
         base_step = steps[base]
         if (source.rule is ProofRule.GIVEN and not source.premises and numbers[leaf] == (n,)
                 and leaf in cite.step_indices and base_step.rule is ProofRule.INFERENCE
-                and replayed(base_step) and refs(base) == (n,)):
+                and replayed(base_step) and refs[base] == (n,)):
             formula = canonical(base)
             starts = [j for j, line in enumerate(lines[:boundary]) if line.startswith(f'**[R{n}] ')]
             if formula and len(starts) == 1:
@@ -170,7 +134,7 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
                     ref_formulas.add('$' + lemma_source.PARTICULAR_CLAUSE + '$.')
                 if len(hits) == 1 and ref_formulas.intersection(lines[start + 1:end]):
                     bp, = hits
-                    if (owners.get(bp, {base}) == {base} and owned(base) in (None, bp)
+                    if (positions.count(bp) == int(positions[base] == bp) and owned(base) in (None, bp)
                             and all(j == base or canonical(j) != formula for j in scope)):
                         remove.append(bp)
                         base_removed = True

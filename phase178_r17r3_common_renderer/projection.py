@@ -61,15 +61,28 @@ def finite_cyclic_quotient_reason(statement, step):
     )
 
 
-def graph_context(lines, model):
-    """Compatibility entry for complete, postordered single-root body projections."""
+def graph_context(lines, model, *, with_dependencies=False):
+    """Complete, postordered single-root body projections; optional exact dependencies."""
     context = narrative_graph_context(model)
     if context is None or type(model.root_index) is not int or lines.count('証明') != 1:
         return None
-    scope, parents, _, _ = context
+    scope, parents, consumers, _ = context
     if any(p >= i for i, ps in enumerate(parents) for p in ps):
         return None
-    return scope, parents, lines.index('証明')
+    boundary = lines.index('証明')
+    if not with_dependencies:
+        return scope, parents, boundary
+    numbers = model.step_citation_numbers
+    citations = {c.number: c for c in model.citations}
+    if len(citations) != len(model.citations) or any(n not in citations for ns in numbers for n in ns):
+        return None
+    refs = []
+    for step, ns, ps in zip(model.steps, numbers, parents):
+        inherited = set(ns) if step.rule is ProofRule.GIVEN else set()
+        for p in ps:
+            inherited.update(refs[p])
+        refs.append(tuple(sorted(inherited)))
+    return scope, parents, boundary, consumers, citations, tuple(refs)
 
 
 def unique_body_line(lines, boundary, sentence):
