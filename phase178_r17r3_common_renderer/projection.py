@@ -314,48 +314,109 @@ def project_finite_quotient_order(lines, model, protected=frozenset()):
             del output[pos]
     return output
 
+def _typed_suspension_iso_evidence(model, index, protected, context):
+    """Shared exact typed bridge and retained sentence ownership checks."""
+    scope, parents, _ = context
+    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase178_r20_suspension_isomorphism_bridge_isolated.rule import (
+        RULE_NAME as bridge_name, suspension_isomorphism_inputs,
+    )
+    from phase165_r14_r6_generic_iso import MapInjective, MapSurjective
+    step = model.steps[index]
+    if (index == model.root_index or index in protected
+            or model.step_citation_numbers[index]
+            or step.inference_rule is None or step.inference_rule.name != bridge_name
+            or step.inference_rule.literature_reference is not None
+            or len(parents[index]) != 1 or not replayed(step)):
+        return None
+    parent_index, = parents[index]
+    parent = model.steps[parent_index]
+    if (parent_index not in scope or parent_index in protected
+            or suspension_isomorphism_inputs(step.conclusion) != (parent.conclusion,)
+            or parent.inference_rule is None
+            or parent.inference_rule.name != 'generic injective and surjective imply isomorphism'
+            or tuple(p.conclusion for p in parent.premises) != (
+                MapInjective(step.conclusion.map), MapSurjective(step.conclusion.map))
+            or not replayed(parent)):
+        return None
+    bare = typed_sentence(step.conclusion, step)
+    reason = typed_sentence(parent.conclusion, parent)
+    if not bare or reason != '単射性と全射性より, ' + bare:
+        return None
+    if any(j not in (index, parent_index) and
+           typed_sentence(model.steps[j].conclusion, model.steps[j]) in (bare, reason)
+           for j in scope):
+        return None
+    return parent_index, bare, reason
+
+
+def project_typed_suspension_iso_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
+    """Plan omission of an uncited typed reading, retaining its proved isomorphism."""
+    from phase168_r3_27_typed_statement_projection import project_toda45_specialization_citation_numbers
+    from phase169_r3k_narrative_projection import (
+        project_compact_reason_citation_numbers, project_generator_order_reason,
+    )
+    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+
+    context = graph_context(lines, model)
+    if context is None:
+        return frozenset()
+    scope, _, _ = context
+    order = tuple(order)
+    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
+            or not set(order) <= scope):
+        return frozenset()
+    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
+    hidden = set()
+    try:
+        for index in order:
+            occupied = blocked | set(suppressed) | hidden
+            if index in occupied:
+                continue
+            evidence = _typed_suspension_iso_evidence(model, index, occupied, context)
+            if evidence is None:
+                continue
+            parent, _, _ = evidence
+            if parent not in order:
+                continue
+            start, end = order.index(parent), order.index(index)
+            interval = order[start:end+1]
+            if (start >= end or set(interval) & blocked
+                    or tuple(i for i in interval if i not in suppressed and i not in hidden) != (parent, index)):
+                continue
+            # Both nodes must use the ordinary, unprefixed sentence path.
+            # Do not discard an independent citation or a checked extra reason.
+            if any(model.step_citation_numbers[i]
+                   or specialization_evidence[i][0]
+                   or project_toda45_specialization_citation_numbers(model, i)
+                   or project_compact_reason_citation_numbers(model, model.steps[i])
+                   or project_zero_reason(model.steps[i])
+                   or project_equality_reason(model.steps[i])
+                   or project_generator_order_reason(model.steps[i])
+                   for i in (parent, index)):
+                continue
+            hidden.add(index)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return frozenset()
+    return frozenset(hidden)
+
+
 def project_typed_suspension_iso_lines(lines, model, protected=frozenset()):
     """Hide only a redundant typed reading of a displayed, proved isomorphism."""
     context = graph_context(lines, model)
     if context is None:
         return lines
     scope, parents, boundary = context
-    from phase168_r3_27_typed_statement_projection import typed_sentence
-    from phase178_r20_suspension_isomorphism_bridge_isolated.rule import (
-        RULE_NAME as bridge_name, suspension_isomorphism_inputs,
-    )
-    from phase165_r14_r6_generic_iso import MapInjective, MapSurjective
     output = list(lines)
     for index in sorted(scope):
-        step = model.steps[index]
-        if (index == model.root_index or index in protected
-                or model.step_citation_numbers[index]
-                or step.inference_rule is None or step.inference_rule.name != bridge_name
-                or step.inference_rule.literature_reference is not None
-                or len(parents[index]) != 1 or not replayed(step)):
+        evidence = _typed_suspension_iso_evidence(model, index, protected, context)
+        if evidence is None:
             continue
-        parent_index, = parents[index]
-        parent = model.steps[parent_index]
-        if (parent_index not in scope or parent_index in protected
-                or suspension_isomorphism_inputs(step.conclusion) != (parent.conclusion,)
-                or parent.inference_rule is None
-                or parent.inference_rule.name != 'generic injective and surjective imply isomorphism'
-                or tuple(p.conclusion for p in parent.premises) != (
-                    MapInjective(step.conclusion.map), MapSurjective(step.conclusion.map))
-                or not replayed(parent)):
-            continue
-        bare = typed_sentence(step.conclusion, step)
-        reason = typed_sentence(parent.conclusion, parent)
-        if not bare or reason != '単射性と全射性より, ' + bare:
-            continue
+        _, bare, reason = evidence
         pos = unique_body_line(output, boundary, bare)
         previous = unique_body_line(output, boundary, reason)
         if (pos is None or previous is None or previous >= pos
                 or any(line.strip() for line in output[previous + 1:pos])):
-            continue
-        if any(j not in (index, parent_index) and
-               typed_sentence(model.steps[j].conclusion, model.steps[j]) in (bare, reason)
-               for j in scope):
             continue
         del output[pos]
         if pos < len(output) and not output[pos]:

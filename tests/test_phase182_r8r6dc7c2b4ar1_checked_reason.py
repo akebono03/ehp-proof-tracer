@@ -137,7 +137,6 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     entries = (
         ('phase171_r20r13_eta_sentence_layout.projection', 'format_complete_proof_sentences'),
         ('phase177_r17r6r1_suspension_composition_display.projection', 'project_suspension_composition_display'),
-        ('phase178_r17r3_common_renderer.projection', 'project_typed_suspension_iso_lines'),
         ('phase178_r17r3_common_renderer.projection', 'project_finite_quotient_order'),
         ('phase178_r12r1_suspension_composition_display.projection', 'project_zero_suspension_composition'),
         ('phase179_r6r1_common_renderer_refinement.projection', 'project_zero_reason_lines'),
@@ -166,6 +165,7 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     monkeypatch.setattr(zero_elision, 'project_zero_composition_elision', forbidden)
     composite = import_module('phase178_r17r3_common_renderer.projection')
     monkeypatch.setattr(composite, 'project_composite_suspension_lines', forbidden)
+    monkeypatch.setattr(composite, 'project_typed_suspension_iso_lines', forbidden)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
     group_calls = tuple(calls)

@@ -509,6 +509,11 @@ def render_model_backed_narrative_markdown(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
         ))
+        from phase178_r17r3_common_renderer.projection import project_typed_suspension_iso_indices
+        suppressed_body_indices.update(project_typed_suspension_iso_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence,
+        ))
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -837,9 +842,7 @@ def render_model_backed_narrative_markdown(
         lines, _ = project_suspension_composition_display(lines, model, protected_equalities)
         from phase178_r17r3_common_renderer.projection import (
             project_finite_quotient_order,
-            project_typed_suspension_iso_lines,
         )
-        lines = project_typed_suspension_iso_lines(lines, model, protected_equalities)
         lines = project_finite_quotient_order(lines, model, protected_equalities)
         from phase178_r12r1_suspension_composition_display.projection import (
             project_zero_suspension_composition,
