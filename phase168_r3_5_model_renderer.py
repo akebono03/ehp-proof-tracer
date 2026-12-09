@@ -491,6 +491,19 @@ def render_model_backed_narrative_markdown(
         )
         suppressed_body_indices.update(hidden)
         equality_chain_sentences.update(multiple_chain_sentences)
+    if not incomplete:
+        from phase178_r12r2_zero_composition_elision.projection import (
+            project_typed_zero_elision_indices,
+        )
+        unavailable = (protected_indices | protected_equalities
+                       | set(concise_delta_sentences) | set(equality_chain_sentences)
+                       | {i for i in order if id(model.steps[i]) in covered_order_steps})
+        if scoped:
+            unavailable = unavailable | zero_hidden | case_hidden | set(zero_sentences) | set(case_sentences)
+        suppressed_body_indices.update(project_typed_zero_elision_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence,
+        ))
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -827,10 +840,7 @@ def render_model_backed_narrative_markdown(
         from phase178_r12r1_suspension_composition_display.projection import (
             project_zero_suspension_composition,
         )
-        before_zero_composition = list(lines)
         lines = project_zero_suspension_composition(lines, model, protected_equalities)
-        from phase178_r12r2_zero_composition_elision.projection import project_zero_composition_elision
-        lines, _ = project_zero_composition_elision(before_zero_composition, lines, model, protected_equalities)
         from phase179_r6r1_common_renderer_refinement.projection import project_zero_reason_lines
         lines = project_zero_reason_lines(lines, model, protected_equalities)
         from phase179_r18r2_concise_nonzero_renderer.projection import (

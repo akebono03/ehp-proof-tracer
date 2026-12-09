@@ -141,7 +141,6 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
         ('phase178_r17r3_common_renderer.projection', 'project_typed_suspension_iso_lines'),
         ('phase178_r17r3_common_renderer.projection', 'project_finite_quotient_order'),
         ('phase178_r12r1_suspension_composition_display.projection', 'project_zero_suspension_composition'),
-        ('phase178_r12r2_zero_composition_elision.projection', 'project_zero_composition_elision'),
         ('phase179_r6r1_common_renderer_refinement.projection', 'project_zero_reason_lines'),
         ('phase179_r18r2_concise_nonzero_renderer.projection', 'project_concise_nonzero_chain'),
         ('phase179_r25_concise_full_order_renderer.projection', 'project_concise_full_order_chain'),
@@ -160,6 +159,12 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     for module_name, name in entries:
         module = import_module(module_name)
         monkeypatch.setattr(module, name, record(name, getattr(module, name)))
+    zero_elision = import_module('phase178_r12r2_zero_composition_elision.projection')
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('historical zero elision is still called by production')
+
+    monkeypatch.setattr(zero_elision, 'project_zero_composition_elision', forbidden)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
     group_calls = tuple(calls)
