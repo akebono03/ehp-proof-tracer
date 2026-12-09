@@ -48,7 +48,9 @@ def actual():
     assert data['open_goal_count'] == data['target_given_count'] == 0
     assert len(result.proven_steps) == len(model.steps) == 19
     assert len(model.citations) == 5 and data['model_citation_count'] == 5
-    with patch.object(projection,'project_zero_reason_lines',side_effect=lambda lines,*args:lines):
+    # Obtain the historical pre-elision prose for the compatibility API tests.
+    with patch.object(projection,'project_typed_zero_inference_elision_indices',return_value=frozenset()), \
+            patch.object(projection,'project_zero_reason_lines',side_effect=lambda lines,*args,**kwargs:lines):
         baseline = render_model_backed_narrative_markdown(result,model).splitlines()
         old_view = real(result,max_depth=2,mode='narrative',narrative_model=model)
     return result,model,view,old_view,baseline,data

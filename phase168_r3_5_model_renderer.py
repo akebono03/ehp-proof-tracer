@@ -514,6 +514,11 @@ def render_model_backed_narrative_markdown(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
         ))
+        from phase179_r6r1_common_renderer_refinement.projection import project_typed_zero_inference_elision_indices
+        suppressed_body_indices.update(project_typed_zero_inference_elision_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence, body_by_step=body_by_step,
+        ))
     zero_equation_context = None
     if not incomplete:
         from phase178_r17r3_common_renderer.projection import graph_context
@@ -855,7 +860,7 @@ def render_model_backed_narrative_markdown(
         )
         lines = project_finite_quotient_order(lines, model, protected_equalities)
         from phase179_r6r1_common_renderer_refinement.projection import project_zero_reason_lines
-        lines = project_zero_reason_lines(lines, model, protected_equalities)
+        lines = project_zero_reason_lines(lines, model, protected_equalities, elide=False)
         from phase179_r18r2_concise_nonzero_renderer.projection import (
             project_concise_nonzero_chain,
         )
