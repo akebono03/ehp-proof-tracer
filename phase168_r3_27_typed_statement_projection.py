@@ -351,13 +351,14 @@ def zero_generator_sentence(step, *, require_typed_factors=False):
     from expression import Composition, Zero
     from toda_human_readable_renderer import render_toda_public_group_generator_latex
     value = step.conclusion
-    if type(value) is not GeneratorImage or type(value.target_generator) is not Zero:
+    if (type(value) is not GeneratorImage or type(value.target_generator) is not Zero
+            or type(value.map) is not TodaSuspensionMap):
         return None
     if require_typed_factors:
         from phase174_r3_r7_r9_composition_associativity.rule import typed_composition_factors
         if typed_composition_factors(value.source_generator) is None:
             return None
-    elif type(value.map) is not TodaSuspensionMap or type(value.source_generator) is not Composition:
+    elif type(value.source_generator) is not Composition:
         return None
     try:
         latex = render_toda_public_group_generator_latex(value.source_generator)

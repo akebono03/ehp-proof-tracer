@@ -491,6 +491,34 @@ def render_model_backed_narrative_markdown(
         )
         suppressed_body_indices.update(hidden)
         equality_chain_sentences.update(multiple_chain_sentences)
+    if not incomplete:
+        from phase178_r12r2_zero_composition_elision.projection import (
+            project_typed_zero_elision_indices,
+        )
+        unavailable = (protected_indices | protected_equalities
+                       | set(concise_delta_sentences) | set(equality_chain_sentences)
+                       | {i for i in order if id(model.steps[i]) in covered_order_steps})
+        if scoped:
+            unavailable = unavailable | zero_hidden | case_hidden | set(zero_sentences) | set(case_sentences)
+        suppressed_body_indices.update(project_typed_zero_elision_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence,
+        ))
+        from phase178_r17r3_common_renderer.projection import project_composite_suspension_indices
+        suppressed_body_indices.update(project_composite_suspension_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence,
+        ))
+        from phase178_r17r3_common_renderer.projection import project_typed_suspension_iso_indices
+        suppressed_body_indices.update(project_typed_suspension_iso_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence,
+        ))
+    zero_equation_context = None
+    if not incomplete:
+        from phase178_r17r3_common_renderer.projection import graph_context
+        from phase178_r12r1_suspension_composition_display.projection import project_zero_equation_sentence
+        zero_equation_context = graph_context(lines, model, with_dependencies=True)
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -765,6 +793,11 @@ def render_model_backed_narrative_markdown(
                         prefix = ""
                     prefix = ", ".join(f"[R{n}]" for n in missing) + "より, " + prefix
             reason = project_zero_reason(step) or project_equality_reason(step) or project_generator_order_reason(step)
+            if zero_equation_context is not None:
+                sentence = project_zero_equation_sentence(
+                    model, index, sentence, prefix, reason, zero_equation_context,
+                    protected=unavailable, suppressed=suppressed_body_indices, lines=lines,
+                ) or sentence
             lines.extend((prefix + (reason or "") + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
@@ -818,19 +851,9 @@ def render_model_backed_narrative_markdown(
         )
         lines, _ = project_suspension_composition_display(lines, model, protected_equalities)
         from phase178_r17r3_common_renderer.projection import (
-            project_composite_suspension_lines, project_finite_quotient_order,
-            project_typed_suspension_iso_lines,
+            project_finite_quotient_order,
         )
-        lines = project_composite_suspension_lines(lines, model, protected_equalities)
-        lines = project_typed_suspension_iso_lines(lines, model, protected_equalities)
         lines = project_finite_quotient_order(lines, model, protected_equalities)
-        from phase178_r12r1_suspension_composition_display.projection import (
-            project_zero_suspension_composition,
-        )
-        before_zero_composition = list(lines)
-        lines = project_zero_suspension_composition(lines, model, protected_equalities)
-        from phase178_r12r2_zero_composition_elision.projection import project_zero_composition_elision
-        lines, _ = project_zero_composition_elision(before_zero_composition, lines, model, protected_equalities)
         from phase179_r6r1_common_renderer_refinement.projection import project_zero_reason_lines
         lines = project_zero_reason_lines(lines, model, protected_equalities)
         from phase179_r18r2_concise_nonzero_renderer.projection import (
