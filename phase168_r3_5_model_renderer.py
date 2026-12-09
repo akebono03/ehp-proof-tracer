@@ -491,6 +491,7 @@ def render_model_backed_narrative_markdown(
         )
         suppressed_body_indices.update(hidden)
         equality_chain_sentences.update(multiple_chain_sentences)
+    composition_transfers = {}
     if not incomplete:
         from phase178_r12r2_zero_composition_elision.projection import (
             project_typed_zero_elision_indices,
@@ -504,20 +505,28 @@ def render_model_backed_narrative_markdown(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
         ))
-        from phase178_r17r3_common_renderer.projection import project_composite_suspension_indices
-        suppressed_body_indices.update(project_composite_suspension_indices(
+        from phase178_r17r3_common_renderer.projection import project_composite_suspension_plan
+        composition_hidden, composition_transfers = project_composite_suspension_plan(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
-        ))
+            body_by_step=body_by_step,
+        )
+        suppressed_body_indices.update(composition_hidden)
         from phase178_r17r3_common_renderer.projection import project_typed_suspension_iso_indices
         suppressed_body_indices.update(project_typed_suspension_iso_indices(
             lines, model, order, suppressed=suppressed_body_indices,
             protected=unavailable, specialization_evidence=specialization_evidence,
         ))
+        from phase179_r6r1_common_renderer_refinement.projection import project_typed_zero_inference_elision_indices
+        suppressed_body_indices.update(project_typed_zero_inference_elision_indices(
+            lines, model, order, suppressed=suppressed_body_indices,
+            protected=unavailable, specialization_evidence=specialization_evidence, body_by_step=body_by_step,
+        ))
     zero_equation_context = None
     if not incomplete:
         from phase178_r17r3_common_renderer.projection import graph_context
         from phase178_r12r1_suspension_composition_display.projection import project_zero_equation_sentence
+        from phase179_r6r1_common_renderer_refinement.projection import project_zero_domain_reason
         zero_equation_context = graph_context(lines, model, with_dependencies=True)
     for index in order:
         if order_summary is not None and index == model.root_index:
@@ -794,10 +803,21 @@ def render_model_backed_narrative_markdown(
                     prefix = ", ".join(f"[R{n}]" for n in missing) + "より, " + prefix
             reason = project_zero_reason(step) or project_equality_reason(step) or project_generator_order_reason(step)
             if zero_equation_context is not None:
+                domain_reason = project_zero_domain_reason(
+                    model, index, sentence, prefix, reason, zero_equation_context,
+                    protected=unavailable, suppressed=suppressed_body_indices, lines=lines,
+                )
+                if domain_reason is not None:
+                    prefix, reason = "", domain_reason
                 sentence = project_zero_equation_sentence(
                     model, index, sentence, prefix, reason, zero_equation_context,
                     protected=unavailable, suppressed=suppressed_body_indices, lines=lines,
                 ) or sentence
+            if index in composition_transfers:
+                _, original, replacement = composition_transfers.pop(index)
+                if sentence != original or prefix or reason:
+                    raise ValueError("planned composition citation has a different body owner")
+                sentence = replacement
             lines.extend((prefix + (reason or "") + sentence, ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
@@ -809,6 +829,8 @@ def render_model_backed_narrative_markdown(
                 protected_equalities,
             ):
                 del lines[cited_equality_start:]
+    if composition_transfers:
+        raise ValueError("planned composition citation was not emitted")
     if incomplete:
         if model.open_goals:
             lines.extend(("", "## 未解決 Goal", ""))
@@ -846,16 +868,10 @@ def render_model_backed_narrative_markdown(
             format_complete_proof_sentences,
         )
         lines = format_complete_proof_sentences(lines, model)
-        from phase177_r17r6r1_suspension_composition_display.projection import (
-            project_suspension_composition_display,
-        )
-        lines, _ = project_suspension_composition_display(lines, model, protected_equalities)
         from phase178_r17r3_common_renderer.projection import (
             project_finite_quotient_order,
         )
         lines = project_finite_quotient_order(lines, model, protected_equalities)
-        from phase179_r6r1_common_renderer_refinement.projection import project_zero_reason_lines
-        lines = project_zero_reason_lines(lines, model, protected_equalities)
         from phase179_r18r2_concise_nonzero_renderer.projection import (
             project_concise_nonzero_chain,
         )

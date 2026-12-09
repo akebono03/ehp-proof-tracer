@@ -9,7 +9,7 @@ from phase178_r12r1_suspension_composition_display import projection
 from web_group_proof import build_standard_web_group_proof_view
 
 
-@pytest.mark.parametrize('n,k,expected', [(6,4,{11}), (6,5,{7}), (3,6,{8,17}), (3,7,{8,9}), (3,4,set()), (3,5,set()), (6,6,set()), (7,6,set())])
+@pytest.mark.parametrize('n,k,expected', [(6,4,{11}), (6,5,{7}), (3,6,{8,17}), (3,7,{9}), (3,4,set()), (3,5,set()), (6,6,set()), (7,6,set())])
 def test_zero_equation_projection_canonical_routes(n, k, expected, monkeypatch):
     real = projection.project_zero_equation_sentence
     legacy = projection.project_zero_suspension_composition

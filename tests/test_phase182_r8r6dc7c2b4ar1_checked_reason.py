@@ -136,9 +136,7 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
 
     entries = (
         ('phase171_r20r13_eta_sentence_layout.projection', 'format_complete_proof_sentences'),
-        ('phase177_r17r6r1_suspension_composition_display.projection', 'project_suspension_composition_display'),
         ('phase178_r17r3_common_renderer.projection', 'project_finite_quotient_order'),
-        ('phase179_r6r1_common_renderer_refinement.projection', 'project_zero_reason_lines'),
         ('phase179_r18r2_concise_nonzero_renderer.projection', 'project_concise_nonzero_chain'),
         ('phase179_r25_concise_full_order_renderer.projection', 'project_concise_full_order_chain'),
         ('phase179_r29_common_direct_sum_renderer.projection', 'project_cited_direct_sum'),
@@ -164,9 +162,13 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     monkeypatch.setattr(zero_elision, 'project_zero_composition_elision', forbidden)
     composite = import_module('phase178_r17r3_common_renderer.projection')
     monkeypatch.setattr(composite, 'project_composite_suspension_lines', forbidden)
+    old_composition = import_module('phase177_r17r6r1_suspension_composition_display.projection')
+    monkeypatch.setattr(old_composition, 'project_suspension_composition_display', forbidden)
     monkeypatch.setattr(composite, 'project_typed_suspension_iso_lines', forbidden)
     zero_formula = import_module('phase178_r12r1_suspension_composition_display.projection')
     monkeypatch.setattr(zero_formula, 'project_zero_suspension_composition', forbidden)
+    zero_reason = import_module('phase179_r6r1_common_renderer_refinement.projection')
+    monkeypatch.setattr(zero_reason, 'project_zero_reason_lines', forbidden)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
     group_calls = tuple(calls)
