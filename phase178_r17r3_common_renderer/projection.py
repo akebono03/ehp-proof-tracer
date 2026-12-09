@@ -90,11 +90,8 @@ def unique_body_line(lines, boundary, sentence):
     return matches[0] if len(matches) == 1 else None
 
 
-def composition_display_plan(lines, model, index, protected=frozenset()):
-    """Plan removal of exclusive factor sentences, independently of the consumer's rule."""
-    context = graph_context(lines, model)
-    if context is None:
-        return None
+def _composition_branch_evidence(lines, model, index, protected, context):
+    """Check typed branch, exclusive ownership, and visible source evidence."""
     scope, parents, boundary = context
     if index not in scope or index in protected:
         return None
@@ -125,6 +122,110 @@ def composition_display_plan(lines, model, index, protected=frozenset()):
         return None
     replacement = (', '.join(f'[R{n}]' for n in refs) + 'より, ' + body
                    if refs else body)
+    return branch, leaves, old, body, replacement
+
+
+def _composition_display_unique_owner(model, scope, branch, old, body):
+    from phase168_r3_27_typed_statement_projection import typed_sentence
+    # Do not delete a line that could also display another proof node.
+    for j in scope - branch:
+        other = model.steps[j]
+        text = typed_sentence(other.conclusion, other)
+        if text and (text == body or any(line == text or line.endswith('より, ' + text) for line in old)):
+            return False
+    return True
+
+
+def project_composite_suspension_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
+    """Suppress only exclusive typed factor images already covered by a retained composite.
+
+    Use the existing citation projection. Never rewrite sentences, generate a
+    trial body, call the historical projector, or remove proof nodes.
+    """
+    from phase168_r3_27_typed_statement_projection import (
+        typed_sentence, project_toda45_specialization_citation_numbers,
+    )
+    from phase169_r3k_narrative_projection import (
+        project_compact_reason_citation_numbers, project_generator_order_reason,
+    )
+    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    from phase177_r17r3_rank_two_quotient_display.projection import project_rank_two_quotient_reason
+    from phase177_r17r6r1_suspension_composition_display.projection import COMPOSITE
+
+    dependency_context = graph_context(lines, model, with_dependencies=True)
+    if dependency_context is None:
+        return frozenset()
+    context = dependency_context[:3]
+    scope, parents, _ = context
+    # Only the pre-emission reference/intro section is accepted. The actual
+    # eligibility uses typed dependencies and the existing display order.
+    order = tuple(order)
+    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
+            or not set(order) <= scope):
+        return frozenset()
+    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
+    hidden = set()
+    steps = model.steps
+    try:
+        for index in order:
+            step = steps[index]
+            occupied = blocked | set(suppressed) | hidden
+            if index in occupied or getattr(step.inference_rule, 'name', None) != COMPOSITE:
+                continue
+            factors = parents[index]
+            if (len(factors) != 2 or len(set(factors)) != 2
+                    or not set(factors) <= set(order) - occupied):
+                continue
+            # The earlier rank-two quotient projector has a different contract:
+            # its composite is displayed inside the quotient explanation.
+            if any(index in ps and project_rank_two_quotient_reason(steps[j].conclusion, steps[j]) is not None
+                   for j, ps in enumerate(parents)):
+                continue
+            evidence = _composition_branch_evidence(lines, model, index, blocked, context)
+            if evidence is None:
+                continue
+            branch, leaves, old, body, retained = evidence
+            start = min(order.index(i) for i in factors)
+            end = order.index(index)
+            raw_interval = order[start:end+1]
+            interval = tuple(i for i in raw_interval if i not in suppressed and i not in hidden)
+            if (set(raw_interval) & blocked or start >= end or len(interval) != 3 or interval[-1] != index
+                    or set(interval) != {*factors, index}):
+                continue
+            # All three ordinary GeneratorImage emissions must already carry
+            # their exact checked source tags, or no tag for definitions only.
+            def ordinary(i):
+                node = steps[i]
+                if (node.rule is not ProofRule.INFERENCE or model.step_citation_numbers[i]
+                        or project_toda45_specialization_citation_numbers(model, i)
+                        or project_zero_reason(node) or project_equality_reason(node)
+                        or project_generator_order_reason(node)):
+                    return None
+                text = typed_sentence(node.conclusion, node)
+                if not text:
+                    return None
+                numbers = (specialization_evidence[i][0]
+                           or project_compact_reason_citation_numbers(model, node))
+                return (', '.join(f'[R{n}]' for n in numbers) + 'より, ' if numbers else '') + text
+            if (tuple(ordinary(i) for i in factors) != old or ordinary(index) != retained
+                    or not _composition_display_unique_owner(model, scope, branch, old, body)):
+                continue
+            hidden.update(factors)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return frozenset()
+    return frozenset(hidden)
+
+
+def composition_display_plan(lines, model, index, protected=frozenset()):
+    """Plan removal of exclusive factor sentences, independently of the consumer's rule."""
+    context = graph_context(lines, model)
+    if context is None:
+        return None
+    evidence = _composition_branch_evidence(lines, model, index, protected, context)
+    if evidence is None:
+        return None
+    branch, _, old, body, replacement = evidence
+    scope, _, boundary = context
     # The normal renderer cites a unique source ancestor; preserve all refs
     # if several independently cited factor branches were proved.
     options = {body, replacement}
@@ -139,12 +240,8 @@ def composition_display_plan(lines, model, index, protected=frozenset()):
         return None
     if any(lines[j].strip() for j in range(min(factors), pos) if j not in factors):
         return None
-    # Do not delete a line that could also display another proof node.
-    for j in scope - branch:
-        other = model.steps[j]
-        text = typed_sentence(other.conclusion, other)
-        if text and (text == body or any(line == text or line.endswith('より, ' + text) for line in old)):
-            return None
+    if not _composition_display_unique_owner(model, scope, branch, old, body):
+        return None
     return tuple(factors), pos, replacement
 
 
