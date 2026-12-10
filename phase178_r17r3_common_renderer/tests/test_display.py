@@ -141,3 +141,35 @@ def test_guarded_composition_projection(actual):
 ])
 def test_finite_cyclic_subgroup_tex(order, multiple, expected):
     assert finite_cyclic_subgroup_tex(order, multiple, 'a') == expected
+
+
+def test_legacy_quotient_order_keeps_formatted_contract(actual):
+    result, model, q, image = actual
+    step = model.steps[q]
+    first, last = finite_cyclic_quotient_reason(step.conclusion, step).split('. ', 1)
+    lines = render_model_backed_narrative_markdown(result, model).splitlines()
+    node = model.steps[image]
+    _, leaves, _ = match_composition_branch(model, image)
+    refs = sorted({n for i in leaves for n in model.step_citation_numbers[i]})
+    text = ', '.join(f'[R{n}]' for n in refs) + 'より, ' + typed_sentence(node.conclusion, node)
+    pos = lines.index(text)
+    anchor = lines.index(first + '.')
+    assert anchor < lines.index(last) < pos and lines[pos + 1] == ''
+    original = list(lines)
+    del original[pos:pos + 2]
+    original[anchor:anchor] = [text, '']
+    project = project_finite_quotient_order
+    assert project(original, model) == lines
+    assert project(lines, model) == lines
+    for index in (q, image):
+        assert project(original, model, {index}) == original
+    assert project(original, replace(model, status=ProofSearchStatus.PARTIAL)) == original
+    assert project(original, replace(model, open_goals=(step.conclusion,))) == original
+    duplicate = original[:anchor] + [text, ''] + original[anchor:]
+    assert project(duplicate, model) == duplicate
+    interrupted = original[:anchor + 2] + ['別の説明.', ''] + original[anchor + 2:]
+    assert project(interrupted, model) == interrupted
+    extra = ProofStep('other consumer', (node,), ProofRule.INFERENCE)
+    shared = replace(model, steps=model.steps + (extra,),
+                     step_citation_numbers=model.step_citation_numbers + ((),))
+    assert project(original, shared) == original

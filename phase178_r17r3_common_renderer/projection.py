@@ -136,6 +136,24 @@ def _composition_display_unique_owner(model, scope, branch, old, body):
     return True
 
 
+def has_checked_emission_reason(step):
+    """Whether an existing checked reason owns this step's emission."""
+    from phase169_r3k_narrative_projection import project_generator_order_reason
+    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    return (bool(project_zero_reason(step)) or bool(project_equality_reason(step))
+            or bool(project_generator_order_reason(step)))
+
+
+def prepare_projection_order(model, context, order, protected):
+    """Validate display order and protect roots and hypotheses without changing the graph."""
+    if context is not None:
+        order = tuple(order)
+        if (all(type(i) is int for i in order)
+                and len(order) == len(set(order)) and set(order) <= context[0]):
+            return context, order, set(protected) | set(model.hypothesis_indices) | {model.root_index}
+    return None
+
+
 def project_composite_suspension_plan(lines, model, order, *, suppressed, protected,
                                       specialization_evidence, body_by_step=None):
     """Plan exclusive factor omission and any embedded quotient citation together.
@@ -146,23 +164,17 @@ def project_composite_suspension_plan(lines, model, order, *, suppressed, protec
     from phase168_r3_27_typed_statement_projection import (
         typed_sentence, project_toda45_specialization_citation_numbers,
     )
-    from phase169_r3k_narrative_projection import (
-        project_compact_reason_citation_numbers, project_generator_order_reason,
-    )
-    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    from phase169_r3k_narrative_projection import project_compact_reason_citation_numbers
     from phase177_r17r3_rank_two_quotient_display.projection import project_rank_two_quotient_reason
     from phase177_r17r6r1_suspension_composition_display.projection import COMPOSITE
 
-    dependency_context = graph_context(lines, model, with_dependencies=True)
-    if dependency_context is None:
+    prepared = prepare_projection_order(
+        model, graph_context(lines, model, with_dependencies=True), order, protected)
+    if prepared is None:
         return frozenset(), {}
+    dependency_context, order, blocked = prepared
     context = dependency_context[:3]
     scope, parents, _ = context
-    order = tuple(order)
-    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
-            or not set(order) <= scope):
-        return frozenset(), {}
-    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
     hidden = set()
     embedded = []
     steps = model.steps
@@ -171,8 +183,7 @@ def project_composite_suspension_plan(lines, model, order, *, suppressed, protec
         node = steps[i]
         if (node.rule is not ProofRule.INFERENCE or model.step_citation_numbers[i]
                 or project_toda45_specialization_citation_numbers(model, i)
-                or project_zero_reason(node) or project_equality_reason(node)
-                or project_generator_order_reason(node)):
+                or has_checked_emission_reason(node)):
             return None
         text = typed_sentence(node.conclusion, node)
         if not text:
@@ -319,6 +330,71 @@ def project_composite_suspension_lines(lines, model, protected=frozenset()):
     return output
 
 
+def _finite_quotient_order_candidates(model, scope, parents, protected):
+    """Yield shared typed quotient and exclusive image evidence in proof order."""
+    for index in sorted(scope):
+        step = model.steps[index]
+        reason = finite_cyclic_quotient_reason(step.conclusion, step)
+        if reason is None or index in protected or model.step_citation_numbers[index]:
+            continue
+        image = parents[index][-1]
+        if (image in protected or image == model.root_index or model.step_citation_numbers[image]
+                or any(j != index and image in ps for j, ps in enumerate(parents))
+                or not replayed(model.steps[image])):
+            continue
+        yield index, image, reason
+
+
+def _quotient_image_options(sentence, refs):
+    return {sentence, ', '.join(f'[R{n}]' for n in refs) + 'より, ' + sentence} if refs else {sentence}
+
+
+def project_typed_finite_quotient_order(lines, model, owners, *, protected, suppressed):
+    """Move an exclusively owned generator-image paragraph after its quotient.
+
+    Use actual retained common-emission owners before compound formatting.
+    Neither the verified proof graph nor any displayed sentence is changed.
+    """
+    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase165_r14_r6_generic_iso import GeneratorImage
+
+    context = graph_context(lines, model, with_dependencies=True)
+    if context is None:
+        return lines
+    scope, parents, boundary, _, _, inherited = context
+    unavailable = set(protected) | set(suppressed) | {model.root_index}
+    moves = []
+    for q, image, reason in _finite_quotient_order_candidates(model, scope, parents, unavailable):
+        node = model.steps[image]
+        if (node.rule is not ProofRule.INFERENCE or not isinstance(node.conclusion, GeneratorImage)
+                or image not in owners or q not in owners):
+            continue
+        sentence = typed_sentence(node.conclusion, node)
+        if not sentence or any(j != image and typed_sentence(model.steps[j].conclusion, model.steps[j]) == sentence for j in scope):
+            continue
+        pos, text = owners[image]
+        anchor, anchor_text = owners[q]
+        expected = _quotient_image_options(sentence, inherited[image])
+        if (text not in expected or anchor_text != reason
+                or not boundary < pos < anchor < len(lines) - 1
+                or lines[pos:pos+2] != [text, ''] or lines[anchor:anchor+2] != [reason, '']
+                or any(lines[j].strip() for j in range(pos+1, anchor))
+                or lines[boundary+1:].count(text) != 1 or lines[boundary+1:].count(reason) != 1):
+            continue
+        moves.append((pos, anchor, text, reason))
+    # Refuse overlapping owned intervals rather than guess an editorial order.
+    ordered = sorted(moves)
+    if any(a[1] + 2 > b[0] for a, b in zip(ordered, ordered[1:])):
+        return lines
+    output = list(lines)
+    for pos, anchor, text, reason in reversed(ordered):
+        if output[pos:pos+2] != [text, ''] or output[anchor:anchor+2] != [reason, '']:
+            return lines
+        output[anchor+2:anchor+2] = output[pos:pos+2]
+        del output[pos:pos+2]
+    return output
+
+
 def project_finite_quotient_order(lines, model, protected=frozenset()):
     """Place the retained generator equation after the quotient explanation if safe."""
     context = graph_context(lines, model)
@@ -327,27 +403,15 @@ def project_finite_quotient_order(lines, model, protected=frozenset()):
     scope, parents, boundary = context
     from phase168_r3_27_typed_statement_projection import typed_sentence
     output = list(lines)
-    for index in sorted(scope):
-        step = model.steps[index]
-        reason = finite_cyclic_quotient_reason(step.conclusion, step)
-        if reason is None or index in protected or model.step_citation_numbers[index]:
-            continue
-        image = parents[index][-1]
-        if (image in protected or image == model.root_index or model.step_citation_numbers[image]
-                or any(j != index and image in ps for j, ps in enumerate(parents))):
-            continue
+    for index, image, reason in _finite_quotient_order_candidates(model, scope, parents, protected):
         image_step = model.steps[image]
-        if not replayed(image_step):
-            continue
         text = typed_sentence(image_step.conclusion, image_step)
         if text is None:
             continue
         ancestry = root_ancestor_step_indices(model.steps, image)
         refs = sorted({n for j in ancestry if model.steps[j].rule is ProofRule.GIVEN
                        for n in model.step_citation_numbers[j]})
-        options = {text}
-        if refs:
-            options.add(', '.join(f'[R{n}]' for n in refs) + 'より, ' + text)
+        options = _quotient_image_options(text, refs)
         hits = [j for j in range(boundary + 1, len(output)) if output[j] in options]
         if len(hits) != 1:
             continue
@@ -407,20 +471,12 @@ def _typed_suspension_iso_evidence(model, index, protected, context):
 def project_typed_suspension_iso_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
     """Plan omission of an uncited typed reading, retaining its proved isomorphism."""
     from phase168_r3_27_typed_statement_projection import project_toda45_specialization_citation_numbers
-    from phase169_r3k_narrative_projection import (
-        project_compact_reason_citation_numbers, project_generator_order_reason,
-    )
-    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    from phase169_r3k_narrative_projection import project_compact_reason_citation_numbers
 
-    context = graph_context(lines, model)
-    if context is None:
+    prepared = prepare_projection_order(model, graph_context(lines, model), order, protected)
+    if prepared is None:
         return frozenset()
-    scope, _, _ = context
-    order = tuple(order)
-    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
-            or not set(order) <= scope):
-        return frozenset()
-    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
+    context, order, blocked = prepared
     hidden = set()
     try:
         for index in order:
@@ -444,9 +500,7 @@ def project_typed_suspension_iso_indices(lines, model, order, *, suppressed, pro
                    or specialization_evidence[i][0]
                    or project_toda45_specialization_citation_numbers(model, i)
                    or project_compact_reason_citation_numbers(model, model.steps[i])
-                   or project_zero_reason(model.steps[i])
-                   or project_equality_reason(model.steps[i])
-                   or project_generator_order_reason(model.steps[i])
+                   or has_checked_emission_reason(model.steps[i])
                    for i in (parent, index)):
                 continue
             hidden.add(index)

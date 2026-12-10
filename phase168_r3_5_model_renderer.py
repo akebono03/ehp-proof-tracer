@@ -528,6 +528,7 @@ def render_model_backed_narrative_markdown(
         from phase178_r12r1_suspension_composition_display.projection import project_zero_equation_sentence
         from phase179_r6r1_common_renderer_refinement.projection import project_zero_domain_reason
         zero_equation_context = graph_context(lines, model, with_dependencies=True)
+    quotient_order_owners = {}
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -787,6 +788,7 @@ def render_model_backed_narrative_markdown(
             fallback = (statement + "." if scoped and isinstance(statement, str)
                         else f"${body_line.statement_latex}$." if body_line is not None else None)
             sentence = projected or fallback
+        emission_start = len(lines)
         if sentence is not None:
             # Theorem citations use only the actual direct typed GIVEN premises.
             source_type = (TodaProp44UniversalStatement if isinstance(statement, MapInjective)
@@ -829,6 +831,8 @@ def render_model_backed_narrative_markdown(
                 protected_equalities,
             ):
                 del lines[cited_equality_start:]
+        if not incomplete and len(lines) == emission_start + 2 and lines[-1] == "":
+            quotient_order_owners[index] = (emission_start, lines[emission_start])
     if composition_transfers:
         raise ValueError("planned composition citation was not emitted")
     if incomplete:
@@ -864,14 +868,15 @@ def render_model_backed_narrative_markdown(
     if order_summary is not None:
         lines = suppress_exact_duplicate_body_lines(lines)
     if not incomplete:
+        from phase178_r17r3_common_renderer.projection import project_typed_finite_quotient_order
+        lines = project_typed_finite_quotient_order(
+            lines, model, quotient_order_owners,
+            protected=protected_indices | protected_equalities, suppressed=suppressed_body_indices,
+        )
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
         lines = format_complete_proof_sentences(lines, model)
-        from phase178_r17r3_common_renderer.projection import (
-            project_finite_quotient_order,
-        )
-        lines = project_finite_quotient_order(lines, model, protected_equalities)
         from phase179_r18r2_concise_nonzero_renderer.projection import (
             project_concise_nonzero_chain,
         )

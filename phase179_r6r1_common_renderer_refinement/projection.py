@@ -5,7 +5,7 @@ from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME as TRANS
 from phase176_r3r56_cited_source_display_isolated.projection import source_citation
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
 from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs, _reference_block
-from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line
+from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line, prepare_projection_order, has_checked_emission_reason
 from phase179_r5_zero_domain_image_isolated.rule import RULE_NAME as ZERO_DOMAIN, zero_domain_inputs
 from proof import ProofRule
 
@@ -131,23 +131,18 @@ def project_typed_zero_inference_elision_indices(lines, model, order, *, suppres
     from phase168_r3_27_typed_statement_projection import (
         project_toda45_specialization_citation_numbers, project_stable_eta_notation_transition,
     )
-    from phase169_r3k_narrative_projection import (
-        project_compact_reason_citation_numbers, project_generator_order_reason,
-    )
-    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    from phase169_r3k_narrative_projection import project_compact_reason_citation_numbers
     from phase178_r12r1_suspension_composition_display.projection import _verified_zero_suspension_sentence
     from phase176_r3r27r1_toda55_quadruple_isolated import source as quad
 
     context = graph_context(lines, model, with_dependencies=True)
-    if context is None or '□' in lines:
+    prepared = prepare_projection_order(
+        model, None if context is None or '□' in lines else context, order, protected)
+    if prepared is None:
         return frozenset()
+    context, order, blocked = prepared
     scope, _, boundary, users, _, refs = context
     steps = model.steps
-    order = tuple(order)
-    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
-            or not set(order) <= scope):
-        return frozenset()
-    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
     occupied = blocked | set(suppressed)
     visible = set(order) - occupied
     try:
@@ -167,8 +162,7 @@ def project_typed_zero_inference_elision_indices(lines, model, order, *, suppres
             if (not old or '\n' in old or '\r' in old
                     or project_toda45_specialization_citation_numbers(model, i)
                     or project_stable_eta_notation_transition(model, i)
-                    or project_zero_reason(step) or project_equality_reason(step)
-                    or project_generator_order_reason(step)):
+                    or has_checked_emission_reason(step)):
                 return False
             if (tuple(specialization_evidence[i][0] or project_compact_reason_citation_numbers(model, step))
                     != expected_refs or refs[i] != expected_refs):
