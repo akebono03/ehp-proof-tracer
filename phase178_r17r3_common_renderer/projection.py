@@ -319,6 +319,64 @@ def project_composite_suspension_lines(lines, model, protected=frozenset()):
     return output
 
 
+def project_typed_finite_quotient_order(lines, model, owners, *, protected, suppressed):
+    """Move an exclusively owned generator-image paragraph after its quotient.
+
+    Use actual retained common-emission owners before compound formatting.
+    Neither the verified proof graph nor any displayed sentence is changed.
+    """
+    from phase168_r3_27_typed_statement_projection import typed_sentence
+    from phase165_r14_r6_generic_iso import GeneratorImage
+
+    context = graph_context(lines, model, with_dependencies=True)
+    if context is None:
+        return lines
+    scope, parents, boundary, _, _, inherited = context
+    unavailable = set(protected) | set(suppressed) | {model.root_index}
+    moves = []
+    for q in sorted(scope):
+        step = model.steps[q]
+        reason = finite_cyclic_quotient_reason(step.conclusion, step)
+        if reason is None:
+            continue
+        image = parents[q][-1]
+        node = model.steps[image]
+        if ({q, image} & unavailable or model.step_citation_numbers[q]
+                or model.step_citation_numbers[image]
+                or {j for j, ps in enumerate(parents) if image in ps} != {q}
+                or node.rule is not ProofRule.INFERENCE
+                or not isinstance(node.conclusion, GeneratorImage) or not replayed(node)
+                or image not in owners or q not in owners):
+            continue
+        sentence = typed_sentence(node.conclusion, node)
+        if not sentence or any(j != image and typed_sentence(model.steps[j].conclusion, model.steps[j]) == sentence for j in scope):
+            continue
+        pos, text = owners[image]
+        anchor, anchor_text = owners[q]
+        refs = inherited[image]
+        expected = {sentence}
+        if refs:
+            expected.add(', '.join(f'[R{n}]' for n in refs) + 'より, ' + sentence)
+        if (text not in expected or anchor_text != reason
+                or not boundary < pos < anchor < len(lines) - 1
+                or lines[pos:pos+2] != [text, ''] or lines[anchor:anchor+2] != [reason, '']
+                or any(lines[j].strip() for j in range(pos+1, anchor))
+                or lines[boundary+1:].count(text) != 1 or lines[boundary+1:].count(reason) != 1):
+            continue
+        moves.append((pos, anchor, text, reason))
+    # Refuse overlapping owned intervals rather than guess an editorial order.
+    ordered = sorted(moves)
+    if any(a[1] + 2 > b[0] for a, b in zip(ordered, ordered[1:])):
+        return lines
+    output = list(lines)
+    for pos, anchor, text, reason in reversed(ordered):
+        if output[pos:pos+2] != [text, ''] or output[anchor:anchor+2] != [reason, '']:
+            return lines
+        output[anchor+2:anchor+2] = output[pos:pos+2]
+        del output[pos:pos+2]
+    return output
+
+
 def project_finite_quotient_order(lines, model, protected=frozenset()):
     """Place the retained generator equation after the quotient explanation if safe."""
     context = graph_context(lines, model)

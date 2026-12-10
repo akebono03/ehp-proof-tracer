@@ -42,20 +42,27 @@ def canonical():
     assert len(result.proven_steps) == len(checks[0].proven_steps) == len(model.steps) == 14
     assert all(a is b for a, b in zip(result.proven_steps, checks[0].proven_steps))
     assert len(model.citations) == 4
-    raw = []
+    raw, guards = [], []
     from phase178_r17r3_common_renderer import projection as common
-    original = common.project_finite_quotient_order
+    from phase171_r20r13_eta_sentence_layout import projection as layout
+    original = common.project_typed_finite_quotient_order
+    formatter = layout.format_complete_proof_sentences
 
-    def without_elision(lines, passed_model, protected=frozenset()):
+    def record_order(lines, passed_model, owners, *, protected, suppressed):
         assert passed_model is model
-        output = original(lines, passed_model, protected)
-        raw.append((list(output), frozenset(protected)))
+        guards.append(frozenset(protected))
+        return original(lines, passed_model, owners, protected=protected, suppressed=suppressed)
+
+    def record_formatted(lines, passed_model):
+        assert passed_model is model and len(guards) == 1
+        output = formatter(lines, passed_model)
+        raw.append((list(output), guards[0]))
         return output
 
-    # Capture the same unelided input for direct legacy API tests, now that
-    # production no longer calls project_cited_composite_zero.
+    # Capture the formatted, unelided body without using the retired hook.
     with patch.object(projection, 'project_typed_zero_inference_elision_indices', return_value=frozenset()), \
-            patch.object(common, 'project_finite_quotient_order', side_effect=without_elision):
+            patch.object(common, 'project_typed_finite_quotient_order', side_effect=record_order), \
+            patch.object(layout, 'format_complete_proof_sentences', side_effect=record_formatted):
         before = render_model_backed_narrative_markdown(result, model)
     assert len(raw) == 1
     return result, model, raw[0][0], raw[0][1], before, actual_view
