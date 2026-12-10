@@ -5,7 +5,7 @@ from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME as TRANS
 from phase176_r3r56_cited_source_display_isolated.projection import source_citation
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
 from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs, _reference_block
-from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line
+from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line, prepare_projection_order
 from phase179_r5_zero_domain_image_isolated.rule import RULE_NAME as ZERO_DOMAIN, zero_domain_inputs
 from proof import ProofRule
 
@@ -139,15 +139,13 @@ def project_typed_zero_inference_elision_indices(lines, model, order, *, suppres
     from phase176_r3r27r1_toda55_quadruple_isolated import source as quad
 
     context = graph_context(lines, model, with_dependencies=True)
-    if context is None or '□' in lines:
+    prepared = prepare_projection_order(
+        model, None if context is None or '□' in lines else context, order, protected)
+    if prepared is None:
         return frozenset()
+    context, order, blocked = prepared
     scope, _, boundary, users, _, refs = context
     steps = model.steps
-    order = tuple(order)
-    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
-            or not set(order) <= scope):
-        return frozenset()
-    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
     occupied = blocked | set(suppressed)
     visible = set(order) - occupied
     try:

@@ -136,6 +136,16 @@ def _composition_display_unique_owner(model, scope, branch, old, body):
     return True
 
 
+def prepare_projection_order(model, context, order, protected):
+    """Validate display order and protect roots and hypotheses without changing the graph."""
+    if context is not None:
+        order = tuple(order)
+        if (all(type(i) is int for i in order)
+                and len(order) == len(set(order)) and set(order) <= context[0]):
+            return context, order, set(protected) | set(model.hypothesis_indices) | {model.root_index}
+    return None
+
+
 def project_composite_suspension_plan(lines, model, order, *, suppressed, protected,
                                       specialization_evidence, body_by_step=None):
     """Plan exclusive factor omission and any embedded quotient citation together.
@@ -153,16 +163,13 @@ def project_composite_suspension_plan(lines, model, order, *, suppressed, protec
     from phase177_r17r3_rank_two_quotient_display.projection import project_rank_two_quotient_reason
     from phase177_r17r6r1_suspension_composition_display.projection import COMPOSITE
 
-    dependency_context = graph_context(lines, model, with_dependencies=True)
-    if dependency_context is None:
+    prepared = prepare_projection_order(
+        model, graph_context(lines, model, with_dependencies=True), order, protected)
+    if prepared is None:
         return frozenset(), {}
+    dependency_context, order, blocked = prepared
     context = dependency_context[:3]
     scope, parents, _ = context
-    order = tuple(order)
-    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
-            or not set(order) <= scope):
-        return frozenset(), {}
-    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
     hidden = set()
     embedded = []
     steps = model.steps
@@ -465,15 +472,10 @@ def project_typed_suspension_iso_indices(lines, model, order, *, suppressed, pro
     )
     from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
 
-    context = graph_context(lines, model)
-    if context is None:
+    prepared = prepare_projection_order(model, graph_context(lines, model), order, protected)
+    if prepared is None:
         return frozenset()
-    scope, _, _ = context
-    order = tuple(order)
-    if (any(type(i) is not int for i in order) or len(order) != len(set(order))
-            or not set(order) <= scope):
-        return frozenset()
-    blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
+    context, order, blocked = prepared
     hidden = set()
     try:
         for index in order:
