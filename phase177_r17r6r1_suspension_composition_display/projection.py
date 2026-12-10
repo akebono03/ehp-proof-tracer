@@ -113,6 +113,38 @@ def match_composition_branch(model, index, *, allow_definition_only=False):
     return frozenset(nodes), frozenset(leaves), tuple(displays)
 
 
+def composition_branch_evidence(lines, model, index, protected, context, *, quotient_index=None):
+    """Check exclusive typed factor witnesses and their visible source clauses."""
+    scope, parents, boundary = context
+    if index not in scope or index in protected:
+        return None
+    match = match_composition_branch(model, index, allow_definition_only=quotient_index is None)
+    if match is None:
+        return None
+    branch, leaves, old = match
+    hidden = branch - {index} if quotient_index is None else branch
+    allowed = branch if quotient_index is None else branch | {quotient_index}
+    if (not branch <= scope or hidden & (set(protected) | {model.root_index})
+            or any(i not in allowed and hidden.intersection(ps) for i, ps in enumerate(parents))):
+        return None
+    if quotient_index is not None and (
+            any(i >= quotient_index for i in branch)
+            or set(parents[quotient_index]).intersection(branch) != {index}):
+        return None
+    refs = sorted({n for i in leaves for n in model.step_citation_numbers[i]})
+    for i in leaves:
+        n, = model.step_citation_numbers[i]
+        ref_text = cited_family_reference_sentence(model.steps[i].conclusion)
+        starts = [j for j, s in enumerate(lines[:boundary]) if s.startswith(f'**[R{n}] ')]
+        if len(starts) != 1:
+            return None
+        start, = starts
+        end = next((j for j in range(start + 1, boundary) if lines[j].startswith('**[R')), boundary)
+        if ref_text not in lines[start + 1:end]:
+            return None
+    return branch, leaves, old, refs
+
+
 def project_suspension_composition_display(lines, model, protected=frozenset()):
     """Edit only exact emitted body lines, keeping every proof node and citation."""
     if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
@@ -128,10 +160,11 @@ def project_suspension_composition_display(lines, model, protected=frozenset()):
     lookup = {id(s): i for i, s in enumerate(steps)}
     if len(lookup) != len(steps):
         return lines, {}
-    parents = {i: tuple(lookup.get(id(p)) for p in s.premises) for i, s in enumerate(steps)}
-    if any(p is None for ps in parents.values() for p in ps):
+    parents = tuple(tuple(lookup.get(id(p)) for p in s.premises) for s in steps)
+    if any(p is None for ps in parents for p in ps):
         return lines, {}
     boundary = lines.index('証明')
+    context = scope, parents, boundary
     def unique(text):
         hits = [i for i in range(boundary+1,len(lines)) if lines[i] == text]
         return hits[0] if len(hits) == 1 else None
@@ -144,37 +177,11 @@ def project_suspension_composition_display(lines, model, protected=frozenset()):
         if reason is None or not replayed(quotient):
             continue
         image = parents[q][-1]
-        match = match_composition_branch(model, image)
-        if match is None:
+        evidence = composition_branch_evidence(lines, model, image, protected, context,
+                                               quotient_index=q)
+        if evidence is None:
             continue
-        branch, leaves, old = match
-        if not branch <= scope or branch & (set(protected) | {q, model.root_index}):
-            continue
-        if any(i >= q for i in branch):
-            continue
-        # Exclusivity covers even hidden users outside the root ancestry.
-        if any(i not in branch | {q} and branch.intersection(ps) for i, ps in parents.items()):
-            continue
-        if set(parents[q]).intersection(branch) != {image}:
-            continue
-        refs = sorted({n for i in leaves for n in model.step_citation_numbers[i]})
-        # Require every transferred source to remain in the reference section
-        # with its actual definition text, even after previous layout passes.
-        valid_refs = True
-        for i in leaves:
-            n, = model.step_citation_numbers[i]
-            ref_text = cited_family_reference_sentence(steps[i].conclusion)
-            starts = [j for j,s in enumerate(lines[:boundary]) if s.startswith(f'**[R{n}] ')]
-            if len(starts) != 1:
-                valid_refs = False
-                break
-            start, = starts
-            end = next((j for j in range(start+1,boundary) if lines[j].startswith('**[R')), boundary)
-            if ref_text not in lines[start+1:end]:
-                valid_refs = False
-                break
-        if not valid_refs:
-            continue
+        branch, _, old, refs = evidence
         pieces = reason.split('. ')
         if len(pieces) != 3 or not pieces[1].startswith('また, $E('):
             continue

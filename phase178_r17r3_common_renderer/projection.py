@@ -4,7 +4,7 @@ from math import gcd
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
-from phase177_r17r6r1_suspension_composition_display.projection import match_composition_branch
+from phase177_r17r6r1_suspension_composition_display.projection import composition_branch_evidence
 from phase178_r17_finite_cyclic_quotient_isolated.rule import RULE_NAME, finite_cyclic_quotient_inputs
 from proof import ProofRule, ProofStep
 
@@ -92,30 +92,11 @@ def unique_body_line(lines, boundary, sentence):
 
 def _composition_branch_evidence(lines, model, index, protected, context, *, embedded_body=None):
     """Check typed branch, exclusive ownership, and visible source evidence."""
-    scope, parents, boundary = context
-    if index not in scope or index in protected:
+    evidence = composition_branch_evidence(lines, model, index, protected, context)
+    if evidence is None:
         return None
-    match = match_composition_branch(model, index, allow_definition_only=True)
-    if match is None:
-        return None
-    branch, leaves, old = match
-    hidden = branch - {index}
-    if (not branch <= scope or hidden & (set(protected) | {model.root_index})
-            or any(i not in branch and hidden.intersection(ps) for i, ps in enumerate(parents))):
-        return None
+    branch, leaves, old, refs = evidence
     from phase168_r3_27_typed_statement_projection import typed_sentence
-    from phase169_r10d2_general_family_definition.family_citation import cited_family_reference_sentence
-    refs = sorted({n for i in leaves for n in model.step_citation_numbers[i]})
-    for i in leaves:
-        n, = model.step_citation_numbers[i]
-        ref_text = cited_family_reference_sentence(model.steps[i].conclusion)
-        starts = [j for j, s in enumerate(lines[:boundary]) if s.startswith(f'**[R{n}] ')]
-        if len(starts) != 1:
-            return None
-        start, = starts
-        end = next((j for j in range(start + 1, boundary) if lines[j].startswith('**[R')), boundary)
-        if ref_text not in lines[start + 1:end]:
-            return None
     step = model.steps[index]
     body = typed_sentence(step.conclusion, step) if embedded_body is None else embedded_body
     if body is None or not body.startswith('$E('):
