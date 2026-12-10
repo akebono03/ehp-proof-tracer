@@ -319,6 +319,25 @@ def project_composite_suspension_lines(lines, model, protected=frozenset()):
     return output
 
 
+def _finite_quotient_order_candidates(model, scope, parents, protected):
+    """Yield shared typed quotient and exclusive image evidence in proof order."""
+    for index in sorted(scope):
+        step = model.steps[index]
+        reason = finite_cyclic_quotient_reason(step.conclusion, step)
+        if reason is None or index in protected or model.step_citation_numbers[index]:
+            continue
+        image = parents[index][-1]
+        if (image in protected or image == model.root_index or model.step_citation_numbers[image]
+                or any(j != index and image in ps for j, ps in enumerate(parents))
+                or not replayed(model.steps[image])):
+            continue
+        yield index, image, reason
+
+
+def _quotient_image_options(sentence, refs):
+    return {sentence, ', '.join(f'[R{n}]' for n in refs) + 'より, ' + sentence} if refs else {sentence}
+
+
 def project_typed_finite_quotient_order(lines, model, owners, *, protected, suppressed):
     """Move an exclusively owned generator-image paragraph after its quotient.
 
@@ -334,18 +353,9 @@ def project_typed_finite_quotient_order(lines, model, owners, *, protected, supp
     scope, parents, boundary, _, _, inherited = context
     unavailable = set(protected) | set(suppressed) | {model.root_index}
     moves = []
-    for q in sorted(scope):
-        step = model.steps[q]
-        reason = finite_cyclic_quotient_reason(step.conclusion, step)
-        if reason is None:
-            continue
-        image = parents[q][-1]
+    for q, image, reason in _finite_quotient_order_candidates(model, scope, parents, unavailable):
         node = model.steps[image]
-        if ({q, image} & unavailable or model.step_citation_numbers[q]
-                or model.step_citation_numbers[image]
-                or {j for j, ps in enumerate(parents) if image in ps} != {q}
-                or node.rule is not ProofRule.INFERENCE
-                or not isinstance(node.conclusion, GeneratorImage) or not replayed(node)
+        if (node.rule is not ProofRule.INFERENCE or not isinstance(node.conclusion, GeneratorImage)
                 or image not in owners or q not in owners):
             continue
         sentence = typed_sentence(node.conclusion, node)
@@ -353,10 +363,7 @@ def project_typed_finite_quotient_order(lines, model, owners, *, protected, supp
             continue
         pos, text = owners[image]
         anchor, anchor_text = owners[q]
-        refs = inherited[image]
-        expected = {sentence}
-        if refs:
-            expected.add(', '.join(f'[R{n}]' for n in refs) + 'より, ' + sentence)
+        expected = _quotient_image_options(sentence, inherited[image])
         if (text not in expected or anchor_text != reason
                 or not boundary < pos < anchor < len(lines) - 1
                 or lines[pos:pos+2] != [text, ''] or lines[anchor:anchor+2] != [reason, '']
@@ -385,27 +392,15 @@ def project_finite_quotient_order(lines, model, protected=frozenset()):
     scope, parents, boundary = context
     from phase168_r3_27_typed_statement_projection import typed_sentence
     output = list(lines)
-    for index in sorted(scope):
-        step = model.steps[index]
-        reason = finite_cyclic_quotient_reason(step.conclusion, step)
-        if reason is None or index in protected or model.step_citation_numbers[index]:
-            continue
-        image = parents[index][-1]
-        if (image in protected or image == model.root_index or model.step_citation_numbers[image]
-                or any(j != index and image in ps for j, ps in enumerate(parents))):
-            continue
+    for index, image, reason in _finite_quotient_order_candidates(model, scope, parents, protected):
         image_step = model.steps[image]
-        if not replayed(image_step):
-            continue
         text = typed_sentence(image_step.conclusion, image_step)
         if text is None:
             continue
         ancestry = root_ancestor_step_indices(model.steps, image)
         refs = sorted({n for j in ancestry if model.steps[j].rule is ProofRule.GIVEN
                        for n in model.step_citation_numbers[j]})
-        options = {text}
-        if refs:
-            options.add(', '.join(f'[R{n}]' for n in refs) + 'より, ' + text)
+        options = _quotient_image_options(text, refs)
         hits = [j for j in range(boundary + 1, len(output)) if output[j] in options]
         if len(hits) != 1:
             continue
