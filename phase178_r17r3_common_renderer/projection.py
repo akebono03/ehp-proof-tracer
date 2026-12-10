@@ -136,6 +136,14 @@ def _composition_display_unique_owner(model, scope, branch, old, body):
     return True
 
 
+def has_checked_emission_reason(step):
+    """Whether an existing checked reason owns this step's emission."""
+    from phase169_r3k_narrative_projection import project_generator_order_reason
+    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    return (bool(project_zero_reason(step)) or bool(project_equality_reason(step))
+            or bool(project_generator_order_reason(step)))
+
+
 def prepare_projection_order(model, context, order, protected):
     """Validate display order and protect roots and hypotheses without changing the graph."""
     if context is not None:
@@ -156,10 +164,7 @@ def project_composite_suspension_plan(lines, model, order, *, suppressed, protec
     from phase168_r3_27_typed_statement_projection import (
         typed_sentence, project_toda45_specialization_citation_numbers,
     )
-    from phase169_r3k_narrative_projection import (
-        project_compact_reason_citation_numbers, project_generator_order_reason,
-    )
-    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    from phase169_r3k_narrative_projection import project_compact_reason_citation_numbers
     from phase177_r17r3_rank_two_quotient_display.projection import project_rank_two_quotient_reason
     from phase177_r17r6r1_suspension_composition_display.projection import COMPOSITE
 
@@ -178,8 +183,7 @@ def project_composite_suspension_plan(lines, model, order, *, suppressed, protec
         node = steps[i]
         if (node.rule is not ProofRule.INFERENCE or model.step_citation_numbers[i]
                 or project_toda45_specialization_citation_numbers(model, i)
-                or project_zero_reason(node) or project_equality_reason(node)
-                or project_generator_order_reason(node)):
+                or has_checked_emission_reason(node)):
             return None
         text = typed_sentence(node.conclusion, node)
         if not text:
@@ -467,10 +471,7 @@ def _typed_suspension_iso_evidence(model, index, protected, context):
 def project_typed_suspension_iso_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
     """Plan omission of an uncited typed reading, retaining its proved isomorphism."""
     from phase168_r3_27_typed_statement_projection import project_toda45_specialization_citation_numbers
-    from phase169_r3k_narrative_projection import (
-        project_compact_reason_citation_numbers, project_generator_order_reason,
-    )
-    from phase176_r3r55_equality_display_isolated.projection import project_zero_reason, project_equality_reason
+    from phase169_r3k_narrative_projection import project_compact_reason_citation_numbers
 
     prepared = prepare_projection_order(model, graph_context(lines, model), order, protected)
     if prepared is None:
@@ -499,9 +500,7 @@ def project_typed_suspension_iso_indices(lines, model, order, *, suppressed, pro
                    or specialization_evidence[i][0]
                    or project_toda45_specialization_citation_numbers(model, i)
                    or project_compact_reason_citation_numbers(model, model.steps[i])
-                   or project_zero_reason(model.steps[i])
-                   or project_equality_reason(model.steps[i])
-                   or project_generator_order_reason(model.steps[i])
+                   or has_checked_emission_reason(model.steps[i])
                    for i in (parent, index)):
                 continue
             hidden.add(index)
