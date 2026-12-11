@@ -150,6 +150,32 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
     return '\n'.join(lines) + ('\n' if markdown.endswith('\n') else '')
 
 
+def _citation_body_position(lines, index, anchors, boundary, end, owners):
+    """Resolve a unique compatible body row; production requires its recorded owner."""
+    if owners is None:
+        hits = [p for p in range(boundary + 1, end) if lines[p] in anchors]
+        return hits[0] if len(hits) == 1 else None
+    owner = owners.get(index)
+    if not isinstance(owner, tuple) or len(owner) != 2:
+        return None
+    pos, text = owner
+    if (type(pos) is not int or not boundary < pos < end
+            or lines[pos] != text or text not in anchors
+            or sum(row in anchors for row in lines[boundary+1:end]) != 1):
+        return None
+    return pos
+
+
+def _exact_citation_replay(step, rule):
+    from proof import apply_inference_match, find_inference_matches_for_rule
+
+    return (step.inference_rule.name == rule.name and any(
+        len(match.premises) == len(step.premises)
+        and all(a is b for a, b in zip(match.premises, step.premises))
+        and apply_inference_match(match).conclusion == step.conclusion
+        for match in find_inference_matches_for_rule(rule, step.premises)))
+
+
 def _project_index_two_locator(lines: list[str], model, owners=None) -> list[str]:
     """Replace a direct (4.8) label only with its verified GIVEN's citation."""
     from phase174_r3_r5_finite_cyclic_extension.rule import (
@@ -158,7 +184,6 @@ def _project_index_two_locator(lines: list[str], model, owners=None) -> list[str
     )
     from phase174_r3_r6_r3_common_narrative.projection import project_verified_index_two_statement
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from proof import apply_inference_match, find_inference_matches_for_rule
 
     if (not isinstance(model, ProofNarrativeModel)
             or model.status is not ProofSearchStatus.COMPLETE or model.open_goals
@@ -187,11 +212,7 @@ def _project_index_two_locator(lines: list[str], model, owners=None) -> list[str
         if j is None or indices.get(id(delta)) not in scope:
             continue
         canonical = toda48_index_two_inference_rule(step.conclusion)
-        if (step.inference_rule.name != canonical.name or not any(
-                len(match.premises) == len(step.premises)
-                and all(a is b for a, b in zip(match.premises, step.premises))
-                and apply_inference_match(match).conclusion == step.conclusion
-                for match in find_inference_matches_for_rule(canonical, step.premises))):
+        if not _exact_citation_replay(step, canonical):
             continue
         citation = source_citation(
             model, scope, j, Toda48UniversalConditionalStatement(),
@@ -222,20 +243,9 @@ def _project_index_two_locator(lines: list[str], model, owners=None) -> list[str
             continue
         tag = f'[R{citation.number}]'
         anchors = (old, tag + 'より, ' + old, tag + 'を用いて, ' + old)
-        if owners is None:
-            hits = [k for k in range(boundary + 1, len(output)) if output[k] in anchors]
-            if len(hits) != 1:
-                continue
-            pos = hits[0]
-        else:
-            owner = owners.get(i)
-            if not isinstance(owner, tuple) or len(owner) != 2:
-                continue
-            pos, text = owner
-            if (type(pos) is not int or not boundary < pos < len(output)
-                    or output[pos] != text or text not in anchors
-                    or sum(row in anchors for row in output[boundary+1:]) != 1):
-                continue
+        pos = _citation_body_position(output, i, anchors, boundary, len(output), owners)
+        if pos is None:
+            continue
         output[pos] = tag + old[len('Toda (4.8)'):]
     return output
 
@@ -252,7 +262,7 @@ def project_owned_cited_index_two_locator(lines: list[str], model, owners) -> li
     return _project_index_two_locator(lines, model, owners=owners)
 
 
-def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
+def _project_premise_bindings(lines: list[str], model, owners=None) -> list[str]:
     """Bind only two verified premise schemas to their actual cited GIVENs.
 
     The canonical trust gate precedes this display pass. Recheck local rule
@@ -270,7 +280,7 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
     )
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from proof import Relation, RelationType, apply_inference_match, find_inference_matches_for_rule
+    from proof import Relation, RelationType
     from toda_rules import (
         TodaDeltaInjectiveStatement, TodaDeltaImageUpToSignStatement, TodaProp51FiniteDimensionalStatement,
         toda_53_n3_prop51_delta_injective_inference_rule,
@@ -309,14 +319,6 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
         if len(candidates) != 1:
             return None
         return candidates[0].number
-
-    def exact_replay(step, rule):
-        if step.inference_rule.name != rule.name:
-            return False
-        return any(len(match.premises) == len(step.premises)
-                   and all(a is b for a, b in zip(match.premises, step.premises))
-                   and apply_inference_match(match).conclusion == step.conclusion
-                   for match in find_inference_matches_for_rule(rule, step.premises))
 
     def sentence_for(step):
         try:
@@ -394,7 +396,7 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
                 canonical = cited_toda55_double_inference_rule(step.conclusion)
             except ValueError:
                 continue
-            if not exact_replay(step, canonical):
+            if not _exact_citation_replay(step, canonical):
                 continue
             numbers = (owned_number(family_leaf, records[0].locator), owned_number(second, '(5.5)'))
             connective = 'を用いて, '
@@ -416,7 +418,20 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
             anchors.add(f'[R{number}]より, ' + sentence)
             anchors.add(f'[R{number}]を用いて, ' + sentence)
         new = tags + connective + sentence
-        hits = [p for p in range(boundary+1, end) if output[p] in anchors or output[p] == new]
-        if len(hits) == 1 and output[hits[0]] != new:
-            output[hits[0]] = new
+        pos = _citation_body_position(output, i, anchors | {new}, boundary, end, owners)
+        if pos is not None and output[pos] != new:
+            output[pos] = new
     return output
+
+
+def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
+    """Historical exact-line API; preserve its checked contract."""
+    return _project_premise_bindings(lines, model)
+
+
+def project_owned_cited_bindings(lines: list[str], model, owners) -> list[str]:
+    """Common entry for source-bound citation projection on actual body owners."""
+    if owners is None:
+        return lines
+    located = _project_index_two_locator(lines, model, owners=owners)
+    return _project_premise_bindings(located, model, owners=owners)

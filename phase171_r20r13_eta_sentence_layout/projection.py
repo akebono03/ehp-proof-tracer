@@ -286,7 +286,7 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     return lines
 
 
-def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False) -> list[str]:
+def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False, cited_bindings_projected=False) -> list[str]:
     """Format completed prose; single-root graph transformations retain their contracts."""
     from phase165_r52_partial_proof import ProofSearchStatus
 
@@ -336,6 +336,8 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
         project_redundant_cyclic_conclusion,
     )
     result = project_redundant_cyclic_conclusion(result, model)
+    if cited_bindings_projected:
+        return result
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_index_two_locator, project_cited_premise_bindings,
     )

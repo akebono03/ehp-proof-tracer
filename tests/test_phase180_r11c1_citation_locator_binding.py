@@ -54,7 +54,7 @@ def canonical():
 def test_canonical_public_replaces_only_locator(canonical):
     result, model, old, new, citation, j = canonical
     steps, citations, numbers = model.steps, model.citations, model.step_citation_numbers
-    with patch.object(projection, 'project_owned_cited_index_two_locator', side_effect=lambda lines, model, owners: lines):
+    with patch.object(projection, '_project_index_two_locator', side_effect=lambda lines, model, **kwargs: lines):
         before = render_model_backed_narrative_markdown(result, model)
     after = render_model_backed_narrative_markdown(result, model)
     ref, body = before.split('\n証明\n',1)

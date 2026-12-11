@@ -137,7 +137,7 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     entries = (
         ('phase179_r29_common_direct_sum_renderer.projection', 'project_owned_cited_direct_sum'),
         ('phase179_r18_common_finite_order_renderer.projection', 'project_owned_finite_order_chains'),
-        ('phase176_r3r56_cited_source_display_isolated.projection', 'project_owned_cited_index_two_locator'),
+        ('phase176_r3r56_cited_source_display_isolated.projection', 'project_owned_cited_bindings'),
         ('phase171_r20r13_eta_sentence_layout.projection', 'format_complete_proof_sentences'),
     )
     calls = []
@@ -177,6 +177,8 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     monkeypatch.setattr(direct_sum, 'project_cited_direct_sum', forbidden)
     cited = import_module('phase176_r3r56_cited_source_display_isolated.projection')
     monkeypatch.setattr(cited, 'project_cited_index_two_locator', forbidden)
+    monkeypatch.setattr(cited, 'project_cited_premise_bindings', forbidden)
+    monkeypatch.setattr(cited, 'project_owned_cited_index_two_locator', forbidden)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
     group_calls = tuple(calls)
