@@ -1,5 +1,6 @@
 """Compare the actual verified model to its R18 rendering, not guessed prose."""
 from dataclasses import replace
+from phase179_r18_common_finite_order_renderer import projection as common_projection
 from unittest.mock import patch
 
 import pytest
@@ -15,7 +16,7 @@ from phase179_r18r2_concise_nonzero_renderer import projection
 def actual():
     row, context, result, model, view = capture_model(6,7)
     verify_completed_ancestry(row,context,result)
-    with patch.object(projection,'project_concise_nonzero_chain',side_effect=lambda lines,model:lines):
+    with patch.object(common_projection, 'project_owned_finite_order_chains', side_effect=lambda lines, model, owners: lines):
         old = render_model_backed_narrative_markdown(result,model).splitlines()
     return result,model,view,old
 

@@ -878,16 +878,10 @@ def render_model_backed_narrative_markdown(
         )
         from phase179_r29_common_direct_sum_renderer.projection import project_owned_cited_direct_sum
         lines = project_owned_cited_direct_sum(lines, model, quotient_order_owners, reference_owners)
+        from phase179_r18_common_finite_order_renderer.projection import project_owned_finite_order_chains
+        lines = project_owned_finite_order_chains(lines, model, quotient_order_owners)
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
         lines = format_complete_proof_sentences(lines, model)
-        from phase179_r18r2_concise_nonzero_renderer.projection import (
-            project_concise_nonzero_chain,
-        )
-        lines = project_concise_nonzero_chain(lines, model)
-        from phase179_r25_concise_full_order_renderer.projection import (
-            project_concise_full_order_chain,
-        )
-        lines = project_concise_full_order_chain(lines, model)
     return "\n".join(lines).rstrip() + "\n"

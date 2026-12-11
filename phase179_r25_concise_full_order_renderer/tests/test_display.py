@@ -1,5 +1,6 @@
 """Check actual R24 complete proof and exact common renderer projection."""
 from dataclasses import replace
+from phase179_r18_common_finite_order_renderer import projection as common_projection
 from unittest.mock import patch
 
 import pytest
@@ -19,7 +20,7 @@ def actual():
     row, context, result, model, view = capture_model(7, 7)
     counts = verify_n7_public(row, context, result)
     assert counts['root_ancestry_count'] == 11 and row['model_citation_count'] == 4
-    with patch.object(projection, 'project_concise_full_order_chain', side_effect=lambda lines, model: lines):
+    with patch.object(common_projection, 'project_owned_finite_order_chains', side_effect=lambda lines, model, owners: lines):
         old = render_model_backed_narrative_markdown(result, model).splitlines()
     return result, model, view, old
 
