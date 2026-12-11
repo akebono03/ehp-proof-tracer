@@ -4,7 +4,7 @@ from math import gcd
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
-from phase177_r17r6r1_suspension_composition_display.projection import composition_branch_evidence
+from phase177_r17r6r1_suspension_composition_display.projection import composition_branch_evidence, match_composition_branch
 from phase178_r17_finite_cyclic_quotient_isolated.rule import RULE_NAME, finite_cyclic_quotient_inputs
 from proof import ProofRule, ProofStep
 
@@ -262,6 +262,27 @@ def project_composite_suspension_indices(lines, model, order, *, suppressed, pro
     return hidden
 
 
+def owned_body_interval(lines, boundary, choices, *, unordered_prefix=0, adjacent_prefix=None):
+    """Bind unique body lines and check order and the required blank-only gaps."""
+    positions = []
+    for allowed in choices:
+        hits = [j for j in range(boundary + 1, len(lines)) if lines[j] in allowed]
+        if len(hits) != 1:
+            return None
+        positions.append(hits[0])
+    ordered = sorted(positions[:unordered_prefix]) + positions[unordered_prefix:]
+    prefix = ordered[:adjacent_prefix]
+    if not prefix or ordered != sorted(set(positions)) or any(lines[j].strip() for j in range(prefix[0], prefix[-1]) if j not in prefix):
+        return None
+    return tuple(positions)
+
+
+def delete_owned_body_lines(output, positions):
+    """Edit already checked positions in reverse, with one optional empty separator."""
+    for pos in sorted(positions, reverse=True):
+        del output[pos:pos + 1 + (pos + 1 < len(output) and not output[pos + 1])]
+
+
 def composition_display_plan(lines, model, index, protected=frozenset()):
     """Plan removal of exclusive factor sentences, independently of the consumer's rule."""
     context = graph_context(lines, model)
@@ -272,23 +293,13 @@ def composition_display_plan(lines, model, index, protected=frozenset()):
         return None
     branch, _, old, body, replacement = evidence
     scope, _, boundary = context
-    # The normal renderer cites a unique source ancestor; preserve all refs
-    # if several independently cited factor branches were proved.
-    options = {body, replacement}
-    positions = [j for j in range(boundary + 1, len(lines)) if lines[j] in options]
-    if len(positions) != 1:
-        return None
-    pos, = positions
-    factors = [unique_body_line(lines, boundary, text) for text in old]
-    if any(j is None for j in factors):
-        return None
-    if len(set(factors)) != len(factors) or max(factors) >= pos:
-        return None
-    if any(lines[j].strip() for j in range(min(factors), pos) if j not in factors):
+    positions = owned_body_interval(lines, boundary, (*((text,) for text in old), {body, replacement}),
+                                    unordered_prefix=len(old))
+    if positions is None:
         return None
     if not _composition_display_unique_owner(model, scope, branch, old, body):
         return None
-    return tuple(factors), pos, replacement
+    return positions[:-1], positions[-1], replacement
 
 
 def project_composite_suspension_lines(lines, model, protected=frozenset()):
@@ -304,10 +315,7 @@ def project_composite_suspension_lines(lines, model, protected=frozenset()):
             continue
         factors, pos, replacement = plan
         output[pos] = replacement
-        for j in sorted(factors, reverse=True):
-            del output[j]
-            if j < len(output) and not output[j]:
-                del output[j]
+        delete_owned_body_lines(output, factors)
     return output
 
 
@@ -393,24 +401,16 @@ def project_finite_quotient_order(lines, model, protected=frozenset()):
         refs = sorted({n for j in ancestry if model.steps[j].rule is ProofRule.GIVEN
                        for n in model.step_citation_numbers[j]})
         options = _quotient_image_options(text, refs)
-        hits = [j for j in range(boundary + 1, len(output)) if output[j] in options]
-        if len(hits) != 1:
-            continue
-        pos, = hits
         first, last = reason.split('. ', 1)
-        start = unique_body_line(output, boundary, first + '.')
-        end = unique_body_line(output, boundary, last)
-        if start is None or end is None or not pos < start < end:
+        positions = owned_body_interval(output, boundary, (options, (first + '.',), (last,)))
+        if positions is None:
             continue
-        if any(output[j].strip() for j in range(pos + 1, end) if j != start):
-            continue
+        pos, _, end = positions
         if any(j != image and typed_sentence(model.steps[j].conclusion, model.steps[j]) == text for j in scope):
             continue
         output.insert(end + 1, '')
         output.insert(end + 2, output[pos])
-        del output[pos]
-        if pos < len(output) and not output[pos]:
-            del output[pos]
+        delete_owned_body_lines(output, (pos,))
     return output
 
 def _typed_suspension_iso_evidence(model, index, protected, context):
@@ -502,12 +502,7 @@ def project_typed_suspension_iso_lines(lines, model, protected=frozenset()):
         if evidence is None:
             continue
         _, bare, reason = evidence
-        pos = unique_body_line(output, boundary, bare)
-        previous = unique_body_line(output, boundary, reason)
-        if (pos is None or previous is None or previous >= pos
-                or any(line.strip() for line in output[previous + 1:pos])):
-            continue
-        del output[pos]
-        if pos < len(output) and not output[pos]:
-            del output[pos]
+        positions = owned_body_interval(output, boundary, ((reason,), (bare,)))
+        if positions is not None:
+            delete_owned_body_lines(output, positions[1:])
     return output

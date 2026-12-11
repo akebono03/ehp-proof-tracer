@@ -165,9 +165,7 @@ def project_suspension_composition_display(lines, model, protected=frozenset()):
         return lines, {}
     boundary = lines.index('証明')
     context = scope, parents, boundary
-    def unique(text):
-        hits = [i for i in range(boundary+1,len(lines)) if lines[i] == text]
-        return hits[0] if len(hits) == 1 else None
+    from phase178_r17r3_common_renderer.projection import owned_body_interval, unique_body_line, delete_owned_body_lines
     candidates = []
     for q in sorted(scope):
         quotient = steps[q]
@@ -187,24 +185,16 @@ def project_suspension_composition_display(lines, model, protected=frozenset()):
             continue
         first, middle, last = [p if p.endswith('.') else p+'.' for p in pieces]
         new = ', '.join(f'[R{n}]' for n in refs)+'を用いて, '+middle.removeprefix('また, ')
-        positions = [unique(s) for s in (*old, first, middle, last)]
-        if any(i is None for i in positions) or positions != sorted(set(positions)) or unique(new) is not None:
+        positions = owned_body_interval(lines, boundary, tuple((s,) for s in (*old, first, middle, last)), adjacent_prefix=3)
+        if positions is None or unique_body_line(lines, boundary, new) is not None:
             continue
-        # All visible factor witnesses must have the exact expected lines.
-        # No intervening substantive sentence before the kernel is removed.
-        a,b,k,m,l = positions
-        if any(lines[j].strip() for j in range(a+1,k) if j != b):
-            continue
-        candidates.append((q, branch, refs, old, middle, new, (a,b), m))
+        candidates.append((q, branch, refs, old, middle, new, positions[:2], positions[3]))
     if len(candidates) != 1:
         return lines, {}
     q,branch,refs,old,middle,new,remove,replace_index = candidates[0]
     output = list(lines)
     output[replace_index] = new
-    for i in sorted(remove, reverse=True):
-        del output[i]
-        if i < len(output) and not output[i]:
-            del output[i]
+    delete_owned_body_lines(output, remove)
     return output, {'quotient_index':q, 'branch_indices':sorted(branch),
                     'citation_numbers':refs, 'removed_sentences':list(old),
                     'replacement':new, 'previous_sentence':middle}
