@@ -97,44 +97,82 @@ def direct_sum_lines(root, number):
             f'よって, ${final}$.']
 
 
-def project_cited_direct_sum(lines, model):
-    """Replace only the exact root sentence and its own reference formula.
-
-    Preserve the model, citation numbers, unrelated lines and pending proofs.
-    No proof step is created. Nonmatching or already projected text is unchanged.
-    """
+def _direct_sum_display_plan(model):
+    """Resolve a verified root and its exact citation once, before prose editing."""
     evidence = projection_inputs(model)
     if evidence is None:
-        return lines
+        return None
     root, numbers = evidence
     number = numbers[0]
     final, fallback = _group_proof_statement_latex(root.conclusion)
     if fallback is not None or final is None:
-        return lines
-    output = '\n'.join(lines).split('\n')
-    if output.count('証明') != 1 or output.count('□') != 1:
-        return lines
-    boundary, end = output.index('証明'), output.index('□')
-    root_line = f'[R{number}]を用いて, ${final}$.'
-    heading = f'**[R{number}] Proposition 4.4.**'
-    if output.count(root_line) != 1 or output.count(heading) != 1:
-        return lines
-    pos = output.index(root_line)
-    ref_start = output.index(heading)
-    if not ref_start < boundary < pos < end or any(output[pos+1:end]):
-        return lines
-    ref_end = next((i for i in range(ref_start+1,boundary)
-                    if output[i].startswith('**[R')), boundary)
-    refs = [i for i in range(ref_start+1,ref_end) if output[i] == GENERAL_LINE]
-    if len(refs) != 1:
-        return lines
+        return None
     try:
         block = direct_sum_lines(root, number)
     except (TypeError, ValueError, AttributeError, IndexError, KeyError):
-        return lines
+        return None
     if block is None:
+        return None
+    return (number, f'[R{number}]を用いて, ${final}$.',
+            f'**[R{number}] Proposition 4.4.**', block)
+
+
+def _apply_direct_sum_display(lines, plan, *, owned_positions=None):
+    """Apply the same exact-line contract to either certified owners or the legacy view."""
+    _, root_line, heading, block = plan
+    output = '\n'.join(lines).split('\n')
+    if (output.count('証明') != 1 or output.count('□') != 1
+            or output.count(root_line) != 1 or output.count(heading) != 1):
+        return lines
+    boundary, end = output.index('証明'), output.index('□')
+    if owned_positions is None:
+        pos, ref_start = output.index(root_line), output.index(heading)
+        ref_end = next((i for i in range(ref_start+1, boundary)
+                        if output[i].startswith('**[R')), boundary)
+    else:
+        pos, ref_start, ref_end = owned_positions
+        if not (0 <= ref_start < ref_end <= boundary < pos < end
+                and output[pos] == root_line and output[ref_start] == heading
+                and not any(s.startswith('**[R') for s in output[ref_start+1:ref_end])
+                and (ref_end == boundary or output[ref_end].startswith('**[R'))):
+            return lines
+    if not ref_start < boundary < pos < end or any(output[pos+1:end]):
+        return lines
+    refs = [i for i in range(ref_start+1, ref_end) if output[i] == GENERAL_LINE]
+    if len(refs) != 1:
         return lines
     output[pos:pos+1] = block
     r = refs[0]
     output[r:r+1] = [GENERAL_DOMAIN+'$,', '', '$'+GENERAL_MAP+'$.']
     return output
+
+
+def project_owned_cited_direct_sum(lines, model, owners, reference_owners):
+    """Use retained common-emission step/citation owners, not a search for a root line."""
+    plan = _direct_sum_display_plan(model)
+    if plan is None:
+        return lines
+    number, root_line, heading, _ = plan
+    owner = owners.get(model.root_index)
+    ref = reference_owners.get(number)
+    if owner is None or ref is None:
+        return lines
+    pos, text = owner
+    start, stop = ref
+    if not (0 <= start < stop <= pos < len(lines)
+            and lines[start] == heading and lines[pos] == text == root_line):
+        return lines
+    # Citation entries may contain embedded newlines. Convert only the actual
+    # recorded positions to physical line offsets, preserving the old layout.
+    def offset(index):
+        return sum(s.count('\n') + 1 for s in lines[:index])
+    return _apply_direct_sum_display(lines, plan,
+                                    owned_positions=(offset(pos), offset(start), offset(stop)))
+
+
+def project_cited_direct_sum(lines, model):
+    """Historical exact-line API; production uses certified emission owners."""
+    plan = _direct_sum_display_plan(model)
+    if plan is None:
+        return lines
+    return _apply_direct_sum_display(lines, plan)

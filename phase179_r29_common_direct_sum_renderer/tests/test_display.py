@@ -22,7 +22,7 @@ def capture(n,k):
 
 
 def baseline(result, model):
-    with patch.object(projection,'project_cited_direct_sum',side_effect=lambda lines,model:lines):
+    with patch.object(projection,'project_owned_cited_direct_sum',side_effect=lambda lines,*args:lines):
         return render_model_backed_narrative_markdown(result,model)
 
 
@@ -49,6 +49,7 @@ def verify_display(row,context,result,model,view):
     steps,citations,numbers=model.steps,citation_identity(model),model.step_citation_numbers
     output=render_model_backed_narrative_markdown(result,model)
     assert output==expected
+    assert projection.project_cited_direct_sum(old.splitlines(),model)==output.splitlines()
     assert output.rstrip().endswith('□')
     assert projection.project_cited_direct_sum(output.splitlines(),model)==output.splitlines()
     reference,body=proof_regions(view)
