@@ -201,6 +201,10 @@ def render_model_backed_narrative_markdown(
 
     from phase168_r3_37c_reference_projection import project_reference_locator
 
+    from phase176_r3r56_cited_source_display_isolated.projection import (
+        plan_source_citation_emissions, source_reference_clauses, project_source_bound_sentence,
+    )
+    source_references, source_body = plan_source_citation_emissions(model) if not incomplete else ((), {})
     reference_owners = {}
     for citation in model.citations:
         reference_start = len(lines)
@@ -211,6 +215,8 @@ def render_model_backed_narrative_markdown(
             lines.extend((sentence, ""))
         if scoped and not citation.statement_bodies:
             lines.extend(("（引用内容の数式表示は未対応。詳細な証明記録を参照。）", ""))
+        for clause in source_reference_clauses(citation, locator, lines[reference_start:], source_references):
+            lines.extend((clause, ""))
         reference_owners[citation.number] = (reference_start, len(lines))
     if incomplete:
         if not model.citations:
@@ -823,7 +829,8 @@ def render_model_backed_narrative_markdown(
                 if sentence != original or prefix or reason:
                     raise ValueError("planned composition citation has a different body owner")
                 sentence = replacement
-            lines.extend((prefix + (reason or "") + sentence, ""))
+            emitted = project_source_bound_sentence(index, prefix + (reason or "") + sentence, source_body)
+            lines.extend((emitted, ""))
         if (group_complete and len(lines) == cited_equality_start + 2
                 and lines[-1] == ""):
             from phase177_r17r5_duplicate_cited_equality.projection import (
@@ -885,5 +892,5 @@ def render_model_backed_narrative_markdown(
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
-        lines = format_complete_proof_sentences(lines, model, cited_bindings_projected=True)
+        lines = format_complete_proof_sentences(lines, model, cited_bindings_projected=True, source_citations_emitted=True)
     return "\n".join(lines).rstrip() + "\n"

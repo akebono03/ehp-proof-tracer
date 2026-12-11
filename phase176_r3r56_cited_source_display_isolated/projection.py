@@ -82,32 +82,30 @@ def unique_rendered_relation(model, scope, index):
     return latex if matches == [index] else None
 
 
-def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
-    """No proof search, new premises or citation numbers; incomplete views unchanged."""
+def _source_citation_edits(model, *, allow_equal):
+    """Plan existing typed source clauses and body tags without inspecting prose."""
     if (not isinstance(model, ProofNarrativeModel) or model.status is not ProofSearchStatus.COMPLETE
             or model.open_goals or model.root_index is None
             or len(model.steps) != len(model.step_citation_numbers)):
-        return markdown
-    lines = markdown.splitlines()
-    if lines.count('証明') != 1:
-        return markdown
+        return (), {}
     try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
+        scope = root_ancestor_step_indices(model.steps, model.root_index, allow_equal=allow_equal)
     except ValueError:
-        return markdown
+        return (), {}
     indices = {id(s): i for i, s in enumerate(model.steps)}
     if len(indices) != len(model.steps):
-        return markdown
+        return (), {}
+    references, body = [], {}
     for i in sorted(scope):
         step = model.steps[i]
         zero = source_citation(model, scope, i, TodaLemma57ExplicitNuPrimeZero(),
                                ZERO_ASSERTION, ZERO_REFERENCE, 'Lemma 5.7')
         if zero is not None:
-            insert_reference_clause(lines, zero, '$' + PARTICULAR_CLAUSE + '$.')
+            references.append((zero, '$' + PARTICULAR_CLAUSE + '$.'))
         quad = source_citation(model, scope, i, Toda55UniversalQuadrupleStatement(),
                                QUAD_ASSERTION, QUAD_REFERENCE, '(5.5)')
         if quad is not None:
-            insert_reference_clause(lines, quad, r'$n\ge 5$ に対し, $4\nu_n=\eta_n^3$.')
+            references.append((quad, r'$n\ge 5$ に対し, $4\nu_n=\eta_n^3$.'))
         if step.rule is not ProofRule.INFERENCE or step.inference_rule is None:
             continue
         parents = step.premises
@@ -118,7 +116,7 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
                 latex = unique_rendered_relation(model, scope, i)
                 if latex is not None:
                     sentence = f'${latex}$.'
-                    tag_exact_sentence(lines, sentence, f'[R{prop.number}]より, ' + sentence)
+                    body[i] = (sentence, f'[R{prop.number}]より, ' + sentence)
         if len(parents) != 3:
             continue
         inputs = quadruple_inputs(step.conclusion)
@@ -143,8 +141,49 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
         latex = unique_rendered_relation(model, scope, i)
         if latex is not None:
             sentence = f'${latex}$.'
-            tag_exact_sentence(lines, f'[R{quad.number}]を用いて, ' + sentence,
-                               f'[R{definition.number}], [R{quad.number}]を用いて, ' + sentence)
+            body[i] = (f'[R{quad.number}]を用いて, ' + sentence,
+                       f'[R{definition.number}], [R{quad.number}]を用いて, ' + sentence)
+    return tuple(references), body
+
+
+def plan_source_citation_emissions(model):
+    """Return source clauses and exact sentence replacements owned by recorded steps."""
+    if (not isinstance(model, ProofNarrativeModel)
+            or any(type(c.number) is not int or c.number < 1 for c in model.citations)
+            or len({c.number for c in model.citations}) != len(model.citations)):
+        return (), {}
+    return _source_citation_edits(model, allow_equal=False)
+
+
+def source_reference_clauses(citation, locator, existing_lines, edits):
+    """Return only absent clauses belonging to this actual citation object."""
+    if not edits or locator != citation.reference.locator:
+        return ()
+    visible = set('\n'.join(existing_lines).splitlines())
+    additions = []
+    for owner, clause in edits:
+        if owner is citation and clause not in visible:
+            additions.append(clause)
+            visible.add(clause)
+    return tuple(additions)
+
+
+def project_source_bound_sentence(index, sentence, edits):
+    """Apply only a planned replacement to the actual emitting ProofStep."""
+    pair = edits.get(index)
+    return pair[1] if pair is not None and sentence == pair[0] else sentence
+
+
+def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
+    """Historical exact-line API; use the same typed source plan as emission."""
+    lines = markdown.splitlines()
+    if lines.count('証明') != 1:
+        return markdown
+    references, body = _source_citation_edits(model, allow_equal=True)
+    for citation, clause in references:
+        insert_reference_clause(lines, citation, clause)
+    for old, new in body.values():
+        tag_exact_sentence(lines, old, new)
     if lines == markdown.splitlines():
         return markdown
     return '\n'.join(lines) + ('\n' if markdown.endswith('\n') else '')

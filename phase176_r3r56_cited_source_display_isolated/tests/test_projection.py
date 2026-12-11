@@ -52,3 +52,61 @@ def test_partial_and_unrooted_model_remain_unchanged():
     for status in (ProofSearchStatus.COMPLETE, ProofSearchStatus.PARTIAL):
         model = ProofNarrativeModel((), (), (), None, status=status)
         assert project_cited_sources(markdown, model) == markdown
+
+
+def test_source_emission_helpers_are_owner_bound():
+    from phase176_r3r56_cited_source_display_isolated import projection
+
+    citation = SimpleNamespace(number=2, reference=SimpleNamespace(locator='Lemma 5.7'))
+    other = SimpleNamespace(number=2, reference=SimpleNamespace(locator='Lemma 5.7'))
+    edits = ((citation, '$a=0$.'), (citation, '$a=0$.'))
+    assert projection.source_reference_clauses(citation, 'Lemma 5.7', ['$b=c$.'], edits) == ('$a=0$.',)
+    assert projection.source_reference_clauses(other, 'Lemma 5.7', [], edits) == ()
+    assert projection.source_reference_clauses(citation, 'Other', [], edits) == ()
+    assert projection.source_reference_clauses(citation, 'Lemma 5.7', ['$a=0$.'], edits) == ()
+    body = {3: ('$a=0$.', '[R2]より, $a=0$.')}
+    assert projection.project_source_bound_sentence(3, '$a=0$.', body) == '[R2]より, $a=0$.'
+    assert projection.project_source_bound_sentence(2, '$a=0$.', body) == '$a=0$.'
+    assert projection.project_source_bound_sentence(3, '$b=0$.', body) == '$b=0$.'
+
+
+def test_source_emission_on_actual_verified_model():
+    from dataclasses import replace
+    from unittest.mock import patch
+    import phase168_r3_5_model_renderer as renderer
+    from phase176_r3r56_cited_source_display_isolated import projection
+    from web_group_proof import build_standard_web_group_proof_view
+
+    original = renderer.render_model_backed_narrative_markdown
+    captured = []
+
+    def record(result, model):
+        markdown = original(result, model)
+        captured.append((result, model, markdown))
+        return markdown
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Historical source projection reached production')
+
+    with patch.object(renderer, 'render_model_backed_narrative_markdown', record), patch.object(
+            projection, 'project_cited_sources', forbidden):
+        view = build_standard_web_group_proof_view(n=3, k=5, require_catalog_match=True)
+    assert view.key == 'generic-complete-proof' and len(captured) == 1
+    result, model, markdown = captured[0]
+    steps, citations, numbers = model.steps, model.citations, model.step_citation_numbers
+    references, body = projection.plan_source_citation_emissions(model)
+    assert references or body
+    assert all(any(owner is citation for citation in model.citations) for owner, _ in references)
+    assert all(type(i) is int and 0 <= i < len(model.steps) and old != new
+               for i, (old, new) in body.items())
+    with patch.object(projection, 'project_cited_sources', forbidden):
+        assert original(result, model) == markdown
+        with patch.object(projection, 'plan_source_citation_emissions', return_value=((), {})):
+            assert original(result, model) != markdown
+    assert model.steps is steps and model.citations is citations and model.step_citation_numbers is numbers
+    assert projection.plan_source_citation_emissions(replace(model, status=ProofSearchStatus.PARTIAL)) == ((), {})
+    assert projection.plan_source_citation_emissions(replace(model, root_index=None)) == ((), {})
+    missing = replace(model, citations=tuple(replace(c, assertion_ids=()) for c in citations))
+    assert projection.plan_source_citation_emissions(missing) == ((), {})
+    duplicate = replace(model, citations=citations + (citations[0],))
+    assert projection.plan_source_citation_emissions(duplicate) == ((), {})

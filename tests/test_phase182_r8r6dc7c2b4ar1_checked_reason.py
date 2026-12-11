@@ -179,6 +179,7 @@ def test_completed_routes_share_guarded_postprocessing_sites(monkeypatch):
     monkeypatch.setattr(cited, 'project_cited_index_two_locator', forbidden)
     monkeypatch.setattr(cited, 'project_cited_premise_bindings', forbidden)
     monkeypatch.setattr(cited, 'project_owned_cited_index_two_locator', forbidden)
+    monkeypatch.setattr(cited, 'project_cited_sources', forbidden)
     group = build_standard_web_group_proof_view(n=3, k=3)
     assert group.key == 'generic-complete-proof' and group.rendered_lines
     group_calls = tuple(calls)
