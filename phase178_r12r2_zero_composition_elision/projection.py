@@ -104,6 +104,12 @@ def _reference_block(lines, boundary, number):
     return start, end
 
 
+def reference_clause_covered(lines, block, clauses, *, guaranteed_header=None):
+    """Accept an actual clause or an explicitly supplied insertion guarantee."""
+    return block is not None and (bool((set(clauses) - {None}).intersection(lines[block[0]+1:block[1]]))
+                                  or (guaranteed_header is not None and lines[block[0]] == guaranteed_header))
+
+
 def project_typed_zero_elision_indices(lines, model, order, *, suppressed, protected, specialization_evidence):
     """Plan omission before body emission, using only checked typed display evidence.
 
@@ -125,7 +131,7 @@ def project_typed_zero_elision_indices(lines, model, order, *, suppressed, prote
     context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return frozenset()
-    scope, parents, boundary, users, citations, refs = context
+    scope, parents, boundary, users, _, refs = context
     steps, numbers = model.steps, model.step_citation_numbers
     blocked = set(protected) | set(model.hypothesis_indices) | {model.root_index}
     order = tuple(order)
@@ -148,7 +154,6 @@ def project_typed_zero_elision_indices(lines, model, order, *, suppressed, prote
                 or not replayed(steps[base])):
             return frozenset()
         n, = refs[later]
-        cite = citations[n]
         # A concrete citation must be visible and must own all of the actual
         # GIVEN ancestors. This is independent of the rendered source tag.
         block = _reference_block(lines, boundary, n)
@@ -191,16 +196,9 @@ def project_typed_zero_elision_indices(lines, model, order, *, suppressed, prote
         if (evidence is not None and canonical.count(canonical[base]) == 1
                 and all(j == base or old[j] != canonical[base] for j in range(len(steps)))):
             reference, formula, explicit_clause = evidence
-            start, end = block
-            clauses = {formula, explicit_clause} - {None}
-            # The explicit registered clause is an existing reference plan:
-            # project_cited_sources inserts it into this exact header even
-            # when the body contains no base sentence. Never infer a clause
-            # from the locator alone. The audit checks the final actual block.
-            existing_clause = bool(clauses.intersection(lines[start + 1:end]))
-            guaranteed_clause = (explicit_clause is not None
-                                 and lines[start] == f'**[R{reference.number}] {reference.reference.locator}.**')
-            if existing_clause or guaranteed_clause:
+            # Only the registered explicit clause permits a pending insertion.
+            header = f'**[R{reference.number}] {reference.reference.locator}.**' if explicit_clause is not None else None
+            if reference_clause_covered(lines, block, (formula, explicit_clause), guaranteed_header=header):
                 hidden.add(base)
         return frozenset(hidden)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
@@ -262,11 +260,9 @@ def project_zero_composition_elision(before, lines, model, protected=frozenset()
     if evidence is not None:
         cite, formula, explicit_clause = evidence
         block = _reference_block(lines, boundary, cite.number)
-        if block is not None:
-            start, end = block
+        if reference_clause_covered(lines, block, (formula, explicit_clause)):
             hits = [j for j in range(boundary + 1, ep) if before[j] == tag + formula and lines[j] == tag + formula]
-            ref_formulas = {formula, explicit_clause} - {None}
-            if len(hits) == 1 and ref_formulas.intersection(lines[start + 1:end]):
+            if len(hits) == 1:
                 bp, = hits
                 if (positions.count(bp) == int(positions[base] == bp) and owned(base) in (None, bp)
                         and all(j == base or canonical(j) != formula for j in scope)):

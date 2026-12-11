@@ -4,7 +4,7 @@ from phase175_r3r9_lemma57_explicit_public import rule as lemma_rule, source as 
 from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME as TRANSPORT, right_zero_transport_inputs
 from phase176_r3r56_cited_source_display_isolated.projection import source_citation
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
-from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs, _reference_block
+from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs, _reference_block, reference_clause_covered
 from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line, prepare_projection_order, has_checked_emission_reason
 from phase179_r5_zero_domain_image_isolated.rule import RULE_NAME as ZERO_DOMAIN, zero_domain_inputs
 from proof import ProofRule
@@ -130,11 +130,10 @@ def _right_zero_hidden(chain, lines, boundary, step, evidence, *, planned_number
     if evidence is not None:
         cite, clause = evidence
         block = _reference_block(lines, boundary, cite.number)
-        if block is not None and (planned_number is None or cite.number == planned_number):
-            start, end = block
-            if (clause in lines[start+1:end] or zero_generator_sentence(step) in lines[start+1:end]
-                    or (planned_number is not None and lines[start] == f'**[R{cite.number}] {cite.reference.locator}.**')):
-                return chain[:-1]
+        header = f'**[R{cite.number}] {cite.reference.locator}.**' if planned_number is not None else None
+        if (block is not None and (planned_number is None or cite.number == planned_number)
+                and reference_clause_covered(lines, block, (clause, zero_generator_sentence(step)), guaranteed_header=header)):
+            return chain[:-1]
     return chain[1:-1]
 
 
