@@ -880,8 +880,10 @@ def render_model_backed_narrative_markdown(
         lines = project_owned_cited_direct_sum(lines, model, quotient_order_owners, reference_owners)
         from phase179_r18_common_finite_order_renderer.projection import project_owned_finite_order_chains
         lines = project_owned_finite_order_chains(lines, model, quotient_order_owners)
+        from phase176_r3r56_cited_source_display_isolated.projection import project_owned_cited_index_two_locator
+        lines = project_owned_cited_index_two_locator(lines, model, quotient_order_owners)
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
-        lines = format_complete_proof_sentences(lines, model)
+        lines = format_complete_proof_sentences(lines, model, index_two_projected=True)
     return "\n".join(lines).rstrip() + "\n"

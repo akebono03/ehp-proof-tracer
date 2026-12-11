@@ -54,7 +54,7 @@ def canonical():
 def test_canonical_public_replaces_only_locator(canonical):
     result, model, old, new, citation, j = canonical
     steps, citations, numbers = model.steps, model.citations, model.step_citation_numbers
-    with patch.object(projection, 'project_cited_index_two_locator', side_effect=lambda lines, model: lines):
+    with patch.object(projection, 'project_owned_cited_index_two_locator', side_effect=lambda lines, model, owners: lines):
         before = render_model_backed_narrative_markdown(result, model)
     after = render_model_backed_narrative_markdown(result, model)
     ref, body = before.split('\n証明\n',1)
@@ -93,3 +93,30 @@ def test_reference_duplicate_wrong_tag_and_idempotence(canonical):
     wrong_tag = next(c.number for c in model.citations if c.number != citation.number)
     unrelated = [old, '', '証明', '', f'[R{wrong_tag}]より, ' + old, '', '□']
     assert projection.project_cited_index_two_locator(unrelated, model) == unrelated
+
+
+def test_owned_locator_requires_actual_body_owner(canonical):
+    _, model, old, new, citation, j = canonical
+    index, = [i for i, step in enumerate(model.steps)
+              if type(step.conclusion) is Toda48IndexTwoDoubleSuspensionStatement]
+    for text in (old, f'[R{citation.number}]より, ' + old,
+                 f'[R{citation.number}]を用いて, ' + old):
+        lines = [old, '', '証明', '', text, '', '□']
+        owners = {index: (4, text)}
+        expected = [old, '', '証明', '', new, '', '□']
+        assert projection.project_owned_cited_index_two_locator(lines, model, owners) == expected
+        assert projection.project_cited_index_two_locator(lines, model) == expected
+        assert lines[4] == text and owners == {index: (4, text)}
+        for invalid in (None, {}, {index: (0, old)}, {index: (4, 'wrong')},
+                        {index: (5, text)}, {index: (True, text)}):
+            assert projection.project_owned_cited_index_two_locator(lines, model, invalid) == lines
+        duplicate = lines[:-1] + [text, '', '□']
+        assert projection.project_owned_cited_index_two_locator(duplicate, model, owners) == duplicate
+        assert projection.project_owned_cited_index_two_locator(expected, model, owners) == expected
+        assert projection.project_owned_cited_index_two_locator(
+            lines, replace(model, status=ProofSearchStatus.PARTIAL), owners) == lines
+        assert projection.project_owned_cited_index_two_locator(
+            lines, replace(model, root_index=None), owners) == lines
+        missing = tuple(() if i == j else ns for i, ns in enumerate(model.step_citation_numbers))
+        assert projection.project_owned_cited_index_two_locator(
+            lines, replace(model, step_citation_numbers=missing), owners) == lines

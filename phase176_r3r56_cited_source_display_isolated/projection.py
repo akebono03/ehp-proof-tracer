@@ -150,7 +150,7 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
     return '\n'.join(lines) + ('\n' if markdown.endswith('\n') else '')
 
 
-def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
+def _project_index_two_locator(lines: list[str], model, owners=None) -> list[str]:
     """Replace a direct (4.8) label only with its verified GIVEN's citation."""
     from phase174_r3_r5_finite_cyclic_extension.rule import (
         Toda48IndexTwoDoubleSuspensionStatement, Toda48UniversalConditionalStatement,
@@ -166,7 +166,7 @@ def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
             or len(model.steps) != len(model.step_citation_numbers)):
         return lines
     try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
+        scope = root_ancestor_step_indices(model.steps, model.root_index, allow_equal=owners is None)
     except ValueError:
         return lines
     indices = {id(step): i for i, step in enumerate(model.steps)}
@@ -222,11 +222,34 @@ def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
             continue
         tag = f'[R{citation.number}]'
         anchors = (old, tag + 'より, ' + old, tag + 'を用いて, ' + old)
-        hits = [k for k in range(boundary + 1, len(output)) if output[k] in anchors]
-        if len(hits) != 1:
-            continue
-        output[hits[0]] = tag + old[len('Toda (4.8)'):]
+        if owners is None:
+            hits = [k for k in range(boundary + 1, len(output)) if output[k] in anchors]
+            if len(hits) != 1:
+                continue
+            pos = hits[0]
+        else:
+            owner = owners.get(i)
+            if not isinstance(owner, tuple) or len(owner) != 2:
+                continue
+            pos, text = owner
+            if (type(pos) is not int or not boundary < pos < len(output)
+                    or output[pos] != text or text not in anchors
+                    or sum(row in anchors for row in output[boundary+1:]) != 1):
+                continue
+        output[pos] = tag + old[len('Toda (4.8)'):]
     return output
+
+
+def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
+    """Historical exact-line API, retaining the original checked contract."""
+    return _project_index_two_locator(lines, model)
+
+
+def project_owned_cited_index_two_locator(lines: list[str], model, owners) -> list[str]:
+    """Use the actual retained body owner; never locate the replacement by text."""
+    if owners is None:
+        return lines
+    return _project_index_two_locator(lines, model, owners=owners)
 
 
 def project_cited_premise_bindings(lines: list[str], model) -> list[str]:

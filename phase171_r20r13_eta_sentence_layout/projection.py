@@ -286,7 +286,7 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     return lines
 
 
-def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
+def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False) -> list[str]:
     """Format completed prose; single-root graph transformations retain their contracts."""
     from phase165_r52_partial_proof import ProofSearchStatus
 
@@ -339,5 +339,6 @@ def format_complete_proof_sentences(lines: list[str], model) -> list[str]:
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_index_two_locator, project_cited_premise_bindings,
     )
-    result = project_cited_index_two_locator(result, model)
+    if not index_two_projected:
+        result = project_cited_index_two_locator(result, model)
     return project_cited_premise_bindings(result, model)
