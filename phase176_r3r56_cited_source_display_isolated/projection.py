@@ -8,10 +8,6 @@ from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, root_ancest
 from phase171_r2h_prop22_cited_hopf.source import (
     ASSERTION_ID as PROP_ASSERTION, REFERENCE_ID as PROP_REFERENCE, TodaProp22RightFormula,
 )
-from phase175_r3r9_lemma57_explicit_public.source import (
-    ASSERTION_ID as ZERO_ASSERTION, REFERENCE_ID as ZERO_REFERENCE,
-    PARTICULAR_CLAUSE, TodaLemma57ExplicitNuPrimeZero,
-)
 from phase169_r10d2_general_family_definition.family_citation import (
     CitedStableFamilyDefinition, StableFamilyMemberDefinition,
 )
@@ -82,7 +78,7 @@ def unique_rendered_relation(model, scope, index):
     return latex if matches == [index] else None
 
 
-def _source_citation_edits(model, *, allow_equal):
+def _source_citation_edits(model, *, allow_equal, include_hopf_reference_bodies=False):
     """Plan existing typed source clauses and body tags without inspecting prose."""
     if (not isinstance(model, ProofNarrativeModel) or model.status is not ProofSearchStatus.COMPLETE
             or model.open_goals or model.root_index is None
@@ -95,13 +91,13 @@ def _source_citation_edits(model, *, allow_equal):
     indices = {id(s): i for i, s in enumerate(model.steps)}
     if len(indices) != len(model.steps):
         return (), {}
-    references, body = [], {}
+    from phase175_r3r11_cited_hopf_narrative.projection import _reference_body_edits
+    references = list(_reference_body_edits(
+        model, scope, merged_zero=True, right_formula=include_hopf_reference_bodies,
+    ))
+    body = {}
     for i in sorted(scope):
         step = model.steps[i]
-        zero = source_citation(model, scope, i, TodaLemma57ExplicitNuPrimeZero(),
-                               ZERO_ASSERTION, ZERO_REFERENCE, 'Lemma 5.7')
-        if zero is not None:
-            references.append((zero, '$' + PARTICULAR_CLAUSE + '$.'))
         quad = source_citation(model, scope, i, Toda55UniversalQuadrupleStatement(),
                                QUAD_ASSERTION, QUAD_REFERENCE, '(5.5)')
         if quad is not None:
@@ -152,7 +148,7 @@ def plan_source_citation_emissions(model):
             or any(type(c.number) is not int or c.number < 1 for c in model.citations)
             or len({c.number for c in model.citations}) != len(model.citations)):
         return (), {}
-    return _source_citation_edits(model, allow_equal=False)
+    return _source_citation_edits(model, allow_equal=False, include_hopf_reference_bodies=True)
 
 
 def source_reference_clauses(citation, locator, existing_lines, edits):

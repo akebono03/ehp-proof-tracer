@@ -107,6 +107,11 @@ def test_source_emission_on_actual_verified_model():
     assert projection.plan_source_citation_emissions(replace(model, status=ProofSearchStatus.PARTIAL)) == ((), {})
     assert projection.plan_source_citation_emissions(replace(model, root_index=None)) == ((), {})
     missing = replace(model, citations=tuple(replace(c, assertion_ids=()) for c in citations))
-    assert projection.plan_source_citation_emissions(missing) == ((), {})
+    missing_references, missing_body = projection.plan_source_citation_emissions(missing)
+    assert missing_body == {}
+    # The old source/Hopf path allowed the exact attached Proposition 2.2
+    # source rule as evidence; this is now part of the common plan.
+    assert all(owner.reference.locator == 'Proposition 2.2'
+               for owner, _ in missing_references)
     duplicate = replace(model, citations=citations + (citations[0],))
     assert projection.plan_source_citation_emissions(duplicate) == ((), {})

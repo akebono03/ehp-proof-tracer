@@ -304,7 +304,9 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
     combined = project_verified_general_narrative(
         combine_adjacent_verified_eta_sentences(project_cited_double_image(lines, model), model), model,
     )
-    cited = project_verified_source_and_hopf_summary(combined, model)
+    cited = project_verified_source_and_hopf_summary(
+        combined, model, reference_bodies_emitted=source_citations_emitted,
+    )
     formatted = split_completed_proof_sentences(cited)
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_sources,
