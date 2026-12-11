@@ -4,7 +4,7 @@ from phase175_r3r9_lemma57_explicit_public import rule as lemma_rule, source as 
 from phase176_r3r10_right_zero_transport_isolated.rule import RULE_NAME as TRANSPORT, right_zero_transport_inputs
 from phase176_r3r56_cited_source_display_isolated.projection import source_citation
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
-from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs, _reference_block
+from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs, _reference_block, reference_clause_covered
 from phase178_r17r3_common_renderer.projection import graph_context, unique_body_line, prepare_projection_order, has_checked_emission_reason
 from phase179_r5_zero_domain_image_isolated.rule import RULE_NAME as ZERO_DOMAIN, zero_domain_inputs
 from proof import ProofRule
@@ -120,6 +120,23 @@ def _cited_base_evidence(model, context, blocked, index):
     return cite, '$' + lemma_source.PARTICULAR_CLAUSE + '$.'
 
 
+def _unique_zero_forms(forms, index, sentences):
+    """Check that all requested spellings belong exclusively to this step."""
+    return sentences <= forms[index] and not any(j != index and sentences & other for j, other in enumerate(forms))
+
+
+def _right_zero_hidden(chain, lines, boundary, step, evidence, *, planned_number=None):
+    """Keep the base unless its actual clause is visible or its insertion is guaranteed."""
+    if evidence is not None:
+        cite, clause = evidence
+        block = _reference_block(lines, boundary, cite.number)
+        header = f'**[R{cite.number}] {cite.reference.locator}.**' if planned_number is not None else None
+        if (block is not None and (planned_number is None or cite.number == planned_number)
+                and reference_clause_covered(lines, block, (clause, zero_generator_sentence(step)), guaranteed_header=header)):
+            return chain[:-1]
+    return chain[1:-1]
+
+
 def project_typed_zero_inference_elision_indices(lines, model, order, *, suppressed,
                                                 protected, specialization_evidence, body_by_step):
     """Omit typed witnesses before emission; reuse the verified graph and citation policies.
@@ -153,9 +170,7 @@ def project_typed_zero_inference_elision_indices(lines, model, order, *, suppres
         forms = tuple(_bare_forms(step) for step in steps)
 
         def ordinary(i, sentence, expected_refs, *, zero=False, explicit=False):
-            if i not in visible or not sentence or sentence not in forms[i]:
-                return False
-            if any(j != i and forms[i].intersection(other) for j, other in enumerate(forms)):
+            if i not in visible or sentence not in forms[i] or not _unique_zero_forms(forms, i, forms[i]):
                 return False
             step = steps[i]
             old = typed_sentence(step.conclusion, step)
@@ -217,16 +232,8 @@ def project_typed_zero_inference_elision_indices(lines, model, order, *, suppres
             if not all(ordinary(i, zero_generator_sentence(steps[i]), ns, zero=True,
                                 explicit=i == chain[0] and evidence is not None) for i in chain):
                 continue
-            omit = chain[1:-1]
-            if evidence is not None:
-                cite, clause = evidence
-                start, end = block
-                if (cite.number == ns[0] and (clause in lines[start+1:end]
-                        or zero_generator_sentence(steps[chain[0]]) in lines[start+1:end]
-                        or lines[start] == f'**[R{cite.number}] {cite.reference.locator}.**')):
-                    # The existing registered source projection inserts this exact clause.
-                    omit = chain[:-1]
-            hidden.update(omit)
+            hidden.update(_right_zero_hidden(chain, lines, boundary, steps[chain[0]],
+                                             evidence, planned_number=ns[0]))
             reserved.update(chain)
         return frozenset(hidden)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
@@ -252,7 +259,7 @@ def project_cited_composite_zero(lines, model, protected=frozenset()):
     forms = tuple(_bare_forms(step) for step in steps)
 
     def owned(i, sentence, bare):
-        if bare not in forms[i] or any(j != i and bare in values for j, values in enumerate(forms)):
+        if not _unique_zero_forms(forms, i, {bare}):
             return None
         pos = unique_body_line(lines, boundary, sentence)
         return pos if pos is not None and pos < end else None
@@ -345,9 +352,8 @@ def project_zero_domain_reason(model, index, sentence, prefix, reason, context,
                 or 'よって, ' + sentence in lines[boundary + 1:]):
             return None
         forms = tuple(_zero_reason_forms(model, context, j) for j in range(len(model.steps)))
-        for owner, text in ((parent, previous), (index, tag + sentence)):
-            if text not in forms[owner] or any(j != owner and text in other for j, other in enumerate(forms)):
-                return None
+        if not all(_unique_zero_forms(forms, owner, {text}) for owner, text in ((parent, previous), (index, tag + sentence))):
+            return None
         return 'よって, '
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         return None
@@ -370,11 +376,7 @@ def project_zero_reason_lines(lines, model, protected=frozenset(), *, elide=True
     forms = [_zero_reason_forms(model, context, i) for i in range(len(steps))]
 
     def owned(i, sentence):
-        if not sentence or sentence not in forms[i]:
-            return None
-        if any(j != i and sentence in other for j, other in enumerate(forms)):
-            return None
-        return unique_body_line(lines, boundary, sentence)
+        return unique_body_line(lines, boundary, sentence) if _unique_zero_forms(forms, i, {sentence}) else None
 
     def tagged(i):
         ns = refs[i]
@@ -390,14 +392,8 @@ def project_zero_reason_lines(lines, model, protected=frozenset(), *, elide=True
             if any(line.strip() and j not in positions
                    for j, line in enumerate(lines[positions[0]:positions[-1] + 1], positions[0])):
                 continue
-            hidden = positions[1:-1]
             evidence = _cited_base_evidence(model, context, blocked, chain[0])
-            if evidence is not None:
-                cite, clause = evidence
-                block = _reference_block(lines, boundary, cite.number)
-                if block is not None and any(line in {zero_generator_sentence(steps[chain[0]]), clause}
-                                            for line in lines[block[0]+1:block[1]]):
-                    hidden = positions[:-1]
+            hidden = _right_zero_hidden(positions, lines, boundary, steps[chain[0]], evidence)
             if any(p in remove or p + 1 >= len(lines) or lines[p + 1] != '' for p in hidden):
                 continue
             remove.update(hidden)

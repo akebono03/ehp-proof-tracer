@@ -201,7 +201,9 @@ def render_model_backed_narrative_markdown(
 
     from phase168_r3_37c_reference_projection import project_reference_locator
 
+    reference_owners = {}
     for citation in model.citations:
+        reference_start = len(lines)
         locator = project_reference_locator(citation, model, completed=not incomplete)
         lines.append(f"**[R{citation.number}] {locator}.**")
         lines.append("")
@@ -209,6 +211,7 @@ def render_model_backed_narrative_markdown(
             lines.extend((sentence, ""))
         if scoped and not citation.statement_bodies:
             lines.extend(("（引用内容の数式表示は未対応。詳細な証明記録を参照。）", ""))
+        reference_owners[citation.number] = (reference_start, len(lines))
     if incomplete:
         if not model.citations:
             lines.extend(("参照情報を持つ ProofStep はありません。", ""))
@@ -873,6 +876,8 @@ def render_model_backed_narrative_markdown(
             lines, model, quotient_order_owners,
             protected=protected_indices | protected_equalities, suppressed=suppressed_body_indices,
         )
+        from phase179_r29_common_direct_sum_renderer.projection import project_owned_cited_direct_sum
+        lines = project_owned_cited_direct_sum(lines, model, quotient_order_owners, reference_owners)
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
@@ -885,8 +890,4 @@ def render_model_backed_narrative_markdown(
             project_concise_full_order_chain,
         )
         lines = project_concise_full_order_chain(lines, model)
-        from phase179_r29_common_direct_sum_renderer.projection import (
-            project_cited_direct_sum,
-        )
-        lines = project_cited_direct_sum(lines, model)
     return "\n".join(lines).rstrip() + "\n"

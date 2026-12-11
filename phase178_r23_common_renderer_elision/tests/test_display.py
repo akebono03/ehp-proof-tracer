@@ -78,8 +78,8 @@ def actual():
     composite, = [i for i,s in enumerate(model.steps) if s.inference_rule is not None and s.inference_rule.name == 'suspension preserves composition of separately proved maps']
     iso, = [i for i,s in enumerate(model.steps) if s.inference_rule is not None and s.inference_rule.name == ISO_RULE]
     generic, = [i for i,s in enumerate(model.steps) if s is model.steps[iso].premises[0]]
-    with patch.object(projection,'project_composite_suspension_lines',side_effect=lambda lines,*a:lines), \
-         patch.object(projection,'project_typed_suspension_iso_lines',side_effect=lambda lines,*a:lines):
+    with patch.object(projection,'project_composite_suspension_plan',return_value=(frozenset(), {})), \
+         patch.object(projection,'project_typed_suspension_iso_indices',return_value=frozenset()):
         baseline = render_model_backed_narrative_markdown(result,model).splitlines()
     return result,model,rendered,baseline,composite,iso,generic
 
