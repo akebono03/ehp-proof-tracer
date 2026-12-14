@@ -15,15 +15,48 @@ from phase174_r3_r7_r70_verified_narrative_projection.projection import (
 )
 
 
-def test_patch_updates_only_entire_formatter_and_is_idempotent() -> None:
+def test_patch_updates_only_entire_formatter_and_is_idempotent(tmp_path: Path) -> None:
+    import subprocess
+    from phase174_r3_r7_r70_verified_narrative_projection.install import (
+        REVIEWED_DEPENDENCIES, accepts_sha,
+    )
+
     root = Path(__file__).resolve().parents[2]
-    assert source_guard(root)
-    raw = (root / TARGET).read_bytes()
+    revision = "51636d12c259b20fe4135eb3c1d8f61e0f56cfeb"
+    historical_target = "77c7345f8d4c0c0c40c1059fad13de0e85e9910e"
+    for relative, expected in {**REVIEWED_DEPENDENCIES, TARGET: historical_target}.items():
+        raw = subprocess.check_output(
+            ["git", "-C", str(root), "show", f"{revision}:{relative}"]
+        )
+        assert git_blob_sha(raw) == expected, relative
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+    assert set(source_guard(tmp_path)) == set(REVIEWED_DEPENDENCIES)
+    raw = (tmp_path / TARGET).read_bytes()
     state, rewritten = replace_formatter(raw)
     assert state == "ALREADY_APPLIED"
     assert rewritten == raw
-    assert BEFORE.encode() not in rewritten
-    assert AFTER.encode() in rewritten.replace(b"\r\n", b"\n")
+    normalized = rewritten.replace(b"\r\n", b"\n")
+    assert BEFORE.encode() not in normalized
+    assert normalized.count(AFTER.encode()) == 1
+    eol = b"\r\n" if b"\r\n" in raw else b"\n"
+    before = raw.replace(
+        AFTER.encode().replace(b"\n", eol),
+        BEFORE.encode().replace(b"\n", eol), 1,
+    )
+    assert accepts_sha(before, REVIEWED_BLOB)
+    assert replace_formatter(before) == ("PATCH_REQUIRED", raw)
+    assert replace_formatter(raw) == ("ALREADY_APPLIED", raw)
+    with pytest.raises(RuntimeError, match="R70_POST_PATCH_SOURCE_MISMATCH"):
+        replace_formatter(raw + eol + b"# unknown edit" + eol)
+    dependency = next(iter(REVIEWED_DEPENDENCIES))
+    path = tmp_path / dependency
+    original = path.read_bytes()
+    dep_eol = b"\r\n" if b"\r\n" in original else b"\n"
+    path.write_bytes(original + dep_eol + b"# unknown edit" + dep_eol)
+    with pytest.raises(RuntimeError, match="R70_REVIEWED_DEPENDENCY_CHANGED"):
+        source_guard(tmp_path)
 
 
 def test_line_endings_source_guard_and_patch_idempotence(
