@@ -65,3 +65,50 @@ def test_wrong_typed_premise_is_not_accepted(verified):
     changed[indices[5]],changed[indices[6]] = lift,root
     invalid = replace(model,steps=tuple(changed))
     assert project_finite_cyclic_lift(markdown,invalid) == (markdown,{})
+
+
+def test_lift_uses_common_exact_graph_context(verified, monkeypatch):
+    from phase176_r3r58_finite_cyclic_lift_display_isolated import projection
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+
+    _, (_, model, markdown), _ = verified
+    expected = projection.project_finite_cyclic_lift(markdown, model)
+    seen = []
+
+    def observe(value):
+        seen.append(value)
+        return narrative_graph_context(value)
+
+    monkeypatch.setattr(projection, 'narrative_graph_context', observe)
+    assert projection.project_finite_cyclic_lift(markdown, model) == expected
+    assert len(seen) == 1 and seen[0] is model
+    monkeypatch.setattr(projection, 'narrative_graph_context', lambda value: None)
+    assert projection.project_finite_cyclic_lift(markdown, model) == (markdown, {})
+
+
+def test_equal_but_unrecorded_exactness_source_refuses(verified):
+    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+    from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
+    from proof import ProofRule
+
+    _, (_, model, markdown), _ = verified
+    steps, _, _, number = match_lift(model)
+    window, = steps[1].premises
+    window_index, = [i for i, s in enumerate(model.steps) if s is window]
+    ancestors = root_ancestor_step_indices(model.steps, window_index, allow_equal=False)
+    index, = [i for i in ancestors if model.steps[i].rule is ProofRule.GIVEN
+              and not model.steps[i].premises
+              and type(model.steps[i].conclusion) is TodaProp42GeneralExactnessStatement
+              and number in model.step_citation_numbers[i]]
+    source = model.steps[index]
+    clone = replace(source)
+    assert clone == source and clone is not source
+    changed = list(model.steps)
+    changed[index] = clone
+    invalid = replace(model, steps=tuple(changed))
+    assert root_ancestor_step_indices(invalid.steps, window_index) == ancestors
+    with pytest.raises(ValueError, match='missing exact ProofStep premise'):
+        root_ancestor_step_indices(invalid.steps, window_index, allow_equal=False)
+    assert match_lift(invalid) is None
+    assert project_finite_cyclic_lift(markdown, invalid) == (markdown, {})
+    assert model.steps[index] is source
