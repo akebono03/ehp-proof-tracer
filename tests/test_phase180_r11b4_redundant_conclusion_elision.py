@@ -119,3 +119,47 @@ def test_missing_summary_final_or_ambiguous_line_is_unchanged(canonical):
                     [line for line in raw if '短完全列' not in line],
                     raw[:start] + ['[R1]より, ' + old] + raw[start+1:]):
         assert projection.project_redundant_cyclic_conclusion(altered, model) == altered
+
+
+def test_shared_consumers_and_paragraph_removal_are_used(canonical, monkeypatch):
+    from phase178_r17r3_common_renderer import projection as common
+    from phase178_r12r2_zero_composition_elision import projection as paragraphs
+
+    _, model, _, _, raw, _, latex = canonical
+    original = list(raw)
+    root = model.root_index
+    structure, = model.steps[root].premises
+    index, = [i for i, step in enumerate(model.steps) if step is structure]
+    boundary = raw.index('証明')
+    pos = raw.index('$' + latex + '$.', boundary + 1)
+    real_context = common.graph_context
+    real_remove = paragraphs.remove_owned_paragraphs
+    contexts, removals = [], []
+
+    def context(lines, passed_model, *, with_dependencies=False):
+        assert passed_model is model and with_dependencies is True
+        result = real_context(lines, passed_model, with_dependencies=with_dependencies)
+        assert result is not None and result[3][index] == {root}
+        contexts.append(result)
+        return result
+
+    def remove(lines, start, positions):
+        assert lines == original and start == boundary and tuple(positions) == (pos,)
+        removals.append(tuple(positions))
+        return real_remove(lines, start, positions)
+
+    monkeypatch.setattr(common, 'graph_context', context)
+    monkeypatch.setattr(paragraphs, 'remove_owned_paragraphs', remove)
+    assert projection.project_redundant_cyclic_conclusion(raw, model) == raw[:pos] + raw[pos+2:]
+    assert len(contexts) == len(removals) == 1 and raw == original
+
+
+def test_missing_citation_and_missing_blank_separator_fail_closed(canonical):
+    _, model, _, _, raw, _, latex = canonical
+    number = next(n for ns in model.step_citation_numbers for n in ns)
+    missing = replace(model, citations=tuple(c for c in model.citations if c.number != number))
+    assert projection.project_redundant_cyclic_conclusion(raw, missing) == raw
+    pos = raw.index('$' + latex + '$.', raw.index('証明') + 1)
+    assert raw[pos+1] == ''
+    no_separator = raw[:pos+1] + raw[pos+2:]
+    assert projection.project_redundant_cyclic_conclusion(no_separator, model) == no_separator

@@ -188,6 +188,7 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
         finite_cyclic_structure_from_full_order_rule,
     )
     from phase171_r20r13_eta_sentence_layout.projection import _split_outside_math_at_period
+    from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from proof import apply_inference_match, find_inference_matches_for_rule
@@ -195,10 +196,10 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
 
     if lines.count('□') != 1 or any(line.strip() for line in lines[lines.index('□') + 1:]):
         return lines
-    context = graph_context(lines, model)
+    context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return lines
-    scope, parents, boundary = context
+    scope, parents, boundary, consumers, _, _ = context
     steps, numbers = model.steps, model.step_citation_numbers
     root_index = model.root_index
     root = steps[root_index]
@@ -217,7 +218,7 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
             or type(structure) is not CyclicStructureStatement
             or structure.group != claim.lhs or structure.order != claim.rhs.order
             or len(parents[index]) != 2
-            or {j for j, ps in enumerate(parents) if index in ps} != {root_index}
+            or consumers[index] != {root_index}
             or any(index in c.step_indices or root_index in c.step_indices for c in model.citations)):
         return lines
     card, order = step.premises
@@ -262,6 +263,4 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
             latex, fallback = _group_proof_statement_latex(value)
             if fallback is None and latex == intermediate:
                 return lines
-    if lines[pos + 1] != '':
-        return lines
-    return lines[:pos] + lines[pos + 2:]
+    return remove_owned_paragraphs(lines, boundary, (pos,))
