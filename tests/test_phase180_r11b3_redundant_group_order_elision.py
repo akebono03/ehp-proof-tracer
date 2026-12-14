@@ -152,3 +152,29 @@ def test_root_cardinality_is_not_elided(canonical):
     idx, = [i for i,s in enumerate(model.steps) if s is card]
     hidden = standalone_line(raw[raw.index('証明') + 1:], card)
     assert hidden in projection.project_redundant_group_order_lines(raw, replace(model, root_index=idx))
+
+
+def test_shared_dependency_context_is_used(canonical, monkeypatch):
+    from phase178_r17r3_common_renderer import projection as common
+
+    _, model, _, _, raw, _ = canonical
+    real = common.graph_context
+    calls = []
+
+    def record(lines, passed_model, *, with_dependencies=False):
+        calls.append((passed_model is model, with_dependencies))
+        return real(lines, passed_model, with_dependencies=with_dependencies)
+
+    monkeypatch.setattr(common, 'graph_context', record)
+    assert projection.project_redundant_group_order_lines(raw, model) != raw
+    assert calls == [(True, True)]
+
+
+def test_existing_citation_number_with_wrong_step_owner_fails_closed(canonical):
+    _, model, _, _, raw, _ = canonical
+    index, number = next((i, ns[0]) for i, ns in enumerate(model.step_citation_numbers) if ns)
+    wrong = tuple(replace(citation, step_indices=tuple(j for j in citation.step_indices if j != index))
+                  if citation.number == number else citation for citation in model.citations)
+    assert any(c.number == number for c in wrong)
+    assert all(index not in c.step_indices for c in wrong if c.number == number)
+    assert projection.project_redundant_group_order_lines(raw, replace(model, citations=wrong)) == raw
