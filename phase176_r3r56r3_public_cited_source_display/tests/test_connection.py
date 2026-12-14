@@ -62,24 +62,7 @@ def test_scope_and_actual_leaf_required(verified):
     assert source_citation(replace(model, step_citation_numbers=tuple(numbers)), *args) is None
 
 
-def test_two_exact_replacements_are_idempotent():
-    from phase176_r3r59r4_public_definitional_suspension_elision.apply import previous_stage
-    with previous_stage():
-        # The R56R3 patch is tested against its exact, inverse-verified stage.
-        from phase176_r3r57r1_public_composite_hopf_display.apply import (
-            LAYOUT, previous_source,
-        )
-        from phase176_r3r58r1_public_finite_cyclic_lift_display.apply import r57_stage_bytes
-        for path in PINS:
-            raw = (ROOT / path).read_bytes()
-            if path == LAYOUT:
-                raw = previous_source(path, r57_stage_bytes(path))
-            assert updated_source(path, raw) == raw
-            base, _ = baseline_source(path, raw)
-            for eol in ('\n', '\r\n'):
-                original = base.replace('\n', eol).encode('utf-8')
-                changed = updated_source(path, original)
-                assert baseline_source(path, changed)[0] == base
-                assert updated_source(path, changed) == changed
-            with pytest.raises(ValueError):
-                updated_source(path, raw + b'\n# unknown edit\n')
+def test_two_exact_replacements_are_idempotent(request):
+    from phase176_r3r60r2_public_citation_premise_elision.tests.historical_installer import assert_historical_installer
+
+    assert_historical_installer(request)
