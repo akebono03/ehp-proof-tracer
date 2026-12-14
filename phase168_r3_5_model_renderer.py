@@ -876,7 +876,7 @@ def render_model_backed_narrative_markdown(
             lines.extend(("（数式表示未対応の中間推論は詳細な証明記録に保持しています。）", ""))
         lines.append("□")
     if order_summary is not None:
-        lines = suppress_exact_duplicate_body_lines(lines)
+        lines = suppress_exact_duplicate_body_lines(lines, owners=quotient_order_owners)
     if not incomplete:
         from phase178_r17r3_common_renderer.projection import project_typed_finite_quotient_order
         lines = project_typed_finite_quotient_order(
