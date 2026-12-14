@@ -5,7 +5,6 @@ import pytest
 
 from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
 from phase176_r3r54_narrative_audit.audit import snapshot
-from phase176_r3r57_composite_hopf_display_isolated.audit import capture
 from phase176_r3r59r3_definitional_suspension_elision_isolated.projection import (
     alias_branch, project_definitional_suspension_elision, source_prefix,
 )
@@ -13,9 +12,9 @@ from phase176_r3r59r3_definitional_suspension_elision_isolated.projection import
 
 @pytest.fixture(scope='module')
 def verified():
-    from phase176_r3r59r4_public_definitional_suspension_elision.apply import previous_stage
-    with previous_stage():
-        return capture()
+    from phase176_r3r57_composite_hopf_display_isolated.tests.live_stage_inputs import capture_live_stage_input
+
+    return capture_live_stage_input('project_definitional_suspension_elision')
 
 
 def test_actual_elision_and_citations(verified):

@@ -134,7 +134,6 @@ def test_owned_grouping_on_verified_public_proof():
     assert view.key == 'generic-complete-proof' and not view.partial_result
     (result, model), = captured
     from phase176_r3r59r3_definitional_suspension_elision_isolated import projection as elision
-
     from phase176_r3r60r1_citation_premise_elision_isolated import projection as citation_elision
 
     saved_steps = model.steps
@@ -158,8 +157,9 @@ def test_owned_grouping_on_verified_public_proof():
         return output, plan
 
     def observe(lines, model, owners, protected):
+        before = dict(owners)
         output = real(lines, model, owners, protected)
-        recorded.append((list(lines), model, dict(owners), frozenset(protected), output))
+        recorded.append((list(lines), model, before, dict(owners), frozenset(protected), output))
         return output
 
     def forbidden(*args, **kwargs):
@@ -170,7 +170,7 @@ def test_owned_grouping_on_verified_public_proof():
             elision, 'project_definitional_suspension_elision', side_effect=observe_elision), patch.object(
             citation_elision, 'project_citation_premise_elision', side_effect=observe_citation_elision):
         markdown = render_model_backed_narrative_markdown(result, model)
-    (lines, actual, owners, protected, output), = recorded
+    (lines, actual, owners, after_owners, protected, output), = recorded
     assert actual is model
     entries = projection.verified_eta_step_sentences(model)
     indices = [i for i in entries if i in owners and owners[i][1] in lines]
@@ -180,12 +180,18 @@ def test_owned_grouping_on_verified_public_proof():
     tag = entries[indices[0]][0]
     expected = tag + '$' + r',\quad '.join(entries[i][1] for i in indices) + '$.'
     assert output != lines and output.count(expected) == 1
+    assert (len(lines), len(output)) == (95, 91)
+    assert set(owners) - set(after_owners) == set(indices)
+    assert set(after_owners) == set(owners) - set(indices)
+    assert {i: (owners[i][0], after_owners[i][0]) for i in after_owners
+            if owners[i] != after_owners[i]} == {56: (88, 84), 58: (90, 86), 61: (92, 88)}
+    assert all(output[p] == text for p, text in after_owners.values())
+    assert len({p for p, text in after_owners.values()}) == len(after_owners)
+    assert 82 not in {p for p, text in after_owners.values()}
     # Reference preservation belongs at the grouping boundary, before R59/R60.
     boundary = lines.index('証明')
     assert output.index('証明') == boundary
     assert output[:boundary+1] == lines[:boundary+1]
-    # The later definitional suspension projection consumes the grouped row.
-    # Inspect the actual intermediate output, not just the final Markdown.
     (elision_input, elision_output, plan), = downstream
     assert plan['witness_indices'] == indices
     assert expected in elision_input and expected not in elision_output
@@ -197,26 +203,32 @@ def test_owned_grouping_on_verified_public_proof():
     assert family_heading in citation_input.splitlines()
     assert family_heading not in citation_output.splitlines()
     assert all(lines[owners[i][0]] == owners[i][1] for i in indices)
-    assert real(output, model, owners, protected) == output
-    assert real(lines, model, {}, protected) == lines
+
+    def unchanged(rows, passed_model, current_owners, excluded):
+        snapshot = dict(current_owners)
+        assert real(rows, passed_model, current_owners, excluded) == rows
+        assert current_owners == snapshot
+
+    unchanged(output, model, after_owners, protected)
+    unchanged(lines, model, {}, protected)
     middle = indices[1]
-    assert real(lines, model, owners, protected | {middle}) == lines
-    assert real(lines, model, {i:v for i,v in owners.items() if i != middle}, protected) == lines
+    unchanged(lines, model, owners, protected | {middle})
+    unchanged(lines, model, {i:v for i,v in owners.items() if i != middle}, protected)
     wrong = dict(owners)
     wrong[middle] = (owners[middle][0]+1, owners[middle][1])
-    assert real(lines, model, wrong, protected) == lines
+    unchanged(lines, model, wrong, protected)
     wrong = dict(owners)
     wrong[middle] = (owners[middle][0], owners[indices[0]][1])
-    assert real(lines, model, wrong, protected) == lines
+    unchanged(lines, model, wrong, protected)
     wrong = dict(owners)
     wrong[len(model.steps)] = owners[middle]
-    assert real(lines, model, wrong, protected) == lines
-    assert real(lines, replace(model, status=ProofSearchStatus.PARTIAL), owners, protected) == lines
-    assert real(lines, replace(model, citations=()), owners, protected) == lines
-    assert real(lines, replace(model, root_index=None), owners, protected) == lines
+    unchanged(lines, model, wrong, protected)
+    unchanged(lines, replace(model, status=ProofSearchStatus.PARTIAL), owners, protected)
+    unchanged(lines, replace(model, citations=()), owners, protected)
+    unchanged(lines, replace(model, root_index=None), owners, protected)
     blocked = list(lines)
     blocked[owners[middle][0]] = '別の証明済み等式.'
-    assert real(blocked, model, owners, protected) == blocked
+    unchanged(blocked, model, owners, protected)
     downstream.clear()
     citation_events.clear()
     with patch.object(projection, 'project_owned_cited_equations', side_effect=lambda lines,*args: lines), patch.object(
@@ -229,8 +241,7 @@ def test_owned_grouping_on_verified_public_proof():
     (ordinary_citation_input, ordinary_citation_output, ordinary_citation_plan), = citation_events
     assert ordinary_citation_input == ordinary_elision_output
     assert ordinary_citation_plan == {} and ordinary_citation_output == ordinary_citation_input
-    # Disabling grouping blocks the dependent display-only removals. The
-    # auxiliary definition remains in Reference, not a changed proof source.
+    # Disabling grouping blocks the dependent display-only removals.
     assert family_heading in ordinary.split('\n証明\n', 1)[0].splitlines()
     assert family_heading not in markdown.split('\n証明\n', 1)[0].splitlines()
     assert model.steps is saved_steps
@@ -249,3 +260,32 @@ def test_common_equation_grouping_preserves_all_math_and_boundaries():
         '証明', '', r'[R1]より, $a=b,\quad c=d$.', '', '[R2]より, $e=f$.', '', '□']
     assert group_cited_equation_rows(lines, {2:rows[2],6:rows[6]}) == lines
     assert lines[2] == '[R1]より, $a=b$.'
+
+
+def test_common_grouping_synchronizes_owners():
+    from phase179_r33_common_equality_chain_renderer.projection import group_cited_equation_rows
+
+    lines = ['証明', '', '[R1]より, $a=b$.', '', '[R1]より, $c=d$.', '',
+             '[R2]より, $e=f$.', '', '[R2]より, $g=h$.', '', 'tail', '', '□']
+    before = list(lines)
+    rows = {2: ('[R1]より, ', 'a=b'), 4: ('[R1]より, ', 'c=d'),
+            6: ('[R2]より, ', 'e=f'), 8: ('[R2]より, ', 'g=h')}
+    owners = {i: (i, lines[i]) for i in (2, 4, 6, 8, 10)}
+    expected = ['証明', '', r'[R1]より, $a=b,\quad c=d$.', '',
+                r'[R2]より, $e=f,\quad g=h$.', '', 'tail', '', '□']
+    assert group_cited_equation_rows(lines, rows) == expected
+    assert group_cited_equation_rows(lines, rows, owners=owners) == expected
+    assert owners == {10: (6, 'tail')}
+    assert lines == before
+
+    unmerged = {2: (2, lines[2]), 6: (6, lines[6]), 10: (10, lines[10])}
+    snapshot = dict(unmerged)
+    assert group_cited_equation_rows(lines, {2: rows[2], 6: rows[6]}, owners=unmerged) == lines
+    assert unmerged == snapshot
+
+    # Equal-valued rows outside the edit retain their own actual occurrences.
+    repeated = ['same', '', '[R1]より, $a=b$.', '', '[R1]より, $c=d$.', '', 'same']
+    owners = {1: (0, 'same'), 2: (2, repeated[2]), 3: (4, repeated[4]), 4: (6, 'same')}
+    assert group_cited_equation_rows(repeated, {2: rows[2], 4: rows[4]}, owners=owners) == [
+        'same', '', r'[R1]より, $a=b,\quad c=d$.', '', 'same']
+    assert owners == {1: (0, 'same'), 4: (4, 'same')}

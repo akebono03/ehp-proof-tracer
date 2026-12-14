@@ -59,14 +59,15 @@ def source_number(model, node):
     return number if len(owners) == 1 else None
 
 
-def group_cited_equation_rows(lines, rows):
-    """Combine adjacent certified display rows; keep each equality explicit."""
-    result = []
+def group_cited_equation_rows(lines, rows, *, owners=None):
+    """Combine adjacent certified rows and synchronize their single-row owners."""
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
+
+    edits = []
     index = 0
     while index < len(lines):
         first = rows.get(index)
         if first is None:
-            result.append(lines[index])
             index += 1
             continue
         tag, first_math = first
@@ -84,12 +85,123 @@ def group_cited_equation_rows(lines, rows):
             terms.append(candidate[1])
             cursor = next_index + 1
         if len(terms) < 2:
-            result.append(lines[index])
             index += 1
             continue
-        result.append(tag + "$" + r",\quad ".join(terms) + "$.")
+        edits.append((index, cursor, tag + "$" + r",\quad ".join(terms) + "$."))
         index = cursor
-    return result
+    if not edits:
+        return list(lines) if owners is None else lines
+    result = ProjectionRows(lines)
+    for start, stop, text in reversed(edits):
+        result.replace(start, stop, [text], [None])
+    return list(result) if owners is None else result.synchronize(lines, owners)
+
+
+def _substitution_rows(lines, model, owners, begin, end, literal, image, result, domain, numbers, scope):
+    """Bind a verified substitution interval to the actual emitted occurrences."""
+    from homotopy_groups import TodaSuspensionMap
+    from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
+    from phase176_r3r56_cited_source_display_isolated.projection import _citation_body_position
+
+    steps = model.steps
+    first, last = equation(steps[literal]), equation(steps[result])
+    if not first or not last:
+        return None
+    source, definition = numbers
+    start = _citation_body_position(lines, literal, {f'[R{source}]より, ${first}$.'}, begin, end, owners)
+    stop = _citation_body_position(lines, result, {f'${last}$.'}, begin, end, owners)
+    if start is None or stop is None or start >= stop:
+        return None
+    displayed = {p for p in range(start+1, stop) if lines[p].strip()}
+    if owners is not None:
+        positions = [p for p, text in owners.values() if start <= p <= stop]
+        if len(set(positions)) != len(positions) or set(positions) != displayed | {start, stop}:
+            return None
+    witnesses = {}
+    visible = {lines[p] for p in displayed}
+    for j in scope:
+        step = steps[j]
+        value = step.conclusion
+        if (step.rule is not ProofRule.INFERENCE
+                or not isinstance(value, (GeneratorSuspension, GeneratorImage))
+                or not isinstance(value.map, TodaSuspensionMap)):
+            continue
+        sentence = typed_sentence(value, step)
+        if sentence is None:
+            continue
+        text = f'[R{definition}]より, {sentence}'
+        if text not in visible:
+            continue
+        # Text can veto an ambiguous edit, never grant ownership of a row.
+        if j not in domain:
+            return None
+        pos = _citation_body_position(lines, j, {text}, begin, end, owners)
+        if pos in displayed:
+            if not replayable_inference(value, step):
+                return None
+            witnesses[j] = pos
+    if image not in witnesses or set(witnesses.values()) != displayed:
+        return None
+    return start, stop, set(witnesses), last
+
+
+def project_cited_substitution(lines, model, owners, *, legacy=False):
+    """Compress a replayed typed substitution after emission, before equation grouping."""
+    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
+    from phase171_r2j_r4_r3_double_image_bridge.source import typed_double_image_conclusion
+    from phase178_r17r3_common_renderer.projection import ProjectionRows, graph_context
+
+    if not isinstance(getattr(model, 'citations', None), tuple) or lines.count('□') != 1:
+        return lines
+    if not legacy and (not isinstance(owners, dict) or any(
+            not isinstance(v, tuple) or len(v) != 2 or type(v[0]) is not int
+            or not 0 <= v[0] < len(lines) or lines[v[0]] != v[1] for v in owners.values())):
+        return lines
+    context = graph_context(lines, model, with_dependencies=True)
+    if context is None:
+        return lines
+    scope, parents, begin, consumers, _, _ = context
+    steps, end = model.steps, lines.index('□')
+    for i in sorted(scope):
+        step = steps[i]
+        if (i == model.root_index or step.rule is not ProofRule.INFERENCE or len(parents[i]) != 2
+                or getattr(step.inference_rule, 'name', None)
+                != 'substitute independently proved typed suspension image into cited equality'):
+            continue
+        literal, image = parents[i]
+        source = source_number(model, steps[literal])
+        if (source is None or steps[image].rule is not ProofRule.INFERENCE
+                or typed_double_image_conclusion(steps[literal].conclusion, steps[image].conclusion) != step.conclusion
+                or not replayable_inference(step.conclusion, step)
+                or not replayable_inference(steps[image].conclusion, steps[image])):
+            continue
+        domain = root_ancestor_step_indices(steps, image, allow_equal=False)
+        leaves = [steps[j] for j in domain if steps[j].rule is ProofRule.GIVEN]
+        definitions = {source_number(model, leaf) for leaf in leaves}
+        if (len(definitions) != 1 or None in definitions or source in definitions
+                or any(type(leaf.conclusion) is not TodaEtaFamilyGeneralDefinition for leaf in leaves)):
+            continue
+        definition, = definitions
+        numbers = (source, definition)
+        indices = domain | {literal, i}
+        if any(not set(model.step_citation_numbers[j]) <= set(numbers) for j in indices):
+            continue
+        plan = _substitution_rows(lines, model, owners, begin, end, literal, image, i, domain, numbers, scope)
+        if plan is None:
+            continue
+        start, stop, witnesses, last = plan
+        # Reverse postorder closes all paths at the retained substitution.
+        exclusive = {i}
+        for j in sorted(indices - {i}, reverse=True):
+            if consumers[j] and consumers[j] <= exclusive:
+                exclusive.add(j)
+        if not (witnesses | {literal}) <= exclusive:
+            continue
+        tags = ', '.join(f'[R{n}]' for n in sorted(numbers))
+        output = ProjectionRows(lines)
+        output.replace(start, stop+1, [f'{tags}より, ${last}$.'], [stop])
+        return list(output) if legacy else output.synchronize(lines, owners)
+    return lines
 
 
 def chain_inputs(model, cyclic, scope):

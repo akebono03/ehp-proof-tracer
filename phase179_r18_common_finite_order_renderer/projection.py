@@ -457,14 +457,17 @@ def _project_finite_order_chains(lines, model, *, owners=None, kind=None):
                 or any(lines[p] for a, b in zip(positions, positions[1:]) for p in range(a+1, b))):
             continue
         block = [map_line[:-1] + f'なので, ${image_tex}$.', '', middle, '', f'よって, ${order_tex}$.']
-        plans.append((positions[0], positions[-1], block))
+        origins = [None, None, None if full else positions[-2], None, positions[-1]]
+        plans.append((positions[0], positions[-1], block, origins))
     ordered = sorted(plans, key=lambda p: p[0])
     if any(a[1] >= b[0] for a, b in zip(ordered, ordered[1:])):
         return lines
-    output = list(lines)
-    for first, last, block in reversed(ordered):
-        output[first:last+1] = block
-    return output
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
+
+    output = ProjectionRows(lines)
+    for first, last, block, origins in reversed(ordered):
+        output.replace(first, last+1, block, origins)
+    return output if owners is not None else list(output)
 
 
 def project_owned_finite_order_chains(lines, model, owners):
