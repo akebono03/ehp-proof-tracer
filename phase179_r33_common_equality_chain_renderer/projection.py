@@ -59,14 +59,15 @@ def source_number(model, node):
     return number if len(owners) == 1 else None
 
 
-def group_cited_equation_rows(lines, rows):
-    """Combine adjacent certified display rows; keep each equality explicit."""
-    result = []
+def group_cited_equation_rows(lines, rows, *, owners=None):
+    """Combine adjacent certified rows and synchronize their single-row owners."""
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
+
+    edits = []
     index = 0
     while index < len(lines):
         first = rows.get(index)
         if first is None:
-            result.append(lines[index])
             index += 1
             continue
         tag, first_math = first
@@ -84,12 +85,16 @@ def group_cited_equation_rows(lines, rows):
             terms.append(candidate[1])
             cursor = next_index + 1
         if len(terms) < 2:
-            result.append(lines[index])
             index += 1
             continue
-        result.append(tag + "$" + r",\quad ".join(terms) + "$.")
+        edits.append((index, cursor, tag + "$" + r",\quad ".join(terms) + "$."))
         index = cursor
-    return result
+    if not edits:
+        return list(lines) if owners is None else lines
+    result = ProjectionRows(lines)
+    for start, stop, text in reversed(edits):
+        result.replace(start, stop, [text], [None])
+    return list(result) if owners is None else result.synchronize(lines, owners)
 
 
 def _substitution_rows(lines, model, owners, begin, end, literal, image, result, domain, numbers, scope):

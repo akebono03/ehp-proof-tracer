@@ -107,7 +107,7 @@ def project_owned_cited_equations(lines, model, owners, protected=()):
                for value in owners.values()) != 1:
             continue
         rows[pos] = (tag, math)
-    return group_cited_equation_rows(lines, rows)
+    return group_cited_equation_rows(lines, rows, owners=owners)
 
 
 def _split_outside_math_at_period(line: str) -> list[str]:
