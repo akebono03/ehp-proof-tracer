@@ -66,7 +66,7 @@ def canonical(request):
 def test_public_body_only_verified_prefix_changes(canonical):
     result, model, old, new, citation, j, used_number = canonical
     steps, citations, numbers = model.steps, model.citations, model.step_citation_numbers
-    with patch.object(projection, 'project_cited_premise_bindings', side_effect=lambda lines, model: lines):
+    with patch.object(projection, '_project_premise_bindings', side_effect=lambda lines, model, **kwargs: lines):
         before = render_model_backed_narrative_markdown(result, model)
     after = render_model_backed_narrative_markdown(result, model)
     refs, body = before.split('\n証明\n',1)
@@ -127,3 +127,24 @@ def test_wrong_inference_rule_fails_even_with_connected_ancestry(canonical):
     altered = replace(model, steps=tuple(changed))
     lines = ['使用する結果', '', '証明', '', old, '', '□']
     assert projection.project_cited_premise_bindings(lines, altered) == lines
+
+
+def test_common_owned_binding_requires_actual_premise_owner(canonical):
+    _, model, old, new, citation, j, used_number = canonical
+    rule_name = ('cited prior sources and derived diagonal: Toda Proposition 5.1 n=3 Delta injectivity'
+                 if citation.number == 9 else 'specialize cited Toda (5.5) doubled nu-family identity')
+    i, = [k for k, step in enumerate(model.steps) if getattr(step.inference_rule, 'name', None) == rule_name]
+    lines = [old, '', '証明', '', old, '', '□']
+    owners = {i: (4, old)}
+    expected = [old, '', '証明', '', new, '', '□']
+    assert projection.project_owned_cited_bindings(lines, model, owners) == expected
+    assert lines[4] == old and owners == {i: (4, old)}
+    for bad in (None, {}, {i: (0, old)}, {i: (4, 'wrong')}, {i: (5, old)}, {i: (True, old)}):
+        assert projection.project_owned_cited_bindings(lines, model, bad) == lines
+    duplicate = lines[:-1] + [old, '', '□']
+    assert projection.project_owned_cited_bindings(duplicate, model, owners) == duplicate
+    assert projection.project_owned_cited_bindings(expected, model, owners) == expected
+    missing = tuple(() if k == j else ns for k, ns in enumerate(model.step_citation_numbers))
+    for altered in (replace(model, status=ProofSearchStatus.PARTIAL),
+                    replace(model, root_index=None), replace(model, step_citation_numbers=missing)):
+        assert projection.project_owned_cited_bindings(lines, altered, owners) == lines

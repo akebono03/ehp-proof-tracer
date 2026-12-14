@@ -85,7 +85,18 @@ def test_real_public_proof_joins_eta_and_retains_order_four(canonical_pi63):
     from unittest.mock import patch
     from phase171_r20r13_eta_sentence_layout import projection
     result, model = canonical_pi63
-    with patch.object(projection, 'project_cited_double_image', side_effect=lambda lines, model: lines):
+    # Exercise the historical text-keyed view explicitly when comparing with
+    # the historical uncompressed double-image presentation. Production must
+    # not bypass the order-summary protection when that projection is disabled.
+    real_format = projection.format_complete_proof_sentences
+
+    def compatibility(lines, model, **kwargs):
+        kwargs.pop('equation_owners', None)
+        kwargs.pop('equation_protected', None)
+        return real_format(lines, model, **kwargs)
+
+    with patch.object(projection, 'format_complete_proof_sentences', side_effect=compatibility), patch.object(
+            projection, 'project_cited_double_image', side_effect=lambda lines, model: lines):
         original = render_model_backed_narrative_markdown(result, model)
     markdown = render_model_backed_narrative_markdown(result, model)
     refs, body = markdown.split("\n証明\n", 1)
@@ -101,3 +112,140 @@ def test_real_public_proof_joins_eta_and_retains_order_four(canonical_pi63):
     assert r"\quad E(" not in body
     assert any(source not in body for source in eligible if source.startswith("[R3]より,"))
     assert "による導出も同じ群構造を示す" not in body
+
+
+def test_owned_grouping_on_verified_public_proof():
+    from dataclasses import replace
+    from unittest.mock import patch
+    from phase165_r52_partial_proof import ProofSearchStatus
+    import phase168_r3_5_model_renderer as renderer
+    from web_group_proof import build_standard_web_group_proof_view
+    from phase171_r20r13_eta_sentence_layout import projection
+
+    render_model_backed_narrative_markdown = renderer.render_model_backed_narrative_markdown
+    captured = []
+
+    def record(result, model):
+        captured.append((result, model))
+        return render_model_backed_narrative_markdown(result, model)
+
+    with patch.object(renderer, 'render_model_backed_narrative_markdown', record):
+        view = build_standard_web_group_proof_view(n=3, k=5, require_catalog_match=True)
+    assert view.key == 'generic-complete-proof' and not view.partial_result
+    (result, model), = captured
+    from phase176_r3r59r3_definitional_suspension_elision_isolated import projection as elision
+
+    from phase176_r3r60r1_citation_premise_elision_isolated import projection as citation_elision
+
+    saved_steps = model.steps
+    saved_citations = model.citations
+    saved_numbers = model.step_citation_numbers
+    citation_snapshot = tuple((c.number, c.reference, c.step_indices, c.assertion_ids,
+                               c.reference_ids, c.statement_bodies) for c in model.citations)
+    real = projection.project_owned_cited_equations
+    real_elision = elision.project_definitional_suspension_elision
+    real_citation_elision = citation_elision.project_citation_premise_elision
+    recorded, downstream, citation_events = [], [], []
+
+    def observe_citation_elision(markdown, model):
+        output, plan = real_citation_elision(markdown, model)
+        citation_events.append((markdown, output, plan))
+        return output, plan
+
+    def observe_elision(markdown, model):
+        output, plan = real_elision(markdown, model)
+        downstream.append((markdown, output, plan))
+        return output, plan
+
+    def observe(lines, model, owners, protected):
+        output = real(lines, model, owners, protected)
+        recorded.append((list(lines), model, dict(owners), frozenset(protected), output))
+        return output
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Historical eta text lookup reached production')
+
+    with patch.object(projection, 'project_owned_cited_equations', side_effect=observe), patch.object(
+            projection, 'combine_adjacent_verified_eta_sentences', side_effect=forbidden), patch.object(
+            elision, 'project_definitional_suspension_elision', side_effect=observe_elision), patch.object(
+            citation_elision, 'project_citation_premise_elision', side_effect=observe_citation_elision):
+        markdown = render_model_backed_narrative_markdown(result, model)
+    (lines, actual, owners, protected, output), = recorded
+    assert actual is model
+    entries = projection.verified_eta_step_sentences(model)
+    indices = [i for i in entries if i in owners and owners[i][1] in lines]
+    assert len(indices) == 3
+    indices.sort(key=lambda i: owners[i][0])
+    assert indices == [29, 36, 43]
+    tag = entries[indices[0]][0]
+    expected = tag + '$' + r',\quad '.join(entries[i][1] for i in indices) + '$.'
+    assert output != lines and output.count(expected) == 1
+    # Reference preservation belongs at the grouping boundary, before R59/R60.
+    boundary = lines.index('証明')
+    assert output.index('証明') == boundary
+    assert output[:boundary+1] == lines[:boundary+1]
+    # The later definitional suspension projection consumes the grouped row.
+    # Inspect the actual intermediate output, not just the final Markdown.
+    (elision_input, elision_output, plan), = downstream
+    assert plan['witness_indices'] == indices
+    assert expected in elision_input and expected not in elision_output
+    assert expected in plan['removed_sentences']
+    (citation_input, citation_output, citation_plan), = citation_events
+    assert citation_input == elision_output
+    assert citation_plan['removed_reference'] == 9
+    family_heading = '**[R9] Chapter V, iii).**'
+    assert family_heading in citation_input.splitlines()
+    assert family_heading not in citation_output.splitlines()
+    assert all(lines[owners[i][0]] == owners[i][1] for i in indices)
+    assert real(output, model, owners, protected) == output
+    assert real(lines, model, {}, protected) == lines
+    middle = indices[1]
+    assert real(lines, model, owners, protected | {middle}) == lines
+    assert real(lines, model, {i:v for i,v in owners.items() if i != middle}, protected) == lines
+    wrong = dict(owners)
+    wrong[middle] = (owners[middle][0]+1, owners[middle][1])
+    assert real(lines, model, wrong, protected) == lines
+    wrong = dict(owners)
+    wrong[middle] = (owners[middle][0], owners[indices[0]][1])
+    assert real(lines, model, wrong, protected) == lines
+    wrong = dict(owners)
+    wrong[len(model.steps)] = owners[middle]
+    assert real(lines, model, wrong, protected) == lines
+    assert real(lines, replace(model, status=ProofSearchStatus.PARTIAL), owners, protected) == lines
+    assert real(lines, replace(model, citations=()), owners, protected) == lines
+    assert real(lines, replace(model, root_index=None), owners, protected) == lines
+    blocked = list(lines)
+    blocked[owners[middle][0]] = '別の証明済み等式.'
+    assert real(blocked, model, owners, protected) == blocked
+    downstream.clear()
+    citation_events.clear()
+    with patch.object(projection, 'project_owned_cited_equations', side_effect=lambda lines,*args: lines), patch.object(
+            elision, 'project_definitional_suspension_elision', side_effect=observe_elision), patch.object(
+            citation_elision, 'project_citation_premise_elision', side_effect=observe_citation_elision):
+        ordinary = render_model_backed_narrative_markdown(result, model)
+    assert ordinary != markdown and expected not in ordinary
+    (ordinary_elision_input, ordinary_elision_output, ordinary_plan), = downstream
+    assert ordinary_plan == {} and ordinary_elision_output == ordinary_elision_input
+    (ordinary_citation_input, ordinary_citation_output, ordinary_citation_plan), = citation_events
+    assert ordinary_citation_input == ordinary_elision_output
+    assert ordinary_citation_plan == {} and ordinary_citation_output == ordinary_citation_input
+    # Disabling grouping blocks the dependent display-only removals. The
+    # auxiliary definition remains in Reference, not a changed proof source.
+    assert family_heading in ordinary.split('\n証明\n', 1)[0].splitlines()
+    assert family_heading not in markdown.split('\n証明\n', 1)[0].splitlines()
+    assert model.steps is saved_steps
+    assert model.citations is saved_citations
+    assert model.step_citation_numbers is saved_numbers
+    assert tuple((c.number, c.reference, c.step_indices, c.assertion_ids,
+                  c.reference_ids, c.statement_bodies) for c in model.citations) == citation_snapshot
+
+
+def test_common_equation_grouping_preserves_all_math_and_boundaries():
+    from phase179_r33_common_equality_chain_renderer.projection import group_cited_equation_rows
+
+    lines = ['証明', '', '[R1]より, $a=b$.', '', '[R1]より, $c=d$.', '', '[R2]より, $e=f$.', '', '□']
+    rows = {2:('[R1]より, ','a=b'), 4:('[R1]より, ','c=d'), 6:('[R2]より, ','e=f')}
+    assert group_cited_equation_rows(lines, rows) == [
+        '証明', '', r'[R1]より, $a=b,\quad c=d$.', '', '[R2]より, $e=f$.', '', '□']
+    assert group_cited_equation_rows(lines, {2:rows[2],6:rows[6]}) == lines
+    assert lines[2] == '[R1]より, $a=b$.'

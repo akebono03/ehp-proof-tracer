@@ -58,3 +58,55 @@ def test_exact_duplicate_body_suppression_preserves_references_and_distinct_sour
 def test_duplicate_projection_rejects_invalid_input():
     with pytest.raises(TypeError):
         suppress_exact_duplicate_body_lines(["ok", None])
+
+
+def test_duplicate_body_suppression_updates_only_retained_occurrence_owners():
+    first, other = '[R1]より, $a=b$.', '[R2]より, $a=b$.'
+    rows = [first, '証明', '', first, '', first, '', other, '', '$c=d$.', '', '□']
+    owners = {1: (3, first), 2: (5, first), 3: (7, other), 4: (9, '$c=d$.'),
+              5: (4, first), 6: (99, other), 7: (True, '証明'), 8: (9, '$c=d$.')}
+    original = list(rows)
+    result = suppress_exact_duplicate_body_lines(rows, owners=owners)
+    assert result == suppress_exact_duplicate_body_lines(original)
+    assert rows == original
+    assert result == original[:5] + original[6:]
+    assert owners == {1: (3, first), 3: (6, other)}
+    assert suppress_exact_duplicate_body_lines(result, owners=owners) == result
+    assert owners == {1: (3, first), 3: (6, other)}
+
+
+def test_duplicate_body_ownership_is_synchronized_in_public_renderer():
+    from unittest.mock import patch
+    from phase171_r20r12_verified_cyclic_narrative import projection as cyclic
+    from phase171_r20r13_eta_sentence_layout import projection as layout
+    from web_group_proof import build_standard_web_group_proof_view
+
+    real = cyclic.suppress_exact_duplicate_body_lines
+    real_format = layout.format_complete_proof_sentences
+    calls, formatted = [], []
+
+    def record(lines, *, owners=None):
+        assert owners is not None
+        before, old = list(lines), dict(owners)
+        output = real(lines, owners=owners)
+        calls.append((before, old, list(output), dict(owners)))
+        return output
+
+    def record_format(lines, model, **kwargs):
+        formatted.append((list(lines), dict(kwargs['equation_owners']), tuple(model.steps)))
+        return real_format(lines, model, **kwargs)
+
+    with patch.object(cyclic, 'suppress_exact_duplicate_body_lines', side_effect=record), patch.object(
+            layout, 'format_complete_proof_sentences', side_effect=record_format):
+        view = build_standard_web_group_proof_view(n=3, k=3, require_catalog_match=True)
+    assert view.key == 'generic-complete-proof' and not view.partial_result
+    (before, old, after, updated), = calls
+    (entry, owners, steps), = formatted
+    assert len(steps) == 60 and len(before) > len(after)
+    assert after == real(before)
+    for i in (52, 53, 54):
+        pos, text = old[i]
+        assert before[pos] == text
+        assert updated[i] == (pos - 1, text)
+        assert owners[i] == updated[i]
+        assert entry[owners[i][0]] == text

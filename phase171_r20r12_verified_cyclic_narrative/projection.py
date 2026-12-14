@@ -149,25 +149,45 @@ def verified_order_four_summary(model) -> str | None:
     )
 
 
-def suppress_exact_duplicate_body_lines(lines: list[str]) -> list[str]:
-    """Drop only byte-identical repeated formula sentences within the proof.
+def suppress_exact_duplicate_body_lines(lines: list[str], *, owners=None) -> list[str]:
+    """Drop repeated body formulas and update retained row owners, if supplied.
 
-    Reference bodies and distinct citations are untouched. No equality is
-    identified by a display-only alias or guessed from LaTeX formatting.
+    References and distinct citations are unchanged. A removed occurrence
+    loses its owner; ownership is never transferred to an equal-valued row.
+    The supplied dictionary is updated only after computing the entire result.
     """
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise TypeError("lines must be a list of strings")
+    if owners is not None and not isinstance(owners, dict):
+        raise TypeError("owners must be a dictionary")
     output: list[str] = []
     seen: set[str] = set()
+    retained = {}
     in_body = False
-    for line in lines:
+    for pos, line in enumerate(lines):
         if line in ("証明", "## 証明"):
             in_body = True
         if in_body and "$" in line and "=" in line and line in seen:
             continue
+        retained[pos] = len(output)
         output.append(line)
         if in_body and "$" in line and "=" in line:
             seen.add(line)
+    if owners is not None:
+        updated = {}
+        positions = {}
+        for index, owner in owners.items():
+            if not isinstance(owner, tuple) or len(owner) != 2:
+                continue
+            pos, text = owner
+            if type(pos) is not int or pos not in retained or lines[pos] != text:
+                continue
+            updated[index] = (pos, retained[pos], text)
+            positions[pos] = positions.get(pos, 0) + 1
+        owners.clear()
+        owners.update((i, (new_pos, text))
+                      for i, (pos, new_pos, text) in updated.items()
+                      if positions[pos] == 1)
     return output
 
 

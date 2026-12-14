@@ -306,3 +306,171 @@ def project_redundant_group_order_lines(lines, model):
             continue
         remove.append(pos)
     return remove_owned_paragraphs(lines, boundary, remove)
+
+
+def _project_finite_order_chains(lines, model, *, owners=None, kind=None):
+    """Project checked finite-order chains; ownership is mandatory in production.
+
+    Historical adapters retain their exact-line entry contract. The mathematical
+    rule families share traversal, replay, citation and interval validation.
+    """
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from phase168_r3_27_typed_statement_projection import map_property_sentence
+    from phase179_r16_cited_short_exact_nonzero_isolated.rule import (
+        INJECTION_RULE, injection_from_sequence,
+    )
+    from phase179_r20_finite_cyclic_image_order_isolated.rule import (
+        RULE_NAME as FULL_IMAGE, finite_cyclic_image_order,
+    )
+    from phase179_r21_element_order_transfer_isolated.rule import (
+        RULE_NAME as FULL_DOUBLE, element_order_transfer,
+    )
+    from phase179_r22_double_element_order_isolated.rule import (
+        RULE_NAME as FULL_ORDER, full_order_from_double,
+    )
+    from proof import Relation, RelationType
+    from web_group_proof_common import _group_proof_statement_latex
+
+    if model.root_index is None or lines.count('証明') != 1:
+        return lines
+    try:
+        context = narrative_graph_context(model)
+    except (TypeError, ValueError, AttributeError, IndexError, KeyError):
+        return lines
+    if context is None:
+        return lines
+    scope, parents, consumers, _ = context
+    steps, numbers = model.steps, model.step_citation_numbers
+    boundary = lines.index('証明')
+
+    def checked(index, name, count):
+        step = steps[index]
+        return (index in scope and step.rule is ProofRule.INFERENCE
+                and step.inference_rule is not None and step.inference_rule.name == name
+                and len(parents[index]) == count
+                and replayable_inference(step.conclusion, step))
+
+    def source_tags(index, *, require_leaf):
+        if (index not in scope or steps[index].rule is not ProofRule.GIVEN
+                or (require_leaf and parents[index]) or not numbers[index]
+                or any(not any(c.number == n and index in c.step_indices
+                               for c in model.citations) for n in numbers[index])):
+            return None
+        return ', '.join(f'[R{n}]' for n in numbers[index])
+
+    def position(index, sentence):
+        if sentence is None:
+            return None
+        if owners is not None:
+            owner = owners.get(index)
+            if owner is None:
+                return None
+            pos, text = owner
+            if (type(pos) is not int or not boundary < pos < len(lines)
+                    or lines[pos] != text or text != sentence
+                    or any(j != index and value[0] == pos for j, value in owners.items())
+                    or lines[boundary+1:].count(sentence) != 1):
+                return None
+            return pos
+        found = [i for i in range(boundary+1, len(lines)) if lines[i] == sentence]
+        return found[0] if len(found) == 1 else None
+
+    plans = []
+    for order in sorted(scope):
+        step = steps[order]
+        if type(step.conclusion) is not FiniteElementOrder or step.inference_rule is None:
+            continue
+        full = step.inference_rule.name == FULL_ORDER
+        family = 'full_order' if full else 'nonzero'
+        if kind is not None and kind != family:
+            continue
+        order_rule, double_rule, image_rule = (
+            (FULL_ORDER, FULL_DOUBLE, FULL_IMAGE) if full else (ORDER_RULE, DOUBLE_RULE, IMAGE_RULE)
+        )
+        if not checked(order, order_rule, 2):
+            continue
+        card, double = parents[order]
+        if not checked(double, double_rule, 2):
+            continue
+        eq, image = parents[double]
+        if not checked(image, image_rule, 2):
+            continue
+        prior, injection = parents[image]
+        if not checked(injection, INJECTION_RULE, 1):
+            continue
+        seq, = parents[injection]
+        if (steps[eq].rule is not ProofRule.GIVEN
+                or not replayable_inference(steps[card].conclusion, steps[card])
+                or any(numbers[i] for i in (injection, image, double, order))):
+            continue
+        seq_tags = source_tags(seq, require_leaf=full)
+        if seq_tags is None:
+            continue
+        if full:
+            # These conditions are specific to transferring a full element order.
+            if (type(steps[double].conclusion) is not FiniteElementOrder
+                    or type(steps[image].conclusion) is not FiniteElementOrder
+                    or len(parents[card]) != 3 or parents[card][:2] != (prior, seq)
+                    or type(steps[eq].conclusion) is not Relation
+                    or steps[eq].conclusion.relation_type is not RelationType.EQUALITY
+                    or injection_from_sequence(steps[seq].conclusion) != steps[injection].conclusion
+                    or finite_cyclic_image_order(steps[prior].conclusion, steps[injection].conclusion,
+                                                 steps[image].conclusion.element) != steps[image].conclusion
+                    or element_order_transfer(steps[eq].conclusion, steps[image].conclusion) != steps[double].conclusion
+                    or full_order_from_double(steps[card].conclusion, steps[double].conclusion) != step.conclusion
+                    or consumers[eq] != {double} or consumers[injection] != {image}):
+                continue
+            eq_tags = source_tags(eq, require_leaf=True)
+            if eq_tags is None or source_tags(prior, require_leaf=True) is None:
+                continue
+            equality_tex, fallback = _group_proof_statement_latex(steps[eq].conclusion)
+            if fallback is not None or equality_tex is None:
+                continue
+            eq_line = f'{eq_tags}より, ${equality_tex}$.'
+        map_sentence = map_property_sentence(steps[injection].conclusion, steps[injection])
+        if map_sentence is None or not map_sentence.endswith(' は単射.'):
+            continue
+        map_line = seq_tags + 'より, ' + map_sentence
+        image_tex, order_tex = (finite_statement_latex(steps[i].conclusion) for i in (image, order))
+        card_line = finite_statement_sentence(steps[card].conclusion, steps[card])
+        if image_tex is None or order_tex is None or card_line is None:
+            continue
+        if full:
+            double_tex = finite_statement_latex(steps[double].conclusion)
+            if double_tex is None:
+                continue
+            old = ((eq, eq_line), (injection, map_line), (image, f'${image_tex}$.'),
+                   (double, f'${double_tex}$.'), (order, f'${order_tex}$.'))
+            middle = eq_line[:-1] + f' なので, ${double_tex}$.'
+        else:
+            image_line, double_line, order_line = (finite_statement_sentence(steps[i].conclusion, steps[i])
+                                                   for i in (image, double, order))
+            if any(s is None for s in (image_line, double_line, order_line)):
+                continue
+            old = ((injection, map_line), (image, image_line), (double, double_line), (order, order_line))
+            middle = double_line
+        positions = tuple(position(i, sentence) for i, sentence in old)
+        card_pos = position(card, card_line)
+        if card_pos is None or any(p is None for p in positions):
+            continue
+        if (not card_pos < positions[0] or tuple(sorted(set(positions))) != positions
+                or any(lines[p] for a, b in zip(positions, positions[1:]) for p in range(a+1, b))):
+            continue
+        block = [map_line[:-1] + f'なので, ${image_tex}$.', '', middle, '', f'よって, ${order_tex}$.']
+        plans.append((positions[0], positions[-1], block))
+    ordered = sorted(plans, key=lambda p: p[0])
+    if any(a[1] >= b[0] for a, b in zip(ordered, ordered[1:])):
+        return lines
+    output = list(lines)
+    for first, last, block in reversed(ordered):
+        output[first:last+1] = block
+    return output
+
+
+def project_owned_finite_order_chains(lines, model, owners):
+    """Use actual retained common-emission owners; never fall back to text search."""
+    if not isinstance(owners, dict) or any(
+            not isinstance(value, tuple) or len(value) != 2
+            for value in owners.values()):
+        return lines
+    return _project_finite_order_chains(lines, model, owners=owners)

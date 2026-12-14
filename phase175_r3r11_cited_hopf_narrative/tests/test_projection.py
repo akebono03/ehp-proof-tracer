@@ -244,3 +244,37 @@ def test_hopf_chain_refuses_disconnected_or_unrenderable_edges(pi73_verified, mo
         raise TypeError('test unsupported expression')
     monkeypatch.setattr(renderer, 'render_toda_expression_latex', unsupported)
     assert _render_verified_hopf_chain_math(*edges) is None
+
+
+def test_common_reference_plan_and_legacy_boundary(pi73_verified, monkeypatch):
+    from phase175_r3r11_cited_hopf_narrative import projection as hopf
+    from phase176_r3r56_cited_source_display_isolated import projection as cited
+
+    result, model = pi73_verified
+    prop, = [c for c in model.citations if c.reference.locator == 'Proposition 2.2']
+    empty_prop = replace(prop, statement_bodies=())
+    altered = replace(model, citations=tuple(empty_prop if c is prop else c for c in model.citations))
+    scope = hopf._completed_scope(altered)
+    assert scope is not None
+    formula = r'$H(\alpha\circ E\beta)=H(\alpha)\circ E\beta$.'
+    edits = hopf._reference_body_edits(altered, scope, merged_zero=True)
+    assert any(owner is empty_prop and clause == formula for owner, clause in edits)
+    assert cited.source_reference_clauses(empty_prop, 'Proposition 2.2', [], edits) == (formula,)
+    assert cited.source_reference_clauses(prop, 'Proposition 2.2', [], edits) == ()
+    assert cited.source_reference_clauses(empty_prop, 'Proposition 2.2', [formula], edits) == ()
+    header = f'**[R{empty_prop.number}] Proposition 2.2.**'
+    lines = ['使用する結果', '', header, '', '証明', '', '□']
+    expected = ['使用する結果', '', header, '', formula, '', '証明', '', '□']
+    assert hopf._reference_body_lines(lines, altered, scope) == expected
+    assert hopf._reference_body_lines(expected, altered, scope) == expected
+    assert hopf._reference_body_lines(lines, replace(altered, citations=()), scope) == lines
+    fallback_prop = replace(empty_prop, assertion_ids=(), reference_ids=())
+    fallback_model = replace(altered, citations=tuple(fallback_prop if c is empty_prop else c for c in altered.citations))
+    assert any(owner is fallback_prop and clause == formula
+               for owner, clause in hopf._reference_body_edits(fallback_model, scope))
+    # Production may not enter the compatibility text insertion function.
+    before = render_model_backed_narrative_markdown(result, model)
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Historical reference body insertion called by production')
+    monkeypatch.setattr(hopf, '_reference_body_lines', forbidden)
+    assert render_model_backed_narrative_markdown(result, model) == before

@@ -8,10 +8,6 @@ from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, root_ancest
 from phase171_r2h_prop22_cited_hopf.source import (
     ASSERTION_ID as PROP_ASSERTION, REFERENCE_ID as PROP_REFERENCE, TodaProp22RightFormula,
 )
-from phase175_r3r9_lemma57_explicit_public.source import (
-    ASSERTION_ID as ZERO_ASSERTION, REFERENCE_ID as ZERO_REFERENCE,
-    PARTICULAR_CLAUSE, TodaLemma57ExplicitNuPrimeZero,
-)
 from phase169_r10d2_general_family_definition.family_citation import (
     CitedStableFamilyDefinition, StableFamilyMemberDefinition,
 )
@@ -82,32 +78,30 @@ def unique_rendered_relation(model, scope, index):
     return latex if matches == [index] else None
 
 
-def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
-    """No proof search, new premises or citation numbers; incomplete views unchanged."""
+def _source_citation_edits(model, *, allow_equal, include_hopf_reference_bodies=False):
+    """Plan existing typed source clauses and body tags without inspecting prose."""
     if (not isinstance(model, ProofNarrativeModel) or model.status is not ProofSearchStatus.COMPLETE
             or model.open_goals or model.root_index is None
             or len(model.steps) != len(model.step_citation_numbers)):
-        return markdown
-    lines = markdown.splitlines()
-    if lines.count('証明') != 1:
-        return markdown
+        return (), {}
     try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
+        scope = root_ancestor_step_indices(model.steps, model.root_index, allow_equal=allow_equal)
     except ValueError:
-        return markdown
+        return (), {}
     indices = {id(s): i for i, s in enumerate(model.steps)}
     if len(indices) != len(model.steps):
-        return markdown
+        return (), {}
+    from phase175_r3r11_cited_hopf_narrative.projection import _reference_body_edits
+    references = list(_reference_body_edits(
+        model, scope, merged_zero=True, right_formula=include_hopf_reference_bodies,
+    ))
+    body = {}
     for i in sorted(scope):
         step = model.steps[i]
-        zero = source_citation(model, scope, i, TodaLemma57ExplicitNuPrimeZero(),
-                               ZERO_ASSERTION, ZERO_REFERENCE, 'Lemma 5.7')
-        if zero is not None:
-            insert_reference_clause(lines, zero, '$' + PARTICULAR_CLAUSE + '$.')
         quad = source_citation(model, scope, i, Toda55UniversalQuadrupleStatement(),
                                QUAD_ASSERTION, QUAD_REFERENCE, '(5.5)')
         if quad is not None:
-            insert_reference_clause(lines, quad, r'$n\ge 5$ に対し, $4\nu_n=\eta_n^3$.')
+            references.append((quad, r'$n\ge 5$ に対し, $4\nu_n=\eta_n^3$.'))
         if step.rule is not ProofRule.INFERENCE or step.inference_rule is None:
             continue
         parents = step.premises
@@ -118,7 +112,7 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
                 latex = unique_rendered_relation(model, scope, i)
                 if latex is not None:
                     sentence = f'${latex}$.'
-                    tag_exact_sentence(lines, sentence, f'[R{prop.number}]より, ' + sentence)
+                    body[i] = (sentence, f'[R{prop.number}]より, ' + sentence)
         if len(parents) != 3:
             continue
         inputs = quadruple_inputs(step.conclusion)
@@ -143,14 +137,81 @@ def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
         latex = unique_rendered_relation(model, scope, i)
         if latex is not None:
             sentence = f'${latex}$.'
-            tag_exact_sentence(lines, f'[R{quad.number}]を用いて, ' + sentence,
-                               f'[R{definition.number}], [R{quad.number}]を用いて, ' + sentence)
+            body[i] = (f'[R{quad.number}]を用いて, ' + sentence,
+                       f'[R{definition.number}], [R{quad.number}]を用いて, ' + sentence)
+    return tuple(references), body
+
+
+def plan_source_citation_emissions(model):
+    """Return source clauses and exact sentence replacements owned by recorded steps."""
+    if (not isinstance(model, ProofNarrativeModel)
+            or any(type(c.number) is not int or c.number < 1 for c in model.citations)
+            or len({c.number for c in model.citations}) != len(model.citations)):
+        return (), {}
+    return _source_citation_edits(model, allow_equal=False, include_hopf_reference_bodies=True)
+
+
+def source_reference_clauses(citation, locator, existing_lines, edits):
+    """Return only absent clauses belonging to this actual citation object."""
+    if not edits or locator != citation.reference.locator:
+        return ()
+    visible = set('\n'.join(existing_lines).splitlines())
+    additions = []
+    for owner, clause in edits:
+        if owner is citation and clause not in visible:
+            additions.append(clause)
+            visible.add(clause)
+    return tuple(additions)
+
+
+def project_source_bound_sentence(index, sentence, edits):
+    """Apply only a planned replacement to the actual emitting ProofStep."""
+    pair = edits.get(index)
+    return pair[1] if pair is not None and sentence == pair[0] else sentence
+
+
+def project_cited_sources(markdown: str, model: ProofNarrativeModel) -> str:
+    """Historical exact-line API; use the same typed source plan as emission."""
+    lines = markdown.splitlines()
+    if lines.count('証明') != 1:
+        return markdown
+    references, body = _source_citation_edits(model, allow_equal=True)
+    for citation, clause in references:
+        insert_reference_clause(lines, citation, clause)
+    for old, new in body.values():
+        tag_exact_sentence(lines, old, new)
     if lines == markdown.splitlines():
         return markdown
     return '\n'.join(lines) + ('\n' if markdown.endswith('\n') else '')
 
 
-def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
+def _citation_body_position(lines, index, anchors, boundary, end, owners):
+    """Resolve a unique compatible body row; production requires its recorded owner."""
+    if owners is None:
+        hits = [p for p in range(boundary + 1, end) if lines[p] in anchors]
+        return hits[0] if len(hits) == 1 else None
+    owner = owners.get(index)
+    if not isinstance(owner, tuple) or len(owner) != 2:
+        return None
+    pos, text = owner
+    if (type(pos) is not int or not boundary < pos < end
+            or lines[pos] != text or text not in anchors
+            or sum(row in anchors for row in lines[boundary+1:end]) != 1):
+        return None
+    return pos
+
+
+def _exact_citation_replay(step, rule):
+    from proof import apply_inference_match, find_inference_matches_for_rule
+
+    return (step.inference_rule.name == rule.name and any(
+        len(match.premises) == len(step.premises)
+        and all(a is b for a, b in zip(match.premises, step.premises))
+        and apply_inference_match(match).conclusion == step.conclusion
+        for match in find_inference_matches_for_rule(rule, step.premises)))
+
+
+def _project_index_two_locator(lines: list[str], model, owners=None) -> list[str]:
     """Replace a direct (4.8) label only with its verified GIVEN's citation."""
     from phase174_r3_r5_finite_cyclic_extension.rule import (
         Toda48IndexTwoDoubleSuspensionStatement, Toda48UniversalConditionalStatement,
@@ -158,7 +219,6 @@ def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
     )
     from phase174_r3_r6_r3_common_narrative.projection import project_verified_index_two_statement
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from proof import apply_inference_match, find_inference_matches_for_rule
 
     if (not isinstance(model, ProofNarrativeModel)
             or model.status is not ProofSearchStatus.COMPLETE or model.open_goals
@@ -166,7 +226,7 @@ def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
             or len(model.steps) != len(model.step_citation_numbers)):
         return lines
     try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
+        scope = root_ancestor_step_indices(model.steps, model.root_index, allow_equal=owners is None)
     except ValueError:
         return lines
     indices = {id(step): i for i, step in enumerate(model.steps)}
@@ -187,11 +247,7 @@ def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
         if j is None or indices.get(id(delta)) not in scope:
             continue
         canonical = toda48_index_two_inference_rule(step.conclusion)
-        if (step.inference_rule.name != canonical.name or not any(
-                len(match.premises) == len(step.premises)
-                and all(a is b for a, b in zip(match.premises, step.premises))
-                and apply_inference_match(match).conclusion == step.conclusion
-                for match in find_inference_matches_for_rule(canonical, step.premises))):
+        if not _exact_citation_replay(step, canonical):
             continue
         citation = source_citation(
             model, scope, j, Toda48UniversalConditionalStatement(),
@@ -222,14 +278,26 @@ def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
             continue
         tag = f'[R{citation.number}]'
         anchors = (old, tag + 'より, ' + old, tag + 'を用いて, ' + old)
-        hits = [k for k in range(boundary + 1, len(output)) if output[k] in anchors]
-        if len(hits) != 1:
+        pos = _citation_body_position(output, i, anchors, boundary, len(output), owners)
+        if pos is None:
             continue
-        output[hits[0]] = tag + old[len('Toda (4.8)'):]
+        output[pos] = tag + old[len('Toda (4.8)'):]
     return output
 
 
-def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
+def project_cited_index_two_locator(lines: list[str], model) -> list[str]:
+    """Historical exact-line API, retaining the original checked contract."""
+    return _project_index_two_locator(lines, model)
+
+
+def project_owned_cited_index_two_locator(lines: list[str], model, owners) -> list[str]:
+    """Use the actual retained body owner; never locate the replacement by text."""
+    if owners is None:
+        return lines
+    return _project_index_two_locator(lines, model, owners=owners)
+
+
+def _project_premise_bindings(lines: list[str], model, owners=None) -> list[str]:
     """Bind only two verified premise schemas to their actual cited GIVENs.
 
     The canonical trust gate precedes this display pass. Recheck local rule
@@ -247,7 +315,7 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
     )
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
-    from proof import Relation, RelationType, apply_inference_match, find_inference_matches_for_rule
+    from proof import Relation, RelationType
     from toda_rules import (
         TodaDeltaInjectiveStatement, TodaDeltaImageUpToSignStatement, TodaProp51FiniteDimensionalStatement,
         toda_53_n3_prop51_delta_injective_inference_rule,
@@ -286,14 +354,6 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
         if len(candidates) != 1:
             return None
         return candidates[0].number
-
-    def exact_replay(step, rule):
-        if step.inference_rule.name != rule.name:
-            return False
-        return any(len(match.premises) == len(step.premises)
-                   and all(a is b for a, b in zip(match.premises, step.premises))
-                   and apply_inference_match(match).conclusion == step.conclusion
-                   for match in find_inference_matches_for_rule(rule, step.premises))
 
     def sentence_for(step):
         try:
@@ -371,7 +431,7 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
                 canonical = cited_toda55_double_inference_rule(step.conclusion)
             except ValueError:
                 continue
-            if not exact_replay(step, canonical):
+            if not _exact_citation_replay(step, canonical):
                 continue
             numbers = (owned_number(family_leaf, records[0].locator), owned_number(second, '(5.5)'))
             connective = 'を用いて, '
@@ -393,7 +453,20 @@ def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
             anchors.add(f'[R{number}]より, ' + sentence)
             anchors.add(f'[R{number}]を用いて, ' + sentence)
         new = tags + connective + sentence
-        hits = [p for p in range(boundary+1, end) if output[p] in anchors or output[p] == new]
-        if len(hits) == 1 and output[hits[0]] != new:
-            output[hits[0]] = new
+        pos = _citation_body_position(output, i, anchors | {new}, boundary, end, owners)
+        if pos is not None and output[pos] != new:
+            output[pos] = new
     return output
+
+
+def project_cited_premise_bindings(lines: list[str], model) -> list[str]:
+    """Historical exact-line API; preserve its checked contract."""
+    return _project_premise_bindings(lines, model)
+
+
+def project_owned_cited_bindings(lines: list[str], model, owners) -> list[str]:
+    """Common entry for source-bound citation projection on actual body owners."""
+    if owners is None:
+        return lines
+    located = _project_index_two_locator(lines, model, owners=owners)
+    return _project_premise_bindings(located, model, owners=owners)

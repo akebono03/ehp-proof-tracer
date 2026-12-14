@@ -94,8 +94,8 @@ def _source_citation(model, scope: frozenset[int], *, statement_type: type,
     return namespace_matches[0] if len(namespace_matches) == 1 else None
 
 
-def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
-    """Show the quoted part actually represented by each screened GIVEN."""
+def _reference_body_edits(model, scope: frozenset[int], *, merged_zero=False, right_formula=True):
+    """Bind the shared source clauses to actual cited GIVENs, before prose."""
     from phase175_r3r9_lemma57_explicit_public.source import (
         ASSERTION_ID as LEMMA_ASSERTION,
         REFERENCE_ID as LEMMA_REFERENCE,
@@ -117,26 +117,37 @@ def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
              r" +", " ", RIGHT_FORMULA
              .replace(r"\ =\ ", "=")) + "$."),
     )
-    output = list(lines)
-    try:
-        proof_boundary = output.index("証明")
-    except ValueError:
-        return output
-    if output.count("証明") != 1:
-        return output
+    edits = []
     for source_type, assertion, reference, locator, sentence in wanted:
+        is_right_formula = source_type is TodaProp22RightFormula
+        if is_right_formula and not right_formula:
+            continue
         found = _source_citation(
             model, scope, statement_type=source_type,
             assertion_id=assertion, reference_id=reference, locator=locator,
-            allow_provenance_fallback=(locator == "Proposition 2.2"),
+            allow_provenance_fallback=is_right_formula,
         )
         if found is None:
             continue
-        citation, _ = found
-        # Already-projected reference bodies remain authoritative.
-        if citation.statement_bodies:
+        citation, index = found
+        if model.steps[index].conclusion != source_type():
             continue
-        header = f"**[R{citation.number}] {locator}.**"
+        # The explicit zero clause can supplement a merged source block.
+        # For the right-Hopf formula keep existing typed bodies authoritative.
+        if citation.statement_bodies and (is_right_formula or not merged_zero):
+            continue
+        edits.append((citation, sentence))
+    return tuple(edits)
+
+
+def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
+    """Historical reference insertion API, sharing the typed clause plan."""
+    output = list(lines)
+    if output.count("証明") != 1:
+        return output
+    proof_boundary = output.index("証明")
+    for citation, sentence in _reference_body_edits(model, scope):
+        header = f"**[R{citation.number}] {citation.reference.locator}.**"
         indices = [i for i, text in enumerate(output[:proof_boundary]) if text == header]
         if len(indices) != 1:
             continue
@@ -496,15 +507,17 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
     return result
 
 
-def project_verified_source_and_hopf_summary(lines: list[str], model) -> list[str]:
-    """Single post-render presentation hook; all other searches pass unchanged."""
+def project_verified_source_and_hopf_summary(
+    lines: list[str], model, *, reference_bodies_emitted=False,
+) -> list[str]:
+    """Keep the historical API; production only performs Hopf body projection."""
     scope = _completed_scope(model)
     if scope is None:
         return list(lines)
     from phase175_r3r12_hopf_conclusion.projection import (
         project_verified_hopf_lift_conclusion,
     )
-    with_sources = _reference_body_lines(lines, model, scope)
+    with_sources = lines if reference_bodies_emitted else _reference_body_lines(lines, model, scope)
     normalized = _normalized_zero_image(with_sources, model, scope)
     summary = _verified_hopf_chain_lines(normalized, model, scope)
     return project_verified_hopf_lift_conclusion(summary, model)
