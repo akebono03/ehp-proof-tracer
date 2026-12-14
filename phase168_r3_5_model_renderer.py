@@ -892,5 +892,8 @@ def render_model_backed_narrative_markdown(
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
-        lines = format_complete_proof_sentences(lines, model, cited_bindings_projected=True, source_citations_emitted=True)
+        lines = format_complete_proof_sentences(
+            lines, model, cited_bindings_projected=True, source_citations_emitted=True,
+            equation_owners=quotient_order_owners, equation_protected=unavailable,
+        )
     return "\n".join(lines).rstrip() + "\n"

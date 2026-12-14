@@ -59,6 +59,39 @@ def source_number(model, node):
     return number if len(owners) == 1 else None
 
 
+def group_cited_equation_rows(lines, rows):
+    """Combine adjacent certified display rows; keep each equality explicit."""
+    result = []
+    index = 0
+    while index < len(lines):
+        first = rows.get(index)
+        if first is None:
+            result.append(lines[index])
+            index += 1
+            continue
+        tag, first_math = first
+        terms = [first_math]
+        cursor = index + 1
+        while cursor < len(lines):
+            next_index = cursor
+            while next_index < len(lines) and lines[next_index] == "":
+                next_index += 1
+            if next_index >= len(lines):
+                break
+            candidate = rows.get(next_index)
+            if candidate is None or candidate[0] != tag:
+                break
+            terms.append(candidate[1])
+            cursor = next_index + 1
+        if len(terms) < 2:
+            result.append(lines[index])
+            index += 1
+            continue
+        result.append(tag + "$" + r",\quad ".join(terms) + "$.")
+        index = cursor
+    return result
+
+
 def chain_inputs(model, cyclic, scope):
     """Match the typed chain without consulting any rendered equation."""
     if (cyclic.inference_rule is None
