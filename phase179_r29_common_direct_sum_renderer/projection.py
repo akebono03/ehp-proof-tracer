@@ -120,7 +120,9 @@ def _direct_sum_display_plan(model):
 def _apply_direct_sum_display(lines, plan, *, owned_positions=None):
     """Apply the same exact-line contract to either certified owners or the legacy view."""
     _, root_line, heading, block = plan
-    output = '\n'.join(lines).split('\n')
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
+
+    output = ProjectionRows(lines, physical=True)
     if (output.count('証明') != 1 or output.count('□') != 1
             or output.count(root_line) != 1 or output.count(heading) != 1):
         return lines
@@ -130,7 +132,10 @@ def _apply_direct_sum_display(lines, plan, *, owned_positions=None):
         ref_end = next((i for i in range(ref_start+1, boundary)
                         if output[i].startswith('**[R')), boundary)
     else:
-        pos, ref_start, ref_end = owned_positions
+        offsets = {}
+        for j, origin in enumerate(output.origins):
+            offsets.setdefault(origin, j)
+        pos, ref_start, ref_end = (offsets[k] for k in owned_positions)
         if not (0 <= ref_start < ref_end <= boundary < pos < end
                 and output[pos] == root_line and output[ref_start] == heading
                 and not any(s.startswith('**[R') for s in output[ref_start+1:ref_end])
@@ -141,10 +146,11 @@ def _apply_direct_sum_display(lines, plan, *, owned_positions=None):
     refs = [i for i in range(ref_start+1, ref_end) if output[i] == GENERAL_LINE]
     if len(refs) != 1:
         return lines
-    output[pos:pos+1] = block
+    # Only the final conclusion represents the original root step.
+    output.replace(pos, pos+1, block, [None] * (len(block)-1) + [output.origins[pos]])
     r = refs[0]
-    output[r:r+1] = [GENERAL_DOMAIN+'$,', '', '$'+GENERAL_MAP+'$.']
-    return output
+    output.replace(r, r+1, [GENERAL_DOMAIN+'$,', '', '$'+GENERAL_MAP+'$.'], [output.origins[r]] * 3)
+    return output if owned_positions is not None else list(output)
 
 
 def project_owned_cited_direct_sum(lines, model, owners, reference_owners):
@@ -162,12 +168,7 @@ def project_owned_cited_direct_sum(lines, model, owners, reference_owners):
     if not (0 <= start < stop <= pos < len(lines)
             and lines[start] == heading and lines[pos] == text == root_line):
         return lines
-    # Citation entries may contain embedded newlines. Convert only the actual
-    # recorded positions to physical line offsets, preserving the old layout.
-    def offset(index):
-        return sum(s.count('\n') + 1 for s in lines[:index])
-    return _apply_direct_sum_display(lines, plan,
-                                    owned_positions=(offset(pos), offset(start), offset(stop)))
+    return _apply_direct_sum_display(lines, plan, owned_positions=(pos, start, stop))
 
 
 def project_cited_direct_sum(lines, model):

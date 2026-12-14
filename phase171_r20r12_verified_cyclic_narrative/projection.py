@@ -160,35 +160,22 @@ def suppress_exact_duplicate_body_lines(lines: list[str], *, owners=None) -> lis
         raise TypeError("lines must be a list of strings")
     if owners is not None and not isinstance(owners, dict):
         raise TypeError("owners must be a dictionary")
-    output: list[str] = []
-    seen: set[str] = set()
-    retained = {}
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
+
+    output = ProjectionRows(lines)
+    seen = set()
+    removed = []
     in_body = False
     for pos, line in enumerate(lines):
         if line in ("証明", "## 証明"):
             in_body = True
-        if in_body and "$" in line and "=" in line and line in seen:
-            continue
-        retained[pos] = len(output)
-        output.append(line)
         if in_body and "$" in line and "=" in line:
+            if line in seen:
+                removed.append(pos)
             seen.add(line)
-    if owners is not None:
-        updated = {}
-        positions = {}
-        for index, owner in owners.items():
-            if not isinstance(owner, tuple) or len(owner) != 2:
-                continue
-            pos, text = owner
-            if type(pos) is not int or pos not in retained or lines[pos] != text:
-                continue
-            updated[index] = (pos, retained[pos], text)
-            positions[pos] = positions.get(pos, 0) + 1
-        owners.clear()
-        owners.update((i, (new_pos, text))
-                      for i, (pos, new_pos, text) in updated.items()
-                      if positions[pos] == 1)
-    return output
+    for pos in reversed(removed):
+        output.replace(pos, pos+1, [], [])
+    return list(output) if owners is None else output.synchronize(lines, owners)
 
 
 def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:

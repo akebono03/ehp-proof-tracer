@@ -878,17 +878,21 @@ def render_model_backed_narrative_markdown(
     if order_summary is not None:
         lines = suppress_exact_duplicate_body_lines(lines, owners=quotient_order_owners)
     if not incomplete:
-        from phase178_r17r3_common_renderer.projection import project_typed_finite_quotient_order
-        lines = project_typed_finite_quotient_order(
+        from phase178_r17r3_common_renderer.projection import apply_owned_projection, project_typed_finite_quotient_order
+        projected = project_typed_finite_quotient_order(
             lines, model, quotient_order_owners,
             protected=protected_indices | protected_equalities, suppressed=suppressed_body_indices,
         )
+        lines = apply_owned_projection(lines, projected, quotient_order_owners)
         from phase179_r29_common_direct_sum_renderer.projection import project_owned_cited_direct_sum
-        lines = project_owned_cited_direct_sum(lines, model, quotient_order_owners, reference_owners)
+        projected = project_owned_cited_direct_sum(lines, model, quotient_order_owners, reference_owners)
+        lines = apply_owned_projection(lines, projected, quotient_order_owners, reference_owners)
         from phase179_r18_common_finite_order_renderer.projection import project_owned_finite_order_chains
-        lines = project_owned_finite_order_chains(lines, model, quotient_order_owners)
+        projected = project_owned_finite_order_chains(lines, model, quotient_order_owners)
+        lines = apply_owned_projection(lines, projected, quotient_order_owners)
         from phase176_r3r56_cited_source_display_isolated.projection import project_owned_cited_bindings
-        lines = project_owned_cited_bindings(lines, model, quotient_order_owners)
+        projected = project_owned_cited_bindings(lines, model, quotient_order_owners)
+        lines = apply_owned_projection(lines, projected, quotient_order_owners, same_positions=True)
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )

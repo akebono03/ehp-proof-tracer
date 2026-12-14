@@ -338,6 +338,60 @@ def _quotient_image_options(sentence, refs):
     return {sentence, ', '.join(f'[R{n}]' for n in refs) + 'より, ' + sentence} if refs else {sentence}
 
 
+class ProjectionRows(list):
+    """Each output row records its input occurrence, or None for new prose."""
+
+    def __init__(self, lines, *, physical=False):
+        super().__init__()
+        self.origins = []
+        for pos, line in enumerate(lines):
+            rows = line.split('\n') if physical else [line]
+            self.extend(rows)
+            self.origins.extend([pos] * len(rows))
+
+    def replace(self, start, stop, rows, origins):
+        if len(rows) != len(origins) or not 0 <= start <= stop <= len(self):
+            raise ValueError('Invalid projection interval')
+        self[start:stop] = rows
+        self.origins[start:stop] = origins
+
+    def synchronize(self, lines, owners, references=None):
+        from collections import Counter
+
+        if len(self.origins) != len(self):
+            raise ValueError('Missing projection origins')
+        positions = {old: new for new, old in enumerate(self.origins) if old is not None}
+        occurrences = Counter(self.origins)
+        valid = {i: value[0] for i, value in owners.items()
+                 if isinstance(value, tuple) and len(value) == 2 and type(value[0]) is int
+                 and 0 <= value[0] < len(lines) and lines[value[0]] == value[1]
+                 and occurrences[value[0]] == 1}
+        counts = Counter(valid.values())
+        updated = {i: (positions[p], self[positions[p]]) for i, p in valid.items() if counts[p] == 1}
+        if references is not None:
+            spans = {}
+            for number, (start, stop) in references.items():
+                rows = [j for j, p in enumerate(self.origins) if p is not None and start <= p < stop]
+                if rows and len(rows) == rows[-1] - rows[0] + 1:
+                    spans[number] = (rows[0], rows[-1] + 1)
+            references.clear()
+            references.update(spans)
+        owners.clear()
+        owners.update(updated)
+        return list(self)
+
+
+def apply_owned_projection(lines, output, owners, references=None, *, same_positions=False):
+    """Commit a checked projection, requiring origins for structural changes."""
+    if output is lines:
+        return lines
+    if not isinstance(output, ProjectionRows):
+        if not same_positions or len(output) != len(lines):
+            raise ValueError('Structural projection requires explicit origins')
+        output = ProjectionRows(output)
+    return output.synchronize(lines, owners, references)
+
+
 def project_typed_finite_quotient_order(lines, model, owners, *, protected, suppressed):
     """Move an exclusively owned generator-image paragraph after its quotient.
 
@@ -375,12 +429,12 @@ def project_typed_finite_quotient_order(lines, model, owners, *, protected, supp
     ordered = sorted(moves)
     if any(a[1] + 2 > b[0] for a, b in zip(ordered, ordered[1:])):
         return lines
-    output = list(lines)
+    output = ProjectionRows(lines)
     for pos, anchor, text, reason in reversed(ordered):
         if output[pos:pos+2] != [text, ''] or output[anchor:anchor+2] != [reason, '']:
             return lines
-        output[anchor+2:anchor+2] = output[pos:pos+2]
-        del output[pos:pos+2]
+        output.replace(anchor+2, anchor+2, output[pos:pos+2], output.origins[pos:pos+2])
+        output.replace(pos, pos+2, [], [])
     return output
 
 
