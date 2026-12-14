@@ -6,16 +6,16 @@ Any missing, ambiguous or unrelated witness leaves original lines untouched.
 """
 from __future__ import annotations
 
+from phase168_r3_3_proof_narrative_model import narrative_graph_context, narrative_step_locator
+
 
 def _step_index(model, step, scope: frozenset[int]) -> int | None:
-    """Resolve a real ancestor by unique identity, else unique value."""
-    identities = tuple(i for i in scope if model.steps[i] is step)
-    if len(identities) == 1:
-        return identities[0]
-    if identities:
+    """Resolve only an exact recorded step within the supplied root scope."""
+    try:
+        index = narrative_step_locator(model.steps)(step)
+    except ValueError:
         return None
-    values = tuple(i for i in scope if model.steps[i] == step)
-    return values[0] if len(values) == 1 else None
+    return index if index in scope else None
 
 
 def _body_index(lines: list[str], sentence: str, *, prefix: str | None = None) -> int | None:
@@ -261,10 +261,12 @@ def _project_zero_root_explanation(lines: list[str], model,
 
 def project_verified_general_narrative(lines: list[str], model) -> list[str]:
     """General, fail-closed completion-only prose improvements from a verified root."""
-    if not isinstance(lines, list) or model.root_index is None:
+    if not isinstance(lines, list) or type(getattr(model, 'root_index', None)) is not int:
         return lines
-    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
-    scope = root_ancestor_step_indices(model.steps, model.root_index)
+    context = narrative_graph_context(model)
+    if context is None:
+        return lines
+    scope, _, _, _ = context
     changed = _project_composite_images(lines, model, scope)
     changed = _project_delta_consequence(changed, model, scope)
     changed = _project_zero_root_explanation(changed, model, scope)
