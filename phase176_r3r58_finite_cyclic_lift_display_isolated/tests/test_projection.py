@@ -5,19 +5,14 @@ import pytest
 
 from phase175_r3r11_cited_hopf_narrative.projection import _rendered_sentence
 from phase176_r3r54_narrative_audit.audit import snapshot
-from phase176_r3r57_composite_hopf_display_isolated.audit import capture
 from phase176_r3r58_finite_cyclic_lift_display_isolated.projection import match_lift, project_finite_cyclic_lift
 
 
 @pytest.fixture(scope='module')
 def verified():
-    from phase176_r3r59r4_public_definitional_suspension_elision.apply import previous_stage
-    with previous_stage():
-        from unittest.mock import patch
-        from phase176_r3r58_finite_cyclic_lift_display_isolated import projection
-        with patch.object(projection, 'project_finite_cyclic_lift',
-                          lambda markdown, model: (markdown, {})):
-            return capture()
+    from phase176_r3r57_composite_hopf_display_isolated.tests.live_stage_inputs import capture_live_stage_input
+
+    return capture_live_stage_input('project_finite_cyclic_lift')
 
 
 def test_real_lift_uses_five_actual_premises(verified):

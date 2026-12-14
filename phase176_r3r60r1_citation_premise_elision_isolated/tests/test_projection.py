@@ -4,7 +4,6 @@ from dataclasses import replace
 import pytest
 
 from phase176_r3r54_narrative_audit.audit import snapshot
-from phase176_r3r57_composite_hopf_display_isolated.audit import capture
 from phase176_r3r60r1_citation_premise_elision_isolated.projection import (
     parse_display, project_citation_premise_elision, rewrite_display,
 )
@@ -12,9 +11,9 @@ from phase176_r3r60r1_citation_premise_elision_isolated.projection import (
 
 @pytest.fixture(scope='module')
 def verified():
-    from phase176_r3r60r2_public_citation_premise_elision.apply import previous_stage
-    with previous_stage():
-        return capture()
+    from phase176_r3r57_composite_hopf_display_isolated.tests.live_stage_inputs import capture_live_stage_input
+
+    return capture_live_stage_input('project_citation_premise_elision')
 
 
 def test_real_elision_keeps_model_and_renumbers_display(verified):
@@ -28,7 +27,7 @@ def test_real_elision_keeps_model_and_renumbers_display(verified):
     assert '**[R9] (5.5).**' in output and '[R10]' not in output
     assert 'Chapter V, iii)' not in output
     assert r'[R9]より, $4\nu_{5} = \eta_{5}^{3}$.' in output
-    assert r"[R2]より, $E(\eta_{2}\nu'\eta_{6})=0$." in output
+    assert r"[R2]より, $E(\eta_{2} \circ \nu' \circ \eta_{6})=0$." in output
     assert all(s not in output.split('\n証明\n',1)[1] for s in plan['removed_sentences'])
     assert snapshot(model) == snap and len(model.citations) == 10
     assert project_citation_premise_elision(output,model) == (output,{})
