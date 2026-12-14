@@ -30,26 +30,6 @@ def _body_index(lines: list[str], sentence: str, *, prefix: str | None = None) -
     return found[0] if len(found) == 1 else None
 
 
-def _given_ancestor_tags(model, step, scope: frozenset[int]) -> tuple[int, ...]:
-    """Collect only actually used registered GIVEN citations, not names."""
-    from proof import ProofRule
-    seen: set[int] = set()
-    pending = [step]
-    numbers: set[int] = set()
-    while pending:
-        current = pending.pop()
-        index = _step_index(model, current, scope)
-        if index is None:
-            return ()
-        if index in seen:
-            continue
-        seen.add(index)
-        if current.rule is ProofRule.GIVEN:
-            numbers.update(model.step_citation_numbers[index])
-        pending.extend(current.premises)
-    return tuple(sorted(numbers))
-
-
 def _project_composite_images(lines: list[str], model, scope: frozenset[int]) -> list[str]:
     """Condense three displayed premises only for a verified composite-zero step."""
     from expression import Zero
@@ -65,9 +45,14 @@ def _project_composite_images(lines: list[str], model, scope: frozenset[int]) ->
     from phase174_r3_r7_r7_composite_zero_audit.rule import (
         RULE_NAME, composite_zero_generator_inputs,
     )
+    from phase178_r17r3_common_renderer.projection import graph_context
     from proof import ProofRule
     from toda_proof_narrative_renderer import render_toda_expression_latex
 
+    context = graph_context(lines, model, with_dependencies=True)
+    if context is None or context[0] != scope:
+        return list(lines)
+    _, parents, _, _, _, inherited_refs = context
     output = list(lines)
     for index in sorted(scope):
         zero_step = model.steps[index]
@@ -116,7 +101,7 @@ def _project_composite_images(lines: list[str], model, scope: frozenset[int]) ->
                 for parent in component_steps)
                 or tuple(parent.conclusion for parent in component_steps) != requirements):
             continue
-        tags = _given_ancestor_tags(model, annihilator_step, scope)
+        tags = inherited_refs[parents[index][1]]
         if len(tags) != 1:
             continue
         component_sentences = tuple(typed_sentence(parent.conclusion, parent)
