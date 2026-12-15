@@ -71,12 +71,25 @@ def test_live_statement_headings_are_only_owned_insertions():
         assert [number for _, number in plan] == [1, 2, 3, 4]
         original = projection.split_completed_proof_sentences(lines)
         output = real(lines, model, **kwargs)
+        from phase183_r4_premise_references import plan_direct_premise_references
+        reasons = plan_direct_premise_references(
+            model.root_indices, model.hypothesis_indices, parents, reps, owners, plan)
         expected = list(lines)
+        for pos, _, _, _, prefix in reasons:
+            expected[pos] = prefix + expected[pos]
         for pos, number in reversed(plan):
             expected[pos:pos] = [f'### ({number}) の証明', '']
         assert output == projection.split_completed_proof_sentences(expected)
-        assert [line for line in original if line] == [line for line in output if line and line not in
-                                                       tuple(f'### ({n}) の証明' for n in range(1, 5))]
+        # R4 may add only the checked prefixes. Undo those exact positional
+        # insertions and all four headings to recover the original R3B body.
+        restored = list(expected)
+        for _, number in reversed(plan):
+            at = restored.index(f'### ({number}) の証明')
+            del restored[at:at+2]
+        for pos, _, _, _, prefix in reasons:
+            assert restored[pos].startswith(prefix)
+            restored[pos] = restored[pos][len(prefix):]
+        assert projection.split_completed_proof_sentences(restored) == original
         observed.append((model, plan))
         return output
 

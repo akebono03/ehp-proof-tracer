@@ -92,7 +92,17 @@ def project_owned_proof_sections(lines, model, owners):
     plan = plan_owned_proof_sections(lines, roots, parents, representatives, owners)
     if not plan:
         return lines
+    from proof import ProofRule
+    from phase183_r4_premise_references import plan_direct_premise_references
+
     result = list(lines)
+    hypotheses = tuple(model.hypothesis_indices)
+    actual_hypotheses = {i for i, step in enumerate(steps)
+                         if step.rule is ProofRule.HYPOTHESIS}
+    if set(hypotheses) == actual_hypotheses:
+        for pos, _, _, _, prefix in plan_direct_premise_references(
+                roots, hypotheses, parents, representatives, owners, plan):
+            result[pos] = prefix + result[pos]
     for pos, number in reversed(plan):
         result[pos:pos] = [f'### ({number}) の証明', '']
     return result
