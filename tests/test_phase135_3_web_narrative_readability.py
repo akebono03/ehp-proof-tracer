@@ -50,22 +50,23 @@ def test_phase135_3_group_proof_has_compact_reading_width():
     encoding="utf-8"
   )
 
-  assert (
-    "#group-proof-rendered-lines"
-    in stylesheet
-  )
-  assert (
-    "max-width: 52rem;"
-    in stylesheet
-  )
-  assert (
-    "margin-left: auto;"
-    in stylesheet
-  )
-  assert (
-    "margin-right: auto;"
-    in stylesheet
-  )
+  # Both proof pages use the shared class; their element IDs remain distinct.
+  for filename, element_id in (
+    ("index.html", "group-proof-rendered-lines"),
+    ("statement_query.html", "statement-proof-rendered-lines"),
+  ):
+    template = (ROOT / "templates" / filename).read_text(encoding="utf-8")
+    anchor = f'id="{element_id}"'
+    assert template.count(anchor) == 1
+    opening = template.split(anchor, 1)[1].split(">", 1)[0]
+    assert 'class="proof-rendered-lines"' in opening
+
+  selector = ".proof-rendered-lines {"
+  assert stylesheet.count(selector) == 1
+  rule = stylesheet.split(selector, 1)[1].split("}", 1)[0]
+  assert "max-width: 52rem;" in rule
+  assert "margin-left: auto;" in rule
+  assert "margin-right: auto;" in rule
 
 
 def test_phase135_3_group_proof_reduces_display_math_vertical_spacing():
@@ -77,17 +78,10 @@ def test_phase135_3_group_proof_reduces_display_math_vertical_spacing():
     encoding="utf-8"
   )
 
-  assert (
-    "#group-proof-rendered-lines .katex-display"
-    in stylesheet
-  )
-  assert (
-    "margin-top: 0.5rem;"
-    in stylesheet
-  )
-  assert (
-    "margin-bottom: 0.5rem;"
-    in stylesheet
-  )
+  selector = ".proof-rendered-lines .katex-display {"
+  assert stylesheet.count(selector) == 1
+  rule = stylesheet.split(selector, 1)[1].split("}", 1)[0]
+  assert "margin-top: 0.5rem;" in rule
+  assert "margin-bottom: 0.5rem;" in rule
 
 

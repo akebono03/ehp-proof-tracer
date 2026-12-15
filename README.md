@@ -1,8 +1,26 @@
 # EHP Proof Tracer
 
+<!-- PHASE182_FINAL_CLOSEOUT_20261215 -->
+
+## Current development status — Phase 182 implementation and verification complete (2026-12-15)
+
+Phase 182 changed the planned scope from Render deployment to the verified conditional proof of Chapter V, Lemma 5.2 and the unification of group and general statement proof infrastructure. The mathematical group scope remains the free part and 2-primary component of sphere homotopy groups. No new 8-stem completed group or deployment is claimed. The previous Phase 181 deployment plan below is historical.
+
+The Statement query exposes Chapter V, Lemma 5.2 at `/statements?chapter=5&statement=lemma-5-2`. For a positive integer $i$, assume $\alpha\in\pi_i(S^3)$, $2\alpha=0$ and $\beta\in\{\eta_3,2\iota_4,E\alpha\}_1$. The verified conditional proof establishes $H(\beta)=E^2\alpha$, $2\beta=\eta_3\circ E\alpha\circ\eta_{i+1}$, $\beta\in\pi_{i+2}^3$ and $\Delta(E^2\alpha)=0$. Corollary 3.7 is used as an adopted citation, not independently proved. The final model has 223 step records, four roots and 13 citations. Catalog entries record measured completion, not transferable proof certificates.
+
+Group results and general statement results use a shared typed proof result, search context, inference validation, verification handoff, `ProofNarrativeModel`, and common renderer. Source-first search, first successful proof termination, no uniqueness check, scoped hypotheses and publication-order restrictions are maintained. Group and statement query inputs and completion conditions remain distinct where mathematically necessary. The shared graph functions validate step identity and ancestry; individual presentation projections retain typed eligibility, citation and ordering guards. The renderer does not introduce new proof steps. The common CSS class `proof-rendered-lines` serves both proof views.
+
+C4 Final Audit covers 33 registered group routes plus Lemma 5.2: 34 public proof snapshots, 776 step records, 174 citations and 35 prior-group links (counts with multiplicity). Twenty-one inventoried projection functions retained their observed effects; 297 historical downstream input/output cases matched exactly. The 868 projection records and 237 common-call aggregate records (5,226 calls) showed zero observed owner-position mismatches. C4D alone reduced production code by a net 31 lines. The audit preserves observed order and output; it does not certify arbitrary future graphs or browser pixel quality. Local identity/consumer checks and repeated graph construction remain potential hardening/performance tasks. Stale row ownership must not be reused after non-owned transformations.
+
+The initial active `tests/` run reported 4472 passed, 3 failed and 12 setup errors in 530.55s. R1 corrected only three test files (shared CSS selector, formatter fixture keyword forwarding, non-suspension zero-image rejection); 26 focused tests passed in 31.13s. The corrected active suite was rerun once: **4487 passed in 553.97s**, exit code 0, no failures, errors, skips or deselections; the saved comparison reports identical test identities. Focused counts are not added. The Phase 155 audit-only collection boundary remains unchanged. Four known historical Phase 174 source guards remain outside the active suite and were neither rerun nor resolved.
+
+Measurement HEAD `2a3c5124472d00c6cfbf1e94e8b2e552cdedebac`; final test HEAD `220568afe9de7ce23146ca72fa0a418757a67218`; test tree `b66cca54094df0565cf0130a5e13057be50903b0`. The intervening delta is exactly the three reviewed test files. Gates: `PASS_PHASE182_R8R6DC8E3C6C4_FINAL_AUDIT`, `PASS_PHASE182_FULL_PYTEST_RERUN`. Evidence ZIP SHA-256 `5d4c1791507337002a0610a3a38b636bd21ec0b19fd11ef42967d37a83036c7f`; JUnit XML `bb7edce01b1394ac3e9e6140e2fd76ef284a0dd4089d4d1bf68f98f17e641bdb`; stdout `458502601eff454d3ba95588e44995e9b9a4f787475fa623bc69e8e27f3ff1d4`; stderr `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`. The document-only closeout reuses these verified results without another proof search or pytest run.
+
+Local launch: `python -m flask --app web_app:create_app run`. The next-phase candidates are source-first 8-stem development and a separate trial Render deployment, both deferred from Phase 182; their order is not fixed by this closeout. See [design](docs/design.md), [roadmap](docs/roadmap.md), [development log](docs/development_log.md), and [proof records](docs/proof_records.md). This section supersedes earlier current-status statements.
+
 <!-- PHASE181_FINAL_CLOSEOUT_20261204 -->
 
-## Current development status — Phase 181 formally closed (2026-12-04)
+## Historical checkpoint — Phase 181 formally closed (2026-12-04)
 
 Phase 181 adds navigation to existing completed proofs, not new mathematical results. The scope remains the free part and 2-primary component of sphere homotopy groups. The measured catalog covers 33 coordinates: 28 unstable groups through the 7-stem, two stable bases $(8,6),(9,7)$ and three stable regression coordinates $(3,1),(5,3),(6,4)$. This is not a catalog of all registered groups or all previously verified historical targets.
 
@@ -14,7 +32,7 @@ R5 compared the R1 historical presentation modules with the current route and ve
 
 Verification HEAD: `b684168e25a5c24262b6a26f793266824b6eaafa`; baseline HEAD: `04a23899559f6e712121a7a85efc8a2411315f94`. Gate: `PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`. The end-of-phase active `tests/` suite passed **3890 tests in 287.28s** (zero failures, errors or skips; exit code 0). The R4R1 focused suite separately passed 73 tests, including the repaired historical Flask test outside `tests/`. Counts are not added together. R5 summary SHA-256: `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`. Previously documented historical Phase 174 source-guard failures remain outside the active-suite claim.
 
-Local launch: `python -m flask --app web_app:create_app run`. The next phase (182) is a trial deployment to Render, followed by Phase 183's source-first inventory and proof development for the 8-stem. Neither is implemented in Phase 181. The deferred renderer hardening candidates 05/06/07 remain in the roadmap. Earlier status sections are historical; this section takes precedence.
+Local launch: `python -m flask --app web_app:create_app run`. At the Phase 181 checkpoint, the plan was a trial deployment to Render in Phase 182, followed by an 8-stem inventory and proof development in Phase 183. The plan was subsequently changed in Phase 182. Neither feature was implemented in Phase 181. The deferred renderer hardening candidates 05/06/07 remain in the roadmap. This section records the Phase 181 checkpoint; the Phase 182 section above takes precedence.
 
 <!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
 

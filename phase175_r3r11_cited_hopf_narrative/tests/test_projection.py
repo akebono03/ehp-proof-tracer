@@ -278,3 +278,102 @@ def test_common_reference_plan_and_legacy_boundary(pi73_verified, monkeypatch):
         raise AssertionError('Historical reference body insertion called by production')
     monkeypatch.setattr(hopf, '_reference_body_lines', forbidden)
     assert render_model_backed_narrative_markdown(result, model) == before
+
+
+def test_cited_completed_scope_reuses_common_graph(pi73_verified, monkeypatch):
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from phase175_r3r11_cited_hopf_narrative import projection as hopf
+
+    _, model = pi73_verified
+    context = narrative_graph_context(model)
+    assert context is not None
+    calls = []
+
+    def observe(value):
+        calls.append(value)
+        return narrative_graph_context(value)
+
+    monkeypatch.setattr(hopf, 'narrative_graph_context', observe)
+    assert hopf._completed_scope(model) == context[0]
+    assert len(calls) == 1 and calls[0] is model
+    assert hopf._completed_scope(replace(model, root_index=None)) is None
+    assert len(calls) == 1
+    monkeypatch.setattr(hopf, 'narrative_graph_context', lambda value: None)
+    assert hopf._completed_scope(model) is None
+
+
+def test_typed_hopf_citation_keeps_given_type_scope_and_uniqueness(pi73_verified):
+    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
+    from phase175_r3r11_cited_hopf_narrative import projection as hopf
+    from proof import ProofRule
+
+    _, model = pi73_verified
+    scope = hopf._completed_scope(model)
+    assert scope is not None
+    root = model.steps[model.root_index]
+    eta_indices = tuple(i for i in scope
+                        if model.steps[i].rule is ProofRule.GIVEN
+                        and type(model.steps[i].conclusion) is TodaEtaFamilyGeneralDefinition)
+    assert eta_indices
+    numbers = {n for i in eta_indices for n in model.step_citation_numbers[i]}
+    assert numbers == {5}
+    other_numbers = {n for i in scope if i not in eta_indices
+                     and model.steps[i].rule is ProofRule.GIVEN
+                     for n in model.step_citation_numbers[i]}
+    assert other_numbers - numbers
+    assert hopf._ancestor_citation(model, scope, root, TodaEtaFamilyGeneralDefinition) == 5
+    assert hopf._ancestor_citation(model, scope, root, object) is None
+    assert hopf._ancestor_citation(model, scope - {eta_indices[0]}, root,
+                                   TodaEtaFamilyGeneralDefinition) is None
+    assert hopf._ancestor_citation(model, scope, replace(root),
+                                   TodaEtaFamilyGeneralDefinition) is None
+    altered = list(model.step_citation_numbers)
+    altered[eta_indices[0]] = (5, 6)
+    ambiguous = replace(model, step_citation_numbers=tuple(altered))
+    assert hopf._ancestor_citation(ambiguous, scope, root,
+                                   TodaEtaFamilyGeneralDefinition) is None
+
+
+def test_cited_hopf_rejects_equal_unrecorded_given(pi73_verified):
+    from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
+    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+    from phase175_r3r11_cited_hopf_narrative import projection as hopf
+    from proof import ProofRule
+
+    _, model = pi73_verified
+    scope = hopf._completed_scope(model)
+    assert scope is not None
+    i = next(i for i in sorted(scope) if model.steps[i].rule is ProofRule.GIVEN
+             and type(model.steps[i].conclusion) is TodaEtaFamilyGeneralDefinition)
+    source = model.steps[i]
+    clone = replace(source)
+    assert clone == source and clone is not source
+    steps = list(model.steps)
+    steps[i] = clone
+    damaged = replace(model, steps=tuple(steps))
+    assert root_ancestor_step_indices(damaged.steps, damaged.root_index) == scope
+    assert hopf._completed_scope(damaged) is None
+    assert hopf._ancestor_citation(damaged, scope, damaged.steps[damaged.root_index],
+                                   TodaEtaFamilyGeneralDefinition) is None
+    lines = ['使用する結果', '', '証明', '', '元の数学的表示', '', '□']
+    assert hopf.project_verified_source_and_hopf_summary(lines, damaged) == lines
+    assert model.steps[i] is source
+
+
+def test_cited_hopf_projection_uses_exact_ancestry(pi73_verified, monkeypatch):
+    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+    from phase175_r3r11_cited_hopf_narrative import projection as hopf
+
+    result, model = pi73_verified
+    expected = render_model_backed_narrative_markdown(result, model)
+    calls = []
+
+    def observe(steps, index, *, allow_equal=True):
+        calls.append((steps, index, allow_equal))
+        return root_ancestor_step_indices(steps, index, allow_equal=allow_equal)
+
+    monkeypatch.setattr(hopf, 'root_ancestor_step_indices', observe)
+    actual = render_model_backed_narrative_markdown(result, model)
+    assert actual == expected
+    assert len(calls) >= 3
+    assert all(steps is model.steps and not allow_equal for steps, _, allow_equal in calls)

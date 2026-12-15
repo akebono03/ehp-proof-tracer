@@ -1,8 +1,47 @@
 # EHP Proof Tracer 設計
 
+<!-- PHASE182_FINAL_CLOSEOUT_20261215 -->
+
+## Phase 182 終了時の現行設計（2026-12-15）
+
+### 命題としての群構造と共通証明基盤
+
+Phase 182 は Render 試験デプロイではなく、Chapter V, Lemma 5.2 の条件付き命題の証明構築と、群構造命題・一般命題の証明基盤の共通化を対象とした。群構造も命題の一種として扱う。Source-first（出典優先）、First Successful Proof Search（最初の成功で終了）、唯一性検査なし、一般規則優先を維持する。自由部分・2一次成分という群計算の範囲は変更しない。
+
+`ProofResult` は群構造・一般命題の共通結果であり、目標・局所仮定・結論・根・未解決 Goal の意味を保つ。単一根の群構造と複数根の条件付き命題は、異なる問い合わせ条件を持つが、別の証明エンジンを必要としない。`statement_proof_scope.py` のスコープと `verify_statement_proof()`、共通の探索・出典取得・推論検証・Search Context（探索文脈）によって、局所仮定や出典の利用範囲、先行文献の順序、未完成状態を区別する。先行文献の引用は新たな独立証明とは異なる。出典取得に失敗した場合に表示だけで完成を宣言してはならない。
+
+```text
+群構造 Goal / 条件付き命題 Goal と仮定
+    → 共通の型付き探索・推論・出典制約
+    → ProofResult / 検証済み証明木（必要なら複数根）
+    → 共通 ProofNarrativeModel / Narrative Context
+    → 型付き投影・所有情報付き投影・個別表示変換
+    → 共通 Renderer / Web 表示
+```
+
+`phase168_r3_3_proof_narrative_model.py` は `narrative_step_locator()`、`root_ancestor_step_indices()`、`narrative_graph_context()` で証明段階の同一性・祖先・前提・消費側の情報を扱う。引用番号と実際の証明段階の関連を保持し、数式文字列の一致を数学的証拠にしない。単一根専用投影を複数根の証明へ無条件に拡張しない。完成済みの証明段階や引用を表示のために追加・変更しない。
+
+### Statement query と Lemma 5.2
+
+`web_statement_proof.py` の `build_standard_web_statement_proof_view()` はカタログ記録を証明証書とみなさず、現行のスコープ内証明候補と検証結果を共通モデル・`render_model_backed_narrative_markdown()` へ渡す。`/statements?chapter=5&statement=lemma-5-2` が閲覧経路である。`phase182_lemma52_hopf.py`、`phase182_lemma52_double.py`、`phase182_lemma52_closure.py` が対象命題の型付き構成を扱う。添字 $i$ は正の整数、局所仮定は $\alpha\in\pi_i(S^3)$、$2\alpha=0$、$\beta\in\{\eta_3,2\iota_4,E\alpha\}_1$。四結論は証明記録を参照。Corollary 3.7 は引用のみである。証明モデルの実測は223段階、13引用、4根。詳細な表示行・証明段階の番号を混同しない。
+
+`templates/proof_rendered_lines.html` と `.proof-rendered-lines` を群証明・一般命題証明で共有する。従来の群証明閲覧リンクの数学的意味・所有条件は変えない。
+
+### Narrative Projection（文章投影）の責務境界
+
+型付き等式列、零像、有限位数、有限商・直和、引用の共通処理へ集約した。`phase178_r17r3_common_renderer/projection.py` の `apply_owned_projection()` は前段の表示行所有情報を同期する。`phase168_r3_5_model_renderer.py` から `format_complete_proof_sentences()` へ現行の所有情報と保護情報を渡す。後段の文章・引用の変換で位置が変わった後に旧所有位置を無条件に再利用しない。零像を suspension の式 $E(x)=0$ として出力する共通処理は `TodaSuspensionMap` に限定する。他の写像の零像を懸垂と誤表示しない。
+
+C4D は群位数、巡回群持ち上げ、巡回結論、一般文章、引用祖先、合成 Hopf、引用付き Hopf の依存情報を整理した。C4E では21投影関数の動作を照合し、過去297入出力ケースの完全一致と実測所有情報の不整合0を確認した。Hopf 等式列圧縮、持ち上げ説明、定義による suspension 省略、引用前提省略は異なる責務を担い、順序に依存する。今回効果が未観測の関数も型付き成立条件を持つ限り削除しない。局所的同一性・消費側照合、グラフ再取得の費用、後段の型付き所有情報への移行は残存課題である。
+
+### 終了時の検証境界
+
+C4 Final Audit: 33群と Lemma 5.2 の34公開証明、776段階、174引用、35先行群リンク、21投影関数、297過去入出力一致、868投影記録、237共通呼び出し集計（5,226回）、所有情報不整合0。C4D の本番コード純削減は31行。過去の古い所有情報を仮に再利用した場合の102ケース・622索引の不一致候補は現在の実障害と区別する。単一根・複数根の全入力や未来の命題を保証するものではない。
+
+測定 HEAD `2a3c5124472d00c6cfbf1e94e8b2e552cdedebac`、最終テスト HEAD `220568afe9de7ce23146ca72fa0a418757a67218`。初回全体テストの3失敗・12エラーに対し、R1 はテスト3ファイルのみ訂正し限定26件合格、再実行で現行 `tests/` 全4,487件合格（553.97秒、失敗・エラー・スキップ・新規除外0）。Phase 155 の監査専用境界を維持し、Phase 174 の既知の履歴固定 Source Guard 4件は範囲外・未解決とする。Render デプロイ、8-stem の完成証明は今回の終了範囲外である。以下の過去設計と矛盾する場合は本節を優先する。
+
 <!-- PHASE181_FINAL_CLOSEOUT_20261204 -->
 
-## Phase 181 正式終了時の現行設計（2026-12-04）
+## Phase 181 正式終了時の設計（履歴、2026-12-04）
 
 Phase 181 は完成証明の閲覧機能を追加する。自由部分と2-primary（2一次成分）の既存の数学的証明範囲は拡張しない。Source-first（出典優先）、First Successful Proof Search（最初の成功で終了）、唯一性検査なし、一般規則優先、および Phase 180 の信頼境界を維持する。
 
@@ -31,7 +70,7 @@ Phase 181 は完成証明の閲覧機能を追加する。自由部分と2-prima
 
 ### 検証境界
 
-R5 の実 GET 33件は探索33回、Trust Boundary 33回、完成33群。延べ553 ProofStep、161出典、証明終了記号を含む非空本文359行、未解決 Goal・対象群の直接 GIVEN・未使用引用は各0。R1 基準の3つの旧 Web 表示モジュールを別プロセスに読み込み、現行と比較した33群の Markdown・引用所有情報・表示行などは完全一致。先行 DB 引用52件のうち35件（24異なる行先）をリンクし、測定範囲外17件はリンクしない。HEAD `b684168e25a5c24262b6a26f793266824b6eaafa`、`PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`、現行 `tests/` 3890件合格（287.28秒、失敗・エラー・スキップ0）。R5 summary SHA-256 `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`。ブラウザ画素品質、全入力・全登録群・全文献命題の独立検証は認定しない。Phase 182 のデプロイと Phase 183 の8-stem は未着手である。以下は歴史的な設計記録で、現在の閲覧仕様は本節を優先する。
+R5 の実 GET 33件は探索33回、Trust Boundary 33回、完成33群。延べ553 ProofStep、161出典、証明終了記号を含む非空本文359行、未解決 Goal・対象群の直接 GIVEN・未使用引用は各0。R1 基準の3つの旧 Web 表示モジュールを別プロセスに読み込み、現行と比較した33群の Markdown・引用所有情報・表示行などは完全一致。先行 DB 引用52件のうち35件（24異なる行先）をリンクし、測定範囲外17件はリンクしない。HEAD `b684168e25a5c24262b6a26f793266824b6eaafa`、`PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`、現行 `tests/` 3890件合格（287.28秒、失敗・エラー・スキップ0）。R5 summary SHA-256 `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`。ブラウザ画素品質、全入力・全登録群・全文献命題の独立検証は認定しない。当時の計画では Phase 182 のデプロイと Phase 183 の8-stem は未着手であった。Phase 182 で計画を変更した。現在の設計は冒頭の Phase 182 節を優先する。
 
 <!-- PHASE180_FINAL_CLOSEOUT_20261203 -->
 

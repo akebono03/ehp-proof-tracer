@@ -53,9 +53,13 @@ def canonical():
         guards.append(frozenset(protected))
         return original(lines, passed_model, owners, protected=protected, suppressed=suppressed)
 
-    def record_formatted(lines, passed_model):
+    def record_formatted(lines, passed_model, **kwargs):
         assert passed_model is model and len(guards) == 1
-        output = formatter(lines, passed_model)
+        assert kwargs['cited_bindings_projected'] is True
+        assert kwargs['source_citations_emitted'] is True
+        assert isinstance(kwargs['equation_owners'], dict)
+        assert 'equation_protected' in kwargs
+        output = formatter(lines, passed_model, **kwargs)
         raw.append((list(output), guards[0]))
         return output
 

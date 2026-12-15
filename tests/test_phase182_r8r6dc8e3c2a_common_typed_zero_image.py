@@ -27,12 +27,12 @@ def test_common_zero_image_projection_preserves_both_contracts():
     assert zero_generator_sentence(single) is None
     assert zero_generator_sentence(single, require_typed_factors=True) == (
         '$E(' + render_toda_public_group_generator_latex(a) + ')=0$.')
-    # A different typed map is still considered in the broad legacy collision
-    # check, but cannot become an eligible suspension-reason sentence.
+    # Both modes must reject non-suspension maps. Typed factors alone do not
+    # authorize writing an E-image for an H-image (C5B2 contract).
     other_map = TodaHopfInvariantMap(TodaPrimaryGroup(5, 3), TodaPrimaryGroup(5, 5))
     other = replace(step, conclusion=replace(value, map=other_map))
     assert zero_generator_sentence(other) is None
-    assert zero_generator_sentence(other, require_typed_factors=True) == expected
+    assert zero_generator_sentence(other, require_typed_factors=True) is None
     nonzero = replace(step, conclusion=replace(value, target_generator=a))
     for mode in (False, True):
         assert zero_generator_sentence(nonzero, require_typed_factors=mode) is None
