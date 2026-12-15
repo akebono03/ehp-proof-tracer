@@ -43,19 +43,27 @@ def plan_owned_proof_sections(lines, roots, parents, representatives, owners):
     root_reps = tuple(representatives[r] for r in roots)
     if tuple(first.get(r) for r in root_reps) != tuple(range(1, len(roots) + 1)):
         return ()
+    from phase178_r17r3_common_renderer.projection import group_emission_owners
+
+    try:
+        groups = group_emission_owners(owners, lines)
+    except ValueError:
+        return ()
     by_position = {}
-    for index, entry in owners.items():
-        if (type(index) is not int or not 0 <= index < total
-                or not isinstance(entry, tuple) or len(entry) != 2):
+    for pos, (_, indices) in groups.items():
+        if (not start < pos < end
+                or any(not 0 <= index < total for index in indices)):
             return ()
-        pos, text = entry
-        rep = representatives[index]
-        if (type(pos) is not int or not start < pos < end
-                or rep not in first or pos in by_position
-                or not isinstance(text, str) or not text.strip()
-                or lines[pos] != text):
+        reps = tuple(representatives[index] for index in indices)
+        numbers = {first.get(rep) for rep in reps}
+        if len(numbers) != 1 or None in numbers:
             return ()
-        by_position[pos] = (first[rep], rep)
+        number, = numbers
+        # A combined row may finish a section, but cannot contain a root
+        # followed by another step, or mix two conclusion sections.
+        if any(rep in root_reps for rep in reps[:-1]):
+            return ()
+        by_position[pos] = (number, reps[-1])
     body_positions = [i for i in range(start + 1, end) if lines[i].strip()]
     if set(body_positions) != set(by_position):
         return ()

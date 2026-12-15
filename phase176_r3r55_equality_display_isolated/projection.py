@@ -167,13 +167,176 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
             retained.add(i)
     return hidden
 
+def match_zero_transfer(step, *, quantified=False):
+    """Return the exact equality and zero premises of a replayed transfer."""
+    from expression import Expression
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase169_r3k_narrative_projection import is_zero_relation
+    from phase182_lemma52_double import UniversalGroupClaim
+
+    claim = step.conclusion
+    if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
+            or len(step.premises) != 2 or (type(claim) is UniversalGroupClaim) != quantified):
+        return None
+    if not quantified and step.inference_rule.name != 'zero equality implies zero':
+        return None
+    rel = claim.relation if quantified else claim
+    if not is_zero_relation(rel, lhs_type=Expression):
+        return None
+    pairs = (step.premises, tuple(reversed(step.premises))) if quantified else (tuple(reversed(step.premises)),)
+    for eq, zero in pairs:
+        a, b = eq.conclusion, zero.conclusion
+        if quantified:
+            if not (type(a) is UniversalGroupClaim and type(b) is UniversalGroupClaim
+                    and a.binding == claim.binding == b.binding):
+                continue
+            a, b = a.relation, b.relation
+        if (equality(a) and is_zero_relation(b, lhs_type=Expression)
+                and a.lhs == rel.lhs and a.rhs == b.lhs
+                and replayable_inference(claim, step)):
+            return eq, zero
+    return None
+
+def project_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
+    """Combine a cited equality and its adjacent zero consequence.
+
+    The common typed zero-transfer matcher supplies mathematical evidence.
+    Preserve every original emission owner; a prior zero is either a declared
+    hypothesis or an earlier retained single equation. No root is absorbed.
+    Only fully owned proof bodies and exactly accounted citation reasons qualify.
+    """
+    from phase168_r3_29_order_projection import project_step_representatives
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+    from phase178_r17r3_common_renderer.projection import ProjectionRows, group_emission_owners
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase183_r3b_proof_sections import plan_owned_proof_sections
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+        return lines, owners
+    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
+    if not roots:
+        return lines, owners
+    steps = model.steps
+    positions = {id(step): i for i, step in enumerate(steps)}
+    if len(positions) != len(steps):
+        return lines, owners
+    try:
+        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
+        groups = group_emission_owners(owners, lines)
+        context = narrative_graph_context(model, representatives=reps)
+    except (TypeError, ValueError):
+        return lines, owners
+    if context is None:
+        return lines, owners
+    scope, parents, consumers, _ = context
+    if any(p != positions.get(id(parent)) or p >= i for i, ps in enumerate(parents)
+           for p, parent in zip(ps, steps[i].premises)):
+        return lines, owners
+    if any(i not in scope or reps[i] != i for _, members in groups.values() for i in members):
+        return lines, owners
+    start = [i for i, row in enumerate(lines) if row in ('証明', '## 証明')]
+    end = [i for i, row in enumerate(lines) if row == '□']
+    if len(start) != 1 or len(end) != 1 or start[0] >= end[0]:
+        return lines, owners
+    start, end = start[0], end[0]
+    if (set(groups) != {p for p in range(start+1, end) if lines[p].strip()}
+            or any(row.strip() for row in lines[end+1:])):
+        return lines, owners
+    section_plan = (plan_owned_proof_sections(lines, roots, parents, reps, owners)
+                    if len(roots) > 1 else ())
+    if len(roots) > 1 and not section_plan:
+        return lines, owners
+    hypotheses = set(model.hypothesis_indices)
+    if hypotheses != {i for i, step in enumerate(steps) if step.rule is ProofRule.HYPOTHESIS}:
+        return lines, owners
+    blocked = {reps[i] for i in set(roots) | hypotheses | set(protected) if type(i) is int and 0 <= i < len(steps)}
+
+    def math_parts(node):
+        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=model.root_index is None)
+        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
+            return None
+        lhs, rhs = (part.strip() for part in latex.split('='))
+        return (latex, lhs, rhs) if lhs and rhs else None
+
+    def section(pos):
+        return max((n for start, n in section_plan if start <= pos), default=1)
+
+    planned = []
+    for pos, (text, indices) in sorted(groups.items()):
+        if len(indices) != 1:
+            continue
+        j, = indices
+        if j in blocked or model.step_citation_numbers[j]:
+            continue
+        transfer = match_zero_transfer(steps[j])
+        if transfer is None:
+            continue
+        eq, zero = transfer
+        a, b = reps[positions[id(eq)]], reps[positions[id(zero)]]
+        if (a in blocked or a not in owners or steps[a].rule is not ProofRule.INFERENCE
+                or model.step_citation_numbers[a] or consumers[a] != {j}
+                or not replayable_inference(eq.conclusion, eq)):
+            continue
+        eq_owner = owners[a]
+        if len(eq_owner) != 2:
+            continue
+        first, eq_text = eq_owner
+        if (first + 2 != pos or lines[first+1] != '' or section(first) != section(pos)
+                or groups[first][1] != (a,)):
+            continue
+        terms = tuple(math_parts(node) for node in (eq, zero, steps[j]))
+        if any(term is None for term in terms):
+            continue
+        (eq_latex, left, middle), (zero_latex, zleft, zright), (result_latex, rleft, rright) = terms
+        if (middle != zleft or left != rleft or zright != '0' or rright != '0'
+                or len({left, middle, '0'}) != 3 or text != '$' + result_latex + '$.'):
+            continue
+        numbers = direct_premise_citation_numbers(model, eq, locate_step=lambda node: positions.get(id(node)))
+        if not numbers or any(not any(c.number == n and c.statement_bodies and
+                    positions[id(p)] in c.step_indices for c in model.citations
+                    for p in eq.premises if p.rule is ProofRule.GIVEN) for n in numbers):
+            continue
+        tags = ', '.join(f'[R{n}]' for n in numbers)
+        if eq_text not in (tags + 'より, $' + eq_latex + '$.', tags + 'を用いて, $' + eq_latex + '$.'):
+            continue
+        if zero.rule is ProofRule.HYPOTHESIS:
+            if positions[id(zero)] not in hypotheses:
+                continue
+            reason = tags + 'より, '
+        elif zero.rule is ProofRule.INFERENCE and b in owners and b not in blocked:
+            witness = owners[b]
+            if (len(witness) != 2 or witness[0] >= first
+                    or not witness[1].endswith('$' + zero_latex + '$.')):
+                continue
+            reason = tags + 'および既に示した零等式より, '
+        else:
+            continue
+        planned.append((first, pos, a, j, b, reason + '$' + ' = '.join((left, middle, '0')) + '$.'))
+    # Edits proceed from the end to preserve the earlier input occurrences.
+    # A previous merge cannot consume the witness of another edit.
+    result, updated = lines, owners
+    seen, witnesses = set(), set()
+    for first, pos, a, j, b, text in reversed(planned):
+        if (seen | witnesses).intersection((a, j)) or b in seen:
+            continue
+        try:
+            candidate, mapped = ProjectionRows.merge_owned_interval(result, updated, first, pos+1, text)
+        except ValueError:
+            continue
+        if len(roots) > 1 and not plan_owned_proof_sections(candidate, roots, parents, reps, mapped):
+            continue
+        result, updated = candidate, mapped
+        seen.update((a, j))
+        witnesses.add(b)
+    return result, updated
+
 def _project_zero_chains(model, order, body_by_step, *, quantified):
     """Project checked zero transfers; rendered text is only a display guard."""
     from expression import Expression
     from phase168_r3_29_order_projection import project_scoped_step_representatives
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase169_r3k_narrative_projection import direct_premise_citation_numbers, is_zero_relation
-    from phase182_lemma52_double import UniversalGroupClaim
 
     if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
             or model.root_index is not None or not model.root_indices):
@@ -202,28 +365,11 @@ def _project_zero_chains(model, order, body_by_step, *, quantified):
                 and not cited(j, step) and consumers[j] == {consumer})
 
     def transfer(step):
-        claim = step.conclusion
-        if (step.rule is not ProofRule.INFERENCE or step.inference_rule is None
-                or len(step.premises) != 2 or (type(claim) is UniversalGroupClaim) != quantified):
+        pair = match_zero_transfer(step, quantified=quantified)
+        if pair is None:
             return None
-        if not quantified and step.inference_rule.name != 'zero equality implies zero':
-            return None
-        rel = claim.relation if quantified else claim
-        if not is_zero_relation(rel, lhs_type=Expression):
-            return None
-        pairs = (step.premises, tuple(reversed(step.premises))) if quantified else (tuple(reversed(step.premises)),)
-        for eq, zero in pairs:
-            a, b = eq.conclusion, zero.conclusion
-            if quantified:
-                if not (type(a) is UniversalGroupClaim and type(b) is UniversalGroupClaim
-                        and a.binding == claim.binding == b.binding):
-                    continue
-                a, b = a.relation, b.relation
-            if (equality(a) and is_zero_relation(b, lhs_type=Expression)
-                    and a.lhs == rel.lhs and a.rhs == b.lhs
-                    and replayable_inference(claim, step)):
-                return reps[locate(eq)], reps[locate(zero)], eq, zero
-        return None
+        eq, zero = pair
+        return reps[locate(eq)], reps[locate(zero)], eq, zero
 
     def parts(j):
         line = body_by_step.get(j)

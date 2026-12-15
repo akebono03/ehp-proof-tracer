@@ -69,27 +69,14 @@ def test_live_statement_headings_are_only_owned_insertions():
         reps = project_step_representatives(model)
         plan = plan_owned_proof_sections(lines, model.root_indices, parents, reps, owners)
         assert [number for _, number in plan] == [1, 2, 3, 4]
-        original = projection.split_completed_proof_sentences(lines)
         output = real(lines, model, **kwargs)
         from phase183_r4_premise_references import plan_direct_premise_references
         reasons = plan_direct_premise_references(
             model.root_indices, model.hypothesis_indices, parents, reps, owners, plan)
-        expected = list(lines)
-        for pos, _, _, _, prefix in reasons:
-            expected[pos] = prefix + expected[pos]
-        for pos, number in reversed(plan):
-            expected[pos:pos] = [f'### ({number}) の証明', '']
+        from tests.test_phase183_r5b2_zero_equality_chains import expected_r5b2_format
+        expected = expected_r5b2_format(lines, owners, plan, reasons)
         assert output == projection.split_completed_proof_sentences(expected)
-        # R4 may add only the checked prefixes. Undo those exact positional
-        # insertions and all four headings to recover the original R3B body.
-        restored = list(expected)
-        for _, number in reversed(plan):
-            at = restored.index(f'### ({number}) の証明')
-            del restored[at:at+2]
-        for pos, _, _, _, prefix in reasons:
-            assert restored[pos].startswith(prefix)
-            restored[pos] = restored[pos][len(prefix):]
-        assert projection.split_completed_proof_sentences(restored) == original
+        assert kwargs['equation_owners'] == owners
         observed.append((model, plan))
         return output
 
@@ -103,10 +90,10 @@ def test_live_statement_headings_are_only_owned_insertions():
     html = response.get_data(as_text=True)
     parsed = ProofDOM(html, 'statement-proof-rendered-lines')
     separator, heading = _reference_boundary(parsed.rows)
-    assert (len(parsed.rows), separator, heading) == (120, 73, 74)
+    assert (len(parsed.rows), separator, heading) == (116, 69, 70)
     sections = [(i, _row_text(row)) for i, row in enumerate(parsed.rows)
                 if row[0][:2] == ('start', 'h4') and i < separator]
-    assert sections == [(0, '(1) の証明'), (25, '(2) の証明'),
-                        (56, '(3) の証明'), (65, '(4) の証明')]
+    assert sections == [(0, '(1) の証明'), (24, '(2) の証明'),
+                        (53, '(3) の証明'), (61, '(4) の証明')]
     assert _row_text(parsed.rows[separator - 1]) == '□'
-    assert len(parsed.math) == 200 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert len(parsed.math) == 196 and len(parsed.ids) == len(set(parsed.ids)) == 117

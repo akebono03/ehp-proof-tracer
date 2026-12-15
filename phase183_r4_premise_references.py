@@ -39,10 +39,21 @@ def plan_direct_premise_references(roots, hypotheses, parents, representatives,
         return ()
     hypothesis_set = set(hypotheses)
     root_numbers = {representatives[r]: n for n, r in enumerate(roots, 1)}
+    from phase178_r17r3_common_renderer.projection import group_emission_owners
+
+    try:
+        groups = group_emission_owners(owners)
+    except ValueError:
+        return ()
     results = []
-    for index, (pos, text) in sorted(owners.items(), key=lambda item: item[1][0]):
+    for pos, (text, indices) in sorted(groups.items()):
+        if any(not 0 <= index < len(parents) for index in indices):
+            return ()
         number = max(n for start, n in section_plan if start <= pos)
-        direct = parents[index]
+        inside = {representatives[i] for i in indices}
+        direct = tuple(p for i in indices for p in parents[i]
+                       if representatives[p] not in inside)
+        index = indices[-1]
         hypothesis = any(p in hypothesis_set for p in direct)
         prior = tuple(sorted({root_numbers[representatives[p]] for p in direct
                               if representatives[p] in root_numbers
