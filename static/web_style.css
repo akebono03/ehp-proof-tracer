@@ -21,3 +21,9 @@
   margin-top: 0.5rem;
   margin-bottom: 0.5rem;
 }
+
+.statement-hypothesis .katex-display,
+.statement-conclusion .katex-display {
+  margin-top: 0.15rem;
+  margin-bottom: 0.15rem;
+}

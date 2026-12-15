@@ -12,6 +12,8 @@
   <script defer src="{{ url_for('static', filename='web_math.js') }}"></script>
   <style>
     .statement-math { overflow-x:auto; padding:.15rem 0; }
+    .statement-numbered-conclusion { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:.5rem; }
+    .statement-conclusion-number { white-space:nowrap; }
     .statement-navigation { display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; }
     .statement-proof-step { margin:.55rem 0; overflow-wrap:anywhere; }
     .statement-proof-step small { color:#666; }
@@ -47,7 +49,16 @@
     <h3>Hypotheses — 仮定</h3>
     {% for row in view.hypotheses %}<div class="statement-math statement-hypothesis" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
     <h3>Conclusions — 結論</h3>
-    {% for row in view.conclusions %}<div class="statement-math statement-conclusion" data-latex="{{ row.latex }}">{{ row.latex }}</div>{% endfor %}
+    {% for row in view.conclusions %}
+      {% if view.conclusions|length > 1 %}
+      <div class="statement-numbered-conclusion">
+        <span class="statement-conclusion-number">({{ loop.index }})</span>
+      {% endif %}
+        <div class="statement-math statement-conclusion" data-latex="{{ row.latex }}">{{ row.latex }}</div>
+      {% if view.conclusions|length > 1 %}
+      </div>
+      {% endif %}
+    {% endfor %}
     <h3>Proof</h3>
     <div id="statement-proof-rendered-lines" class="proof-rendered-lines" data-proof-mode="narrative">
       {% with rendered_lines=view.rendered_lines, prior_group_link_rows={} %}

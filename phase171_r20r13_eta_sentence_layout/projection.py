@@ -173,7 +173,10 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
             or getattr(model, 'open_goals', ())):
         return lines
     if model.root_index is None:
-        return split_completed_proof_sentences(lines)
+        from phase183_r3b_proof_sections import project_owned_proof_sections
+
+        sectioned = project_owned_proof_sections(lines, model, equation_owners)
+        return split_completed_proof_sentences(sectioned)
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
         project_verified_general_narrative,
     )
