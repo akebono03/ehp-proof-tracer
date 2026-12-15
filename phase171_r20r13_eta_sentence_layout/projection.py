@@ -175,12 +175,17 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
     if model.root_index is None:
         from phase183_r3b_proof_sections import project_owned_proof_sections
 
-        from phase176_r3r55_equality_display_isolated.projection import project_owned_zero_transfer_chains
+        from phase176_r3r55_equality_display_isolated.projection import (
+            project_owned_zero_transfer_chains, extend_owned_zero_transfer_chains,
+        )
 
         compressed, owners = lines, equation_owners
         if len(getattr(model, 'root_indices', ())) > 1:
             compressed, owners = project_owned_zero_transfer_chains(
                 lines, model, equation_owners, protected=equation_protected,
+            )
+            compressed, owners = extend_owned_zero_transfer_chains(
+                compressed, model, owners, protected=equation_protected,
             )
         sectioned = project_owned_proof_sections(compressed, model, owners)
         return split_completed_proof_sentences(sectioned)

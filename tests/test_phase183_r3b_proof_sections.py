@@ -73,8 +73,8 @@ def test_live_statement_headings_are_only_owned_insertions():
         from phase183_r4_premise_references import plan_direct_premise_references
         reasons = plan_direct_premise_references(
             model.root_indices, model.hypothesis_indices, parents, reps, owners, plan)
-        from tests.test_phase183_r5b2_zero_equality_chains import expected_r5b2_format
-        expected = expected_r5b2_format(lines, owners, plan, reasons)
+        from tests.test_phase183_r5b3b_compound_zero_chains import expected_r5b3b_format
+        expected = expected_r5b3b_format(lines, owners, plan, reasons)
         assert output == projection.split_completed_proof_sentences(expected)
         assert kwargs['equation_owners'] == owners
         observed.append((model, plan))
@@ -90,10 +90,10 @@ def test_live_statement_headings_are_only_owned_insertions():
     html = response.get_data(as_text=True)
     parsed = ProofDOM(html, 'statement-proof-rendered-lines')
     separator, heading = _reference_boundary(parsed.rows)
-    assert (len(parsed.rows), separator, heading) == (116, 69, 70)
+    assert (len(parsed.rows), separator, heading) == (114, 67, 68)
     sections = [(i, _row_text(row)) for i, row in enumerate(parsed.rows)
                 if row[0][:2] == ('start', 'h4') and i < separator]
     assert sections == [(0, '(1) の証明'), (24, '(2) の証明'),
-                        (53, '(3) の証明'), (61, '(4) の証明')]
+                        (53, '(3) の証明'), (59, '(4) の証明')]
     assert _row_text(parsed.rows[separator - 1]) == '□'
-    assert len(parsed.math) == 196 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert len(parsed.math) == 194 and len(parsed.ids) == len(set(parsed.ids)) == 117

@@ -331,6 +331,152 @@ def project_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
         witnesses.add(b)
     return result, updated
 
+def extend_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
+    """Extend checked owned zero chains using the existing ordinary projector.
+
+    An already emitted legacy chain may be folded into a new owned chain only
+    when independently reproduced by the same typed legacy projector. Its
+    protected display is transferred, not dropped. Roots and hypotheses stay
+    outside merges. Preserve all visible owners and the original seed reason.
+    """
+    from types import SimpleNamespace
+    from phase168_r3_29_order_projection import project_narrative_order, project_step_representatives
+    from phase178_r17r3_common_renderer.projection import ProjectionRows, group_emission_owners
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase183_r3b_proof_sections import plan_owned_proof_sections
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+        return lines, owners
+    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
+    if not roots:
+        return lines, owners
+    steps = model.steps
+    try:
+        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
+        context = narrative_graph_context(model, representatives=reps)
+        groups = group_emission_owners(owners, lines)
+    except (TypeError, ValueError):
+        return lines, owners
+    if context is None:
+        return lines, owners
+    scope, parents, consumers, locate = context
+    if (any(p >= i for i, ps in enumerate(parents) for p in ps)
+            or any(i not in scope or reps[i] != i for _, members in groups.values() for i in members)):
+        return lines, owners
+    starts = [p for p, text in enumerate(lines) if text in ('証明', '## 証明')]
+    ends = [p for p, text in enumerate(lines) if text == '□']
+    if (len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]
+            or set(groups) != {p for p in range(starts[0]+1, ends[0]) if lines[p].strip()}
+            or any(text.strip() for text in lines[ends[0]+1:])):
+        return lines, owners
+    plan = plan_owned_proof_sections(lines, roots, parents, reps, owners) if len(roots) > 1 else ()
+    if len(roots) > 1 and not plan:
+        return lines, owners
+    root_reps = {reps[i] for i in roots}
+    hypotheses = set(model.hypothesis_indices)
+    if hypotheses != {i for i, step in enumerate(steps) if step.rule is ProofRule.HYPOTHESIS}:
+        return lines, owners
+    blocked = root_reps | hypotheses | {reps[i] for i in protected if type(i) is int and 0 <= i < len(steps)}
+    # Rebuild the canonical body bindings used by the ordinary legacy engine.
+    # Only its explicitly certified hidden equalities and replacement rows
+    # can be transferred even when protected by the earlier projection.
+    if not any(len(members) == 2 and not set(members) & blocked for _, members in groups.values()):
+        return lines, owners
+    body = {}
+    try:
+        for i in scope:
+            latex, fallback = _group_proof_statement_latex(steps[i].conclusion, scoped=model.root_index is None)
+            if isinstance(latex, str) and fallback is None:
+                body[i] = SimpleNamespace(statement_latex=latex)
+        order = tuple(dict.fromkeys(reps[entry.step_index]
+                                    for entry in project_narrative_order(model, allow_equal=False)
+                                    if entry.step_index in scope))
+        hidden, sentences = project_zero_transfer_chains(model, order, body)
+    except (TypeError, ValueError, AttributeError):
+        return lines, owners
+
+    def parts(node):
+        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=model.root_index is None)
+        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
+            return None
+        terms = tuple(s.strip() for s in latex.split('='))
+        return terms if all(terms) else None
+
+    def section(pos):
+        return max((n for start, n in plan if start <= pos), default=1)
+
+    edits = []
+    for first, (text, members) in sorted(groups.items()):
+        if len(members) != 2 or set(members) & blocked:
+            continue
+        a, j = members
+        transfer = match_zero_transfer(steps[j])
+        if transfer is None:
+            continue
+        eq, witness = transfer
+        if reps[locate(eq)] != a or not replayable_inference(eq.conclusion, eq):
+            continue
+        e, z, r = map(parts, (eq, witness, steps[j]))
+        if None in (e, z, r) or e[1] != z[0] or z[1] != '0' or r != (e[0], '0'):
+            continue
+        terms = [e[0], e[1], '0']
+        prefix, delimiter, formula = text.partition('$')
+        if not delimiter or formula != ' = '.join(terms) + '$.' or len(set(terms)) != len(terms):
+            continue
+        last, terminal = first, j
+        included = set(members)
+        # Direct references of the seed stay attached to the merged row.
+        seed_parents = {reps[p] for i in members for p in parents[i]}
+        while last + 2 in groups and lines[last+1] == '':
+            nxt = last + 2
+            next_text, next_members = groups[nxt]
+            if len(next_members) != 1 or section(first) != section(nxt):
+                break
+            k, = next_members
+            if (k in root_reps or k in hypotheses or model.step_citation_numbers[k]
+                    or consumers[terminal] != {k} or sentences.get(k) != next_text):
+                break
+            more = match_zero_transfer(steps[k])
+            if more is None:
+                break
+            equality_node, zero_node = more
+            h, p = reps[locate(equality_node)], reps[locate(zero_node)]
+            if (p != terminal or h not in hidden or h in owners or h in root_reps or h in hypotheses
+                    or h in included or consumers[h] != {k} or model.step_citation_numbers[h]
+                    or not replayable_inference(equality_node.conclusion, equality_node)):
+                break
+            # No new unreported citation, hypothesis or prior conclusion may
+            # enter through the hidden equality. Other direct predecessors must
+            # remain visibly established before the seed row.
+            external = {reps[q] for q in parents[h]}
+            if any(steps[q].rule is ProofRule.GIVEN for q in external):
+                break
+            if any(q not in seed_parents for q in external & (root_reps | hypotheses)):
+                break
+            if any(q not in owners or owners[q][0] >= first for q in external - hypotheses):
+                break
+            u, v, w = map(parts, (equality_node, zero_node, steps[k]))
+            if (None in (u, v, w) or u[1] != terms[0] or v != (terms[0], '0')
+                    or w != (u[0], '0') or u[0] in terms
+                    or next_text != '$' + ' = '.join((u[0], u[1], '0')) + '$.'):
+                break
+            terms.insert(0, u[0]); included.add(k)
+            last, terminal = nxt, k
+        if last != first:
+            edits.append((first, last, prefix + '$' + ' = '.join(terms) + '$.'))
+    result, mapped = lines, owners
+    for first, last, text in reversed(edits):
+        try:
+            candidate, updated = ProjectionRows.merge_owned_interval(result, mapped, first, last+1, text)
+        except ValueError:
+            continue
+        if len(roots) > 1 and not plan_owned_proof_sections(candidate, roots, parents, reps, updated):
+            continue
+        result, mapped = candidate, updated
+    return result, mapped
+
+
 def _project_zero_chains(model, order, body_by_step, *, quantified):
     """Project checked zero transfers; rendered text is only a display guard."""
     from expression import Expression

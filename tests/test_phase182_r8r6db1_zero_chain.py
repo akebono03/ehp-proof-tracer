@@ -67,6 +67,7 @@ def test_live_chain_and_reasons():
     from phase168_r3_29_order_projection import project_narrative_order, project_scoped_step_representatives
     from phase182_lemma52_closure import build_lemma52_closure_bridge, lemma52_closure_scope, reconstruct_lemma52_closure
     from statement_proof_scope import verify_statement_proof
+    from tests.test_phase183_r5b3b_compound_zero_chains import BEFORE, AFTER
     bridge = build_lemma52_closure_bridge()
     scope = lemma52_closure_scope()
     result = reconstruct_lemma52_closure(bridge, scope=scope)
@@ -80,7 +81,11 @@ def test_live_chain_and_reasons():
     assert not hidden.intersection(model.root_indices + model.hypothesis_indices)
     assert all(not model.step_citation_numbers[i] for i in hidden)
     body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
-    assert all(sentence in body for sentence in chains.values())
+    # The legacy projector still generates the two original chains. The final
+    # presentation now includes their typed equations in one longer chain.
+    assert {i for i, sentence in chains.items() if sentence not in body} == {142, 144}
+    assert chains[142] == BEFORE[1] and chains[144] == BEFORE[2]
+    assert AFTER in body
     assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())
     assert '単射性より, ' in body and '完全性より, ' in body
     assert all(lines[i].statement_latex in body for i in model.root_indices)
