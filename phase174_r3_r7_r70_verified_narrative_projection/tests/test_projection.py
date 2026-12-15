@@ -111,3 +111,72 @@ def test_incomplete_model_has_no_composed_rewrite() -> None:
 
 def test_git_sha_fixture() -> None:
     assert git_blob_sha(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"
+
+
+def test_step_index_requires_exact_recorded_identity():
+    source = SimpleNamespace(conclusion='x', premises=())
+    equal = SimpleNamespace(conclusion='x', premises=())
+    model = SimpleNamespace(steps=(source,))
+    assert source == equal and source is not equal
+    assert _step_index(model, source, frozenset({0})) == 0
+    assert _step_index(model, equal, frozenset({0})) is None
+    assert _step_index(model, source, frozenset()) is None
+    duplicate = SimpleNamespace(steps=(source, source))
+    assert _step_index(duplicate, source, frozenset({0})) is None
+
+
+def test_general_narrative_invalid_graph_stops_before_nested_projections(monkeypatch):
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase174_r3_r7_r70_verified_narrative_projection import projection
+
+    lines = ['証明', '', '□']
+    source = SimpleNamespace(conclusion='x', premises=())
+    equal = SimpleNamespace(conclusion='x', premises=())
+    root = SimpleNamespace(conclusion='y', premises=(equal,))
+    base = dict(steps=(source, root), root_index=1,
+                step_citation_numbers=((), ()), status=ProofSearchStatus.COMPLETE,
+                open_goals=())
+
+    def forbidden(*args):
+        pytest.fail('Invalid model reached a nested projection')
+
+    for name in ('_project_composite_images', '_project_delta_consequence',
+                 '_project_zero_root_explanation'):
+        monkeypatch.setattr(projection, name, forbidden)
+    invalid = (base, {**base, 'root_index': 5},
+               {**base, 'steps': (source, source)},
+               {**base, 'steps': (source, SimpleNamespace(premises=(source,))),
+                'status': ProofSearchStatus.PARTIAL},
+               {**base, 'steps': (source, SimpleNamespace(premises=(source,))),
+                'open_goals': ('unresolved',)})
+    for values in invalid:
+        assert projection.project_verified_general_narrative(lines, SimpleNamespace(**values)) is lines
+
+
+def test_general_narrative_delegates_exact_scope_in_original_order(monkeypatch):
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase174_r3_r7_r70_verified_narrative_projection import projection
+
+    source = SimpleNamespace(premises=())
+    unrelated = SimpleNamespace(premises=())
+    root = SimpleNamespace(premises=(source,))
+    model = SimpleNamespace(steps=(source, unrelated, root), root_index=2,
+                            step_citation_numbers=((), (), ()),
+                            status=ProofSearchStatus.COMPLETE, open_goals=())
+    names = ('_project_composite_images', '_project_delta_consequence',
+             '_project_zero_root_explanation')
+    calls = []
+    lines = ['証明', '', '□']
+
+    def stage(name):
+        def record(rows, passed_model, scope):
+            assert passed_model is model and scope == frozenset({0, 2})
+            calls.append(name)
+            return rows + [name]
+        return record
+
+    for name in names:
+        monkeypatch.setattr(projection, name, stage(name))
+    assert projection.project_verified_general_narrative(lines, model) == lines + list(names)
+    assert tuple(calls) == names
+    assert lines == ['証明', '', '□']

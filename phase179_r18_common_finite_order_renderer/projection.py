@@ -192,29 +192,17 @@ def project_redundant_group_order_lines(lines, model):
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from web_group_proof_common import _group_proof_statement_latex
 
-    context = graph_context(lines, model)
+    context = graph_context(lines, model, with_dependencies=True)
     if context is None or lines.count('□') != 1:
         return lines
-    scope, parents, boundary = context
+    scope, parents, boundary, _, citations, inherited_refs = context
     end = lines.index('□')
     if boundary >= end:
         return lines
     steps, numbers = model.steps, model.step_citation_numbers
-    citations = {c.number: c for c in model.citations}
-    if (len(citations) != len(model.citations)
-            or any(n not in citations or i not in citations[n].step_indices
-                   for i, ns in enumerate(numbers) for n in ns)):
+    if any(i not in citations[n].step_indices
+           for i, ns in enumerate(numbers) for n in ns):
         return lines
-    ancestors = []
-    for i, ps in enumerate(parents):
-        nodes = {i}
-        for p in ps:
-            nodes.update(ancestors[p])
-        ancestors.append(nodes)
-
-    def tags(i):
-        return tuple(sorted({n for j in ancestors[i] if steps[j].rule is ProofRule.GIVEN
-                             for n in numbers[j]}))
 
     def matching_positions(sentences, refs, *, presentation=False):
         """Resolve exact formatted sentences and only their real source tags."""
@@ -266,8 +254,8 @@ def project_redundant_group_order_lines(lines, model):
             continue
         if premise.rule is ProofRule.GIVEN and (premise.premises or not numbers[p]):
             continue
-        refs = tags(i)
-        if not refs or refs != tags(p):
+        refs = inherited_refs[i]
+        if not refs or refs != inherited_refs[p]:
             continue
         latex = finite_statement_latex(statement)
         plain = '$' + latex + '$.' if latex else None

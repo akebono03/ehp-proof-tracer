@@ -4,7 +4,7 @@ from __future__ import annotations
 from expression import Composition, MapApplication
 from map_facts import EHP_H_MAP
 from phase165_r52_partial_proof import ProofSearchStatus
-from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, narrative_graph_context
 from phase175_r3r11_cited_hopf_narrative.projection import _rendered_sentence
 from phase176_r3r34_composite_suspension_isolated.source import composite_suspension_equality_input
 from phase176_r3r36_composite_right_hopf_isolated.source import (
@@ -28,6 +28,8 @@ def inferred(step, name, arity):
 
 def match_chain(model, scope, final_index):
     """Recognize the exact ordinary premise edges, never a textual proof pattern."""
+    if type(final_index) is not int or final_index not in scope or not 0 <= final_index < len(model.steps):
+        return None
     final = model.steps[final_index]
     if not inferred(final, 'equality transitivity', 2):
         return None
@@ -56,8 +58,11 @@ def match_chain(model, scope, final_index):
         return None
     ordered = (image, suspension, alpha, forward, reverse, prop, formula, hopf,
                substitution, intermediate, right, final)
-    lookup = {id(s): i for i, s in enumerate(model.steps)}
-    indices = tuple(lookup.get(id(s)) for s in ordered)
+    context = narrative_graph_context(model)
+    if context is None or context[0] != scope:
+        return None
+    _, _, consumers, locate = context
+    indices = tuple(locate(s) for s in ordered)
     if len(set(indices)) != len(ordered) or any(i not in scope for i in indices):
         return None
     if final_index == model.root_index:
@@ -82,9 +87,8 @@ def match_chain(model, scope, final_index):
         return None
     if model.step_citation_numbers[final_index] or model.step_citation_numbers[indices[0]]:
         return None
-    for j in scope - set(indices):
-        if any(lookup.get(id(p)) in hidden for p in model.steps[j].premises):
-            return None
+    if any(consumers[i] - set(indices) for i in hidden):
+        return None
     citation = source_citation(model, scope, indices[5], TodaProp22RightFormula(),
                                PROP_ASSERTION, PROP_REFERENCE, 'Proposition 2.2')
     nums = model.step_citation_numbers[indices[7]]
@@ -109,13 +113,13 @@ def relation_terms(step):
 def project_composite_hopf_chain(markdown, model):
     """Return (markdown, plan); fail closed for ambiguous, absent or partial views."""
     if (not isinstance(model, ProofNarrativeModel) or model.status is not ProofSearchStatus.COMPLETE
-            or model.open_goals or model.root_index is None
+            or model.open_goals or type(model.root_index) is not int
             or len(model.steps) != len(model.step_citation_numbers)):
         return markdown, {}
-    try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
-    except ValueError:
+    context = narrative_graph_context(model)
+    if context is None:
         return markdown, {}
+    scope, _, _, _ = context
     lines = markdown.splitlines()
     if lines.count('証明') != 1:
         return markdown, {}

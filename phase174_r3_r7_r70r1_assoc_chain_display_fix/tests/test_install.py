@@ -1,12 +1,15 @@
 """R70R1 whole-function installer and associative zero-image display regressions."""
 from __future__ import annotations
 
-from enum import Enum
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 import sys
 
 import pytest
+
+from phase165_r52_partial_proof import ProofSearchStatus
+from phase178_r17r3_common_renderer import projection as common_projection
+from proof import ProofRule
 
 from phase174_r3_r7_r70r1_assoc_chain_display_fix.install import (
     PACKAGE, TARGET, OLD_SOURCE_BLOB, git_blob_sha,
@@ -72,11 +75,6 @@ def test_normalize_rejects_mixed_and_cr_only() -> None:
         normalize(b"a\r\nb\n")
 
 
-class ProofRule(Enum):
-    GIVEN = "given"
-    INFERENCE = "inference"
-
-
 class Zero:
     pass
 
@@ -104,7 +102,6 @@ def chain(monkeypatch: pytest.MonkeyPatch):
         module.__dict__.update(members)
         monkeypatch.setitem(sys.modules, name, module)
 
-    install("proof", ProofRule=ProofRule)
     install("expression", Zero=Zero)
     install("phase165_r14_r6_generic_iso", GeneratorImage=GeneratorImage)
     install("phase168_r3_27_typed_statement_projection",
@@ -128,6 +125,9 @@ def chain(monkeypatch: pytest.MonkeyPatch):
         steps=(source, first, second, right_step, left_step, annihilator, zero_step),
         step_citation_numbers=((2,), (), (), (), (), (), ()),
         root_index=6,
+        status=ProofSearchStatus.COMPLETE,
+        open_goals=(),
+        citations=(SimpleNamespace(number=2, step_indices=(0,)),),
     )
     install("phase169_r10e5_composite_generator_image.rule",
             component_image_obligations=lambda goal:
@@ -184,3 +184,39 @@ def test_no_rewrite_if_intervening_nonempty_sentence(chain):
 def test_no_rewrite_if_component_outside_root_scope(chain):
     model, lines, _ = chain
     assert _project_composite_images(lines, model, frozenset({0, 2, 3, 4, 5, 6})) == lines
+
+
+def test_composite_projection_uses_common_inherited_given_references(chain, monkeypatch):
+    model, lines, _ = chain
+    real = common_projection.graph_context
+    calls = []
+
+    def record(rows, passed_model, *, with_dependencies=False):
+        assert passed_model is model and rows == lines and with_dependencies
+        context = real(rows, passed_model, with_dependencies=with_dependencies)
+        assert context is not None
+        calls.append(context[-1])
+        return context
+
+    monkeypatch.setattr(common_projection, 'graph_context', record)
+    result = _project_composite_images(lines, model, frozenset(range(7)))
+    assert len(calls) == 1 and calls[0][5] == (2,)
+    assert result != lines and len(lines) - len(result) == 4
+
+
+def test_inference_only_citation_is_not_inherited_as_given(chain):
+    model, lines, _ = chain
+    model.step_citation_numbers = ((), (), (), (), (), (2,), ())
+    model.citations = (SimpleNamespace(number=2, step_indices=(5,)),)
+    assert _project_composite_images(lines, model, frozenset(range(7))) == lines
+
+
+def test_invalid_citation_registry_and_noncomplete_graph_refuse_compression(chain):
+    model, lines, _ = chain
+    citation, = model.citations
+    for citations in ((), (citation, citation)):
+        model.citations = citations
+        assert _project_composite_images(lines, model, frozenset(range(7))) == lines
+    model.citations = (citation,)
+    model.status = ProofSearchStatus.PARTIAL
+    assert _project_composite_images(lines, model, frozenset(range(7))) == lines

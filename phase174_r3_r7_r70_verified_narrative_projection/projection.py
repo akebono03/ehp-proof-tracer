@@ -6,16 +6,16 @@ Any missing, ambiguous or unrelated witness leaves original lines untouched.
 """
 from __future__ import annotations
 
+from phase168_r3_3_proof_narrative_model import narrative_graph_context, narrative_step_locator
+
 
 def _step_index(model, step, scope: frozenset[int]) -> int | None:
-    """Resolve a real ancestor by unique identity, else unique value."""
-    identities = tuple(i for i in scope if model.steps[i] is step)
-    if len(identities) == 1:
-        return identities[0]
-    if identities:
+    """Resolve only an exact recorded step within the supplied root scope."""
+    try:
+        index = narrative_step_locator(model.steps)(step)
+    except ValueError:
         return None
-    values = tuple(i for i in scope if model.steps[i] == step)
-    return values[0] if len(values) == 1 else None
+    return index if index in scope else None
 
 
 def _body_index(lines: list[str], sentence: str, *, prefix: str | None = None) -> int | None:
@@ -28,26 +28,6 @@ def _body_index(lines: list[str], sentence: str, *, prefix: str | None = None) -
              if (lines[i] == sentence or lines[i].endswith(sentence))
              and (prefix is None or lines[i].startswith(prefix))]
     return found[0] if len(found) == 1 else None
-
-
-def _given_ancestor_tags(model, step, scope: frozenset[int]) -> tuple[int, ...]:
-    """Collect only actually used registered GIVEN citations, not names."""
-    from proof import ProofRule
-    seen: set[int] = set()
-    pending = [step]
-    numbers: set[int] = set()
-    while pending:
-        current = pending.pop()
-        index = _step_index(model, current, scope)
-        if index is None:
-            return ()
-        if index in seen:
-            continue
-        seen.add(index)
-        if current.rule is ProofRule.GIVEN:
-            numbers.update(model.step_citation_numbers[index])
-        pending.extend(current.premises)
-    return tuple(sorted(numbers))
 
 
 def _project_composite_images(lines: list[str], model, scope: frozenset[int]) -> list[str]:
@@ -65,9 +45,14 @@ def _project_composite_images(lines: list[str], model, scope: frozenset[int]) ->
     from phase174_r3_r7_r7_composite_zero_audit.rule import (
         RULE_NAME, composite_zero_generator_inputs,
     )
+    from phase178_r17r3_common_renderer.projection import graph_context
     from proof import ProofRule
     from toda_proof_narrative_renderer import render_toda_expression_latex
 
+    context = graph_context(lines, model, with_dependencies=True)
+    if context is None or context[0] != scope:
+        return list(lines)
+    _, parents, _, _, _, inherited_refs = context
     output = list(lines)
     for index in sorted(scope):
         zero_step = model.steps[index]
@@ -116,7 +101,7 @@ def _project_composite_images(lines: list[str], model, scope: frozenset[int]) ->
                 for parent in component_steps)
                 or tuple(parent.conclusion for parent in component_steps) != requirements):
             continue
-        tags = _given_ancestor_tags(model, annihilator_step, scope)
+        tags = inherited_refs[parents[index][1]]
         if len(tags) != 1:
             continue
         component_sentences = tuple(typed_sentence(parent.conclusion, parent)
@@ -261,10 +246,12 @@ def _project_zero_root_explanation(lines: list[str], model,
 
 def project_verified_general_narrative(lines: list[str], model) -> list[str]:
     """General, fail-closed completion-only prose improvements from a verified root."""
-    if not isinstance(lines, list) or model.root_index is None:
+    if not isinstance(lines, list) or type(getattr(model, 'root_index', None)) is not int:
         return lines
-    from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
-    scope = root_ancestor_step_indices(model.steps, model.root_index)
+    context = narrative_graph_context(model)
+    if context is None:
+        return lines
+    scope, _, _, _ = context
     changed = _project_composite_images(lines, model, scope)
     changed = _project_delta_consequence(changed, model, scope)
     changed = _project_zero_root_explanation(changed, model, scope)

@@ -5,7 +5,7 @@ from math import gcd
 
 from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
 from phase165_r52_partial_proof import ProofSearchStatus
-from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import ProofNarrativeModel, narrative_graph_context, root_ancestor_step_indices
 from phase175_r3r11_cited_hopf_narrative.projection import _rendered_sentence
 from phase176_r3r43r1_finite_cyclic_subgroup_lift_isolated.rule import (
     RULE_NAME, finite_cyclic_subgroup_lift_inputs,
@@ -26,10 +26,10 @@ def match_lift(model):
             or type(model.root_index) is not int
             or len(model.steps) != len(model.step_citation_numbers)):
         return None
-    try:
-        scope = root_ancestor_step_indices(model.steps, model.root_index)
-    except ValueError:
+    context = narrative_graph_context(model)
+    if context is None:
         return None
+    scope, _, _, locate = context
     root = model.steps[model.root_index]
     if (root.rule is not ProofRule.INFERENCE or root.inference_rule is None
             or root.inference_rule.name != 'finite cyclic structure gives group relation'
@@ -41,10 +41,9 @@ def match_lift(model):
             or not is_finite_cyclic_conversion(lift.conclusion, root.conclusion)):
         return None
     injective, exact, codomain, kernel, image = lift.premises
-    lookup = {id(step): i for i, step in enumerate(model.steps)}
     ordered = (*lift.premises, lift, root)
-    indices = tuple(lookup.get(id(step)) for step in ordered)
-    if (len(lookup) != len(model.steps) or len(set(indices)) != len(ordered)
+    indices = tuple(locate(step) for step in ordered)
+    if (len(set(indices)) != len(ordered)
             or any(i not in scope for i in indices)):
         return None
     if any(s.rule is not ProofRule.INFERENCE or s.inference_rule is None
@@ -61,12 +60,12 @@ def match_lift(model):
             or len(exact.premises) != 1):
         return None
     window, = exact.premises
-    window_index = lookup.get(id(window))
+    window_index = locate(window)
     if (window_index not in scope or window.rule is not ProofRule.INFERENCE
             or window.conclusion != TodaProp42ExactnessStatement(exact.conclusion.window)):
         return None
     try:
-        ancestors = root_ancestor_step_indices(model.steps, window_index)
+        ancestors = root_ancestor_step_indices(model.steps, window_index, allow_equal=False)
     except ValueError:
         return None
     source_numbers = set()
@@ -85,7 +84,7 @@ def match_lift(model):
         if len(image.premises) != 1:
             return None
         visible_image, = image.premises
-        if (lookup.get(id(visible_image)) not in scope
+        if (locate(visible_image) not in scope
                 or visible_image.rule is not ProofRule.INFERENCE
                 or alias_hopf_input(image.conclusion, visible_image.conclusion)
                 != visible_image.conclusion):
