@@ -8362,3 +8362,36 @@ $$\pi_{15}^{8}=\mathbb Z\{\sigma_8\}\oplus\mathbb Z/8\{E\sigma'\}$$
 ### 測定結果と境界
 
 先行 DB 引用対応52件のうち、型付き結論と完成群の対応が確認された35件（異なる行先24群）をリンクする。17件は測定範囲外。全33群について探索と信頼境界を各1回、計33回確認した。R5 基準 HEAD `04a23899559f6e712121a7a85efc8a2411315f94`、検証 HEAD `b684168e25a5c24262b6a26f793266824b6eaafa`、Gate `PASS_PHASE181_R5_CLOSEOUT_VERIFICATION`。R5 summary SHA-256 `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`、JUnit XML SHA-256 `59a06ff83844b9c89647f3d58f108080a6707e332fa178da44b97ffb04bc5f35`。現行アクティブ `tests/` 全体 pytest 3890件合格（287.28秒、失敗・エラー・スキップ0）。既存の先行 DB 採用規則は維持する。全登録群・全文献命題・全入力の独立数学検証を認定せず、過去の別測定範囲を自動的にカタログに加えない。
+
+<!-- PHASE182_FINAL_CLOSEOUT_20261215 -->
+
+## 2026-12-15 — Chapter V, Lemma 5.2 の条件付き証明と共通基盤の記録
+
+### 命題と適用範囲
+
+$i$ を正の整数とする。局所仮定は
+
+$$\alpha\in\pi_i(S^3),\qquad 2\alpha=0,\qquad \beta\in\{\eta_3,2\iota_4,E\alpha\}_1.$$
+
+現行の型付き証明で確認した四結論は次のとおりである。
+
+$$H(\beta)=E^2\alpha,$$
+$$2\beta=\eta_3\circ E\alpha\circ\eta_{i+1},$$
+$$\beta\in\pi_{i+2}^3,$$
+$$\Delta(E^2\alpha)=0.$$
+
+これは局所仮定に依存する命題であり、任意の具体的な群構造を直接 GIVEN として登録するものではない。`\pi_i(S^3)` の通常のホモトピー群と Toda の群所属を区別する。Corollary 3.7 は先行文献の引用のみで、独立証明の完成は主張しない。
+
+### 検証済み証明の概要
+
+Hopf 値は Toda の Proposition 2.6、η-family の定義、(5.1)、Lemma 4.5、Proposition 5.1 等に基づく。$2\alpha=0$ を用いて符号の不定性を処理する。二倍元については Toda bracket の変換と代表元・不定性の条件を検証し、添字の場合分けを保持する。二倍元の結論から四倍元が零となることを用いて2一次成分への所属を得る。最後に EHP の完全性と Hopf 値の等式から $\Delta(E^2\alpha)=0$ を得る。これは証明の概要であり、完全な検証済み木と各型付き前提を置き換えるものではない。
+
+C4E の実測モデルは223段階、四根（0始まり索引35、88、146、222）、13引用、局所仮定3件。Web の結論表示は上記4件であり、表示番号と内部モデル索引を区別する。引用 locator は実測順に Proposition 2.6、Chapter V, i)、(5.1)、Lemma 4.5、Proposition 5.1、(2.1)、Proposition 4.2 (4.4)、Proposition 1.3、Proposition 1.4、Corollary 3.7、Proposition 1.2、`LABEL lem:double-coset`、(4.3)。最後から2番目の locator は保存記録の表記のままとする。
+
+`/statements?chapter=5&statement=lemma-5-2` では現行証明候補を検証し、共通 `ProofNarrativeModel` と Renderer を用いて表示する。完成カタログは検証の代替ではない。群構造と一般命題の共通基盤を使用し、単一根専用の引用付き Hopf 投影は四根の Lemma 5.2 に適用しない。個別投影の成立条件は証明データと区別する。
+
+### 公開証明回帰と監査範囲
+
+33群の従来の測定範囲（非安定28群、安定基点2群、追加安定回帰3群）は553段階・161引用・35先行群リンクを維持し、Lemma 5.2 を加えた34証明では776段階・174引用・35リンクである。これは延べ記録数であり、群や文献の全登録数ではない。C4D6B の $H(\nu'\circ\eta_6)$ 等式列圧縮と引用対応を維持し、C4E で21投影の効果、297過去入出力の一致、所有情報不整合0を確認した。表示の省略で数学的証明木を変更しない。
+
+測定 HEAD `2a3c5124472d00c6cfbf1e94e8b2e552cdedebac`、最終テスト HEAD `220568afe9de7ce23146ca72fa0a418757a67218`。`PASS_PHASE182_R8R6DC8E3C6C4_FINAL_AUDIT`、`PASS_PHASE182_FULL_PYTEST_RERUN`。現行アクティブ `tests/` 4487件合格（553.97秒）。初回の3失敗・12セットアップエラーは R1 でテスト契約だけを訂正し、既存の数学的証明と本番 Renderer を変更せず解消した。証拠 ZIP SHA-256 `5d4c1791507337002a0610a3a38b636bd21ec0b19fd11ef42967d37a83036c7f`、JUnit XML `bb7edce01b1394ac3e9e6140e2fd76ef284a0dd4089d4d1bf68f98f17e641bdb`。Phase 174 の履歴固定 Source Guard 4件は範囲外・未解決。全入力・全文献命題の独立検証、8-stem の新規完成、Render デプロイを認定しない。

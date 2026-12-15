@@ -8272,3 +8272,35 @@ Phase 180 の完成証明・数学的推論規則・文献 DB・群 DB・共通 
 R5 証拠（ローカル `r5_output_20261204_083452`）：summary SHA-256 `371952af4263603d82df0543766c0bdd0e84172c997c82085c8442f28cd05eab`、measurement SHA-256 `66c038f69ce01c4d8d52fe84f040d6e0fdb48f3fb03a7c9aa8ef0057528deb82`、pytest.log SHA-256 `59acc2b4be5e82347500c79b3d91bee3f1535fdd99b478830c3757981485c73c`、JUnit XML SHA-256 `59a06ff83844b9c89647f3d58f108080a6707e332fa178da44b97ffb04bc5f35`、旧証明記録 SHA-256 `378fcadcb9d7cba1ee9ba1237229b276c574ee702226a12891d8480e4b93333c`、現行証明記録 SHA-256 `dd3ed80363f961cb73791b902ab8df443d2bed24383acfd4b281e96891ccee68`。主要5文書の更新はこの検証済み HEAD に対する文書のみの終了工程で行う。全体 pytest を再実行しない。
 
 Phase 181 の終了範囲は実測33群の閲覧機能・正規経路・現行アクティブテストである。新たな数学的完成群はない。次 Phase 182 は Render 試験デプロイ、Phase 183 は8-stem の出典優先の監査・証明構築とし、今回には含めない。
+
+<!-- PHASE182_FINAL_CLOSEOUT_20261215 -->
+
+## 2026-12-04〜2026-12-15 — Phase 182 Lemma 5.2 と共通証明基盤の整備
+
+### 作業範囲と証明実装
+
+Phase 181 時点の Render 試験デプロイ計画を延期し、Chapter V, Lemma 5.2 と群構造命題・一般命題の共通化を優先した。8-stem の新規完成群は追加しない。R1 出典収集、R2 依存関係監査、R4B1 Scoped Cited Given（スコープ付き引用前提）、R4/R5 の Hopf 値・二倍元、R6 の残り二結論の閉包、R7 証明監査、R8 Statement query と描画統合を進めた。Corollary 3.7 は先行文献の引用にとどめる。
+
+R8R6 の共通化では ProofResult、Source Lookup、Inference Validation、Search Context、Verification Lifecycle、Narrative Model、Narrative Context、Projection を順次整理した。証明探索と文章生成の責務分離、実 ProofStep の同一性、局所仮定、複数根、引用所有、型付き成立条件を維持する。R8R6DC8E3C6C4D は残存投影の棚卸しを起点に、群位数・有限巡回群持ち上げ・巡回結論・一般叙述・引用祖先・合成 Hopf・引用付き Hopf の依存関係を共通化した。
+
+### C4D6B と C4E の終了監査
+
+C4D6B は `phase175_r3r11_cited_hopf_narrative/projection.py` と関連テストを変更した。Dry Run 初回は Git 履歴のないスナップショットで出典検証に失敗し、R1 は独立 Git clone に変更したが Windows のパス長制限で停止。R2 は clone の `core.longpaths=true` と短い作業パスで成功し、本番候補のハッシュは変更しなかった。R2 は34公開証明の完全一致、限定29件合格（22.58秒）。過去棚卸し388ファイルの照合記録と対象原本70ファイルの再照合を行い、親投影33件の入出力と子投影66件の変化有無を照合した。Apply も同じ候補で34証明一致・29件合格（24.08秒）。Commit Push HEAD `2a3c5124472d00c6cfbf1e94e8b2e552cdedebac`、TREE `274ec07373c3d80186d4585a7f04a5225c6fb3b7`、`PASS_PHASE182_R8R6DC8E3C6C4D6B_COMMIT_PUSH`。C4D6B 本番−8行、テスト＋99行、C4D 全体本番純削減31行。
+
+C4E は21投影の実行時入出力・依存関係と所有情報を読み取り専用で記録した。33群＋Lemma 5.2 の34証明、776段階、174引用、35先行群リンク、21投影効果一致、297過去入出力完全一致、868投影記録、237共通呼び出し集計（5,226回）、5,086依存辺集計（197,963回）、実測所有情報不整合0。過去の仮想的な旧所有位置再利用102ケース・622不一致索引を現行不具合と区別した。個別投影の責務・順序を維持し、追加の実装修正は行わない。局所探索、グラフ再取得、後段所有情報への移行は残存課題とする。C4E 詳細監査は `PASS_WITH_RETAINED_LIMITS`。C4 Final Audit は `PASS_PHASE182_R8R6DC8E3C6C4_FINAL_AUDIT`、2026-12-15、現行証拠と過去証拠の再照合成功。本番コード・作業ツリー不変。
+
+### Phase 末尾の全体 pytest と R1
+
+2026-12-15、同一測定 HEAD で `python -B -m pytest -q --tb=short --disable-warnings -p no:cacheprovider tests` を実行。初回は `3 failed, 4472 passed, 12 errors in 530.55s`（終了コード1）。Phase 135 の CSS 旧 ID セレクタ2件、Phase 180 の fixture の新しいキーワード引数非対応による12セットアップエラー、Phase 182 C2A の非懸垂写像に対する旧零像期待値1件。原因は現行実装とテスト契約の不一致と判断し、本番コードを旧契約へ戻さず、次の3テストファイルだけを訂正した。
+
+- `tests/test_phase135_3_web_narrative_readability.py`
+- `tests/test_phase180_r11b2c_common_zero_composition_elision.py`
+- `tests/test_phase182_r8r6dc8e3c2a_common_typed_zero_image.py`
+
+R1 は後続 C5B2 テストも含む限定26件合格（31.13秒）、`PASS_PHASE182_FULL_PYTEST_R1_TEST_CORRECTION`。コミット `220568afe9de7ce23146ca72fa0a418757a67218`（`182-full-pytest-r1-test-correction`）、TREE `b66cca54094df0565cf0130a5e13057be50903b0`、親は測定 HEAD。`PASS_PHASE182_FULL_PYTEST_R1_COMMIT_PUSH`。
+
+修正後の同一範囲の全体 pytest を1回再実行。**4487 passed in 553.97s (0:09:13)**、終了コード0、失敗・エラー・スキップ・除外0。保存済み初回とのテスト名比較は差異0。限定26件は別枠で加算しない。`PASS_PHASE182_FULL_PYTEST_RERUN`。Phase 181 の3890件から597件増加。現行 active `tests/` のみの認定で、Phase 155 の監査専用境界は変更せず、Phase 174 の履歴固定 Source Guard 4件は未再実行・未解決で成功数に含めない。
+
+証拠（ローカル `phase182_full_pytest_rerun_20261215_114858_225820`）：最終 ZIP SHA-256 `5d4c1791507337002a0610a3a38b636bd21ec0b19fd11ef42967d37a83036c7f`、最終 result `b5e96d7bd16f1e19654e7c846c21a91db9bfc611f942dc5fdcf64ad6f0c82c16`、C4 Final report `1f06c4ab7565e3c8dc53c6f99c1df8a0901ffa6a368bb895a883ab0cae7bc779`、JUnit XML `bb7edce01b1394ac3e9e6140e2fd76ef284a0dd4089d4d1bf68f98f17e641bdb`、stdout `458502601eff454d3ba95588e44995e9b9a4f787475fa623bc69e8e27f3ff1d4`、stderr `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。初回失敗 ZIP `5dcb20517a5aca4cf69ede3fd6ba9cd388b526307c351a8f2b4487f0abd1503a`、R1 証拠 ZIP `6502bc56eb605464bc35500f236c53012e868d264a82cbeaa083609e0010a3ad`。最終 ZIP 原本と内部9ファイルのハッシュ・JUnit 全4,487件を独立照合した。初回 XML 原本は最終 ZIP に収録されておらず、テスト名比較は実行時保存の記録に基づく。
+
+主要5文書の終了処理ではこの検証済み HEAD と証拠を再利用し、新しい探索・pytest・本番変更は行わない。Phase 182 の実装・検証は完了。正式な文書反映と Git 確認をもって終了とする。次の作業候補は8-stem、Render の試験デプロイ、一般命題の追加であり、着手順は未確定。
