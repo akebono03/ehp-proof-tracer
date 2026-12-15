@@ -11,27 +11,19 @@ import re
 from expression import Composition, MapApplication, Suspension, Zero
 from map_facts import EHP_H_MAP
 from phase165_r14_r6_generic_iso import GeneratorImage
-from phase165_r52_partial_proof import ProofSearchStatus
-from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+from phase168_r3_3_proof_narrative_model import (
+    narrative_graph_context, narrative_step_locator, root_ancestor_step_indices,
+)
 from phase168_r3_27_typed_statement_projection import typed_sentence
 from proof import ProofRule, Relation, RelationType
 
 
 def _completed_scope(model: object) -> frozenset[int] | None:
-    """Use only steps belonging to one completed root; no synthetic ancestry."""
-    if (getattr(model, "status", None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, "open_goals", ())):
+    """Use the common exact graph for one completed root; no synthetic ancestry."""
+    if type(getattr(model, "root_index", None)) is not int:
         return None
-    steps = getattr(model, "steps", None)
-    numbers = getattr(model, "step_citation_numbers", None)
-    root = getattr(model, "root_index", None)
-    if (not isinstance(steps, tuple) or not isinstance(numbers, tuple)
-            or len(steps) != len(numbers) or type(root) is not int):
-        return None
-    try:
-        return root_ancestor_step_indices(steps, root)
-    except ValueError:
-        return None
+    context = narrative_graph_context(model)
+    return None if context is None else context[0]
 
 
 def _source_citation(model, scope: frozenset[int], *, statement_type: type,
@@ -213,22 +205,22 @@ def _unique_conclusion(model, scope: frozenset[int], conclusion, rule: ProofRule
 
 
 def _ancestor_citation(model, scope: frozenset[int], step, expected_type: type):
-    """Find one citation by reaching a typed GIVEN through actual premises."""
-    seen: set[int] = set()
-    stack = [step]
-    source_numbers: set[int] = set()
-    while stack:
-        ancestor = stack.pop()
-        identity = tuple(i for i in scope if model.steps[i] is ancestor)
-        if len(identity) != 1:
+    """Find one citation by reaching a typed GIVEN through exact recorded premises."""
+    try:
+        index = narrative_step_locator(model.steps)(step)
+        if index not in scope:
             return None
-        i = identity[0]
-        if i in seen:
-            continue
-        seen.add(i)
-        if ancestor.rule is ProofRule.GIVEN and type(ancestor.conclusion) is expected_type:
-            source_numbers.update(model.step_citation_numbers[i])
-        stack.extend(ancestor.premises)
+        ancestry = root_ancestor_step_indices(model.steps, index, allow_equal=False)
+    except ValueError:
+        return None
+    if not ancestry.issubset(scope):
+        return None
+    source_numbers = {
+        number for i in ancestry
+        if model.steps[i].rule is ProofRule.GIVEN
+        and type(model.steps[i].conclusion) is expected_type
+        for number in model.step_citation_numbers[i]
+    }
     return next(iter(source_numbers)) if len(source_numbers) == 1 else None
 
 
@@ -385,10 +377,10 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
 
         try:
             final_ancestry = root_ancestor_step_indices(
-                model.steps, indices["conclusion"],
+                model.steps, indices["conclusion"], allow_equal=False,
             )
             formula_ancestry = root_ancestor_step_indices(
-                model.steps, indices["formula"],
+                model.steps, indices["formula"], allow_equal=False,
             )
         except ValueError:
             continue
