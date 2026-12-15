@@ -77,6 +77,9 @@ def test_missing_or_reordered_exact_premise_fails_closed():
 
 
 def test_live_prose_and_trace_share_the_same_representatives():
+    from tests.test_phase183_r5b3c_root_equality_chains import (
+        assert_root_display, expected_r5_math_counter,
+    )
     bridge = build_lemma52_closure_bridge()
     scope = lemma52_closure_scope()
     result = reconstruct_lemma52_closure(bridge, scope=scope)
@@ -121,11 +124,12 @@ def test_live_prose_and_trace_share_the_same_representatives():
         for line in lines if line.step_index in unique and line.step_index not in hidden | case_hidden and line.role != 'hypothesis'
     )
     expected = Counter(sentence[sentence.index('$'):] for sentence in expected_sentences)
+    expected = expected_r5_math_counter(expected, {line.step_index: line for line in lines})
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected
     for line in lines:
         if line.role == 'root':
-            assert line.statement_latex in body
+            assert_root_display(body, line.step_index, line.statement_latex)
     assert r'\Longrightarrow' in body and r'\forall' in body
     assert len(model.steps) == 223 and len(model.citations) == 13
     assert all(c.statement_bodies for c in model.citations)

@@ -60,6 +60,7 @@ def test_exactness_and_injection_preserve_math_and_types():
 
 def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display, expected_r5_math_counter
 
     bridge = build_lemma52_closure_bridge()
     scope = lemma52_closure_scope()
@@ -141,6 +142,7 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
             assert citations == (6, 10)
             sentence = cases[line.step_index]
         expected[(tuple(citations), sentence[sentence.index('$'):])] += 1
+    expected = expected_r5_math_counter(expected, {line.step_index: line for line in lines}, with_citations=True)
     actual = Counter()
     for sentence in body.splitlines():
         if '$' not in sentence:
@@ -154,4 +156,4 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     assert len(model.steps) == 223 and len(model.citations) == 13
     for line in lines:
         if line.role == 'root':
-            assert line.statement_latex in body
+            assert_root_display(body, line.step_index, line.statement_latex)

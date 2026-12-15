@@ -1,5 +1,6 @@
 """Display-only projections of certified cyclic quotients and suspension branches."""
 from math import gcd
+from typing import NamedTuple
 
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase168_r3_3_proof_narrative_model import narrative_graph_context, root_ancestor_step_indices
@@ -7,7 +8,6 @@ from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
 from phase177_r17r6r1_suspension_composition_display.projection import composition_branch_evidence, match_composition_branch
 from phase178_r17_finite_cyclic_quotient_isolated.rule import RULE_NAME, finite_cyclic_quotient_inputs
 from proof import ProofRule, ProofStep
-
 
 def cited_512_reference_sentence(statement):
     """Only the canonical instances of the already registered printed clause."""
@@ -338,6 +338,62 @@ def _quotient_image_options(sentence, refs):
     return {sentence, ', '.join(f'[R{n}]' for n in refs) + 'より, ' + sentence} if refs else {sentence}
 
 
+class MergedEmissionOwner(NamedTuple):
+    """An explicitly merged row and its ordered, complete step ownership."""
+    position: int
+    text: str
+    step_indices: tuple[int, ...]
+
+
+def group_emission_owners(owners, lines=None):
+    """Validate exact row ownership; reject implicit duplicate positions.
+
+    A merged record must be repeated under every one of its declared step
+    keys, and under no other key. Ordinary two-tuples retain their contract.
+    No mathematical inference is made by this representation.
+    """
+    if not isinstance(owners, dict):
+        raise ValueError('Expected emission owner dictionary')
+    grouped = {}
+    for index, entry in owners.items():
+        if type(index) is not int or index < 0:
+            raise ValueError('Invalid emission step index')
+        if isinstance(entry, MergedEmissionOwner):
+            pos, text, indices = entry
+            if (type(indices) is not tuple or len(indices) < 2
+                    or any(type(i) is not int or i < 0 for i in indices)
+                    or len(set(indices)) != len(indices) or index not in indices
+                    or any(not isinstance(owners.get(i), MergedEmissionOwner)
+                           or owners[i] != entry for i in indices)):
+                raise ValueError('Incomplete merged emission owner')
+        elif type(entry) is tuple and len(entry) == 2:
+            pos, text = entry
+            indices = (index,)
+        else:
+            raise ValueError('Invalid emission owner')
+        if (type(pos) is not int or pos < 0 or not isinstance(text, str)
+                or not text.strip() or (lines is not None
+                and (pos >= len(lines) or lines[pos] != text))):
+            raise ValueError('Invalid owned row position or text')
+        group = (text, indices)
+        if pos in grouped and grouped[pos] != group:
+            raise ValueError('Conflicting emission owners')
+        grouped[pos] = group
+    return grouped
+
+
+def _expand_emission_groups(groups):
+    """Encode checked row groups using the compatible per-step mapping."""
+    result = {}
+    for pos, (text, indices) in groups.items():
+        value = (pos, text) if len(indices) == 1 else MergedEmissionOwner(pos, text, indices)
+        for index in indices:
+            if index in result:
+                raise ValueError('Repeated emission step')
+            result[index] = value
+    return result
+
+
 class ProjectionRows(list):
     """Each output row records its input occurrence, or None for new prose."""
 
@@ -355,11 +411,67 @@ class ProjectionRows(list):
         self[start:stop] = rows
         self.origins[start:stop] = origins
 
+    @classmethod
+    def merge_owned_interval(cls, lines, owners, start, stop, text):
+        """Merge a caller-checked interval, preserving every emission owner.
+
+        Half-open interval; its first and last rows must be owned, and every
+        intervening nonblank row must also be owned. Return new rows and owners
+        without mutating inputs. Mathematical validity and section compatibility
+        are the caller's responsibility, not established by this operation.
+        """
+        groups = group_emission_owners(owners, lines)
+        if (type(start) is not int or type(stop) is not int
+                or not 0 <= start < stop <= len(lines)
+                or start not in groups or stop - 1 not in groups
+                or not isinstance(text, str) or not text.strip()
+                or '\n' in text or '\r' in text):
+            raise ValueError('Invalid owned merge interval')
+        positions = [p for p in range(start, stop) if lines[p].strip()]
+        if len(positions) < 2 or any(p not in groups for p in positions):
+            raise ValueError('Merge requires all nonblank rows to be owned')
+        indices = tuple(i for p in positions for i in groups[p][1])
+        last = positions[-1]
+        anchors = {members[-1]: (p, value) for p, (value, members) in groups.items()}
+        output = cls(lines)
+        output.replace(start, stop, [text], [last])
+        result = output.synchronize(lines, anchors)
+        by_anchor = {members[-1]: members for _, members in groups.values()}
+        combined = {p: (value, indices if anchor == indices[-1] else by_anchor[anchor])
+                    for anchor, (p, value) in anchors.items()}
+        updated = _expand_emission_groups(combined)
+        if set(updated) != set(owners):
+            raise ValueError('Merge lost an emission owner')
+        group_emission_owners(updated, result)
+        return result, updated
+
     def synchronize(self, lines, owners, references=None):
         from collections import Counter
 
         if len(self.origins) != len(self):
             raise ValueError('Missing projection origins')
+        if any(isinstance(entry, MergedEmissionOwner) for entry in owners.values()):
+            # Reuse the existing occurrence-based synchronization, with one
+            # anchor per explicitly checked group. A legacy projection cannot
+            # silently delete or split a merged row: it must transfer ownership
+            # with merge_owned_interval instead.
+            groups = group_emission_owners(owners, lines)
+            anchors = {members[-1]: (p, value) for p, (value, members) in groups.items()}
+            by_anchor = {members[-1]: members for _, members in groups.values()}
+            spans = None if references is None else dict(references)
+            result = self.synchronize(lines, anchors, spans)
+            if any(len(members) > 1 and anchor not in anchors
+                   for anchor, members in by_anchor.items()):
+                raise ValueError('Projection lost an explicitly merged owner')
+            updated = _expand_emission_groups({p: (value, by_anchor[anchor])
+                                               for anchor, (p, value) in anchors.items()})
+            group_emission_owners(updated, result)
+            owners.clear()
+            owners.update(updated)
+            if references is not None:
+                references.clear()
+                references.update(spans)
+            return result
         positions = {old: new for new, old in enumerate(self.origins) if old is not None}
         occurrences = Counter(self.origins)
         valid = {i: value[0] for i, value in owners.items()
@@ -379,7 +491,6 @@ class ProjectionRows(list):
         owners.clear()
         owners.update(updated)
         return list(self)
-
 
 def apply_owned_projection(lines, output, owners, references=None, *, same_positions=False):
     """Commit a checked projection, requiring origins for structural changes."""

@@ -102,6 +102,7 @@ def _substitution_rows(lines, model, owners, begin, end, literal, image, result,
     from homotopy_groups import TodaSuspensionMap
     from phase165_r14_r14_diagonal_and_prop42 import GeneratorSuspension
     from phase176_r3r56_cited_source_display_isolated.projection import _citation_body_position
+    from phase178_r17r3_common_renderer.projection import group_emission_owners
 
     steps = model.steps
     first, last = equation(steps[literal]), equation(steps[result])
@@ -114,8 +115,12 @@ def _substitution_rows(lines, model, owners, begin, end, literal, image, result,
         return None
     displayed = {p for p in range(start+1, stop) if lines[p].strip()}
     if owners is not None:
-        positions = [p for p, text in owners.values() if start <= p <= stop]
-        if len(set(positions)) != len(positions) or set(positions) != displayed | {start, stop}:
+        try:
+            groups = group_emission_owners(owners, lines)
+        except ValueError:
+            return None
+        interval = {p: members for p, (_, members) in groups.items() if start <= p <= stop}
+        if set(interval) != displayed | {start, stop} or any(len(members) != 1 for members in interval.values()):
             return None
     witnesses = {}
     visible = {lines[p] for p in displayed}
@@ -149,14 +154,17 @@ def project_cited_substitution(lines, model, owners, *, legacy=False):
     """Compress a replayed typed substitution after emission, before equation grouping."""
     from phase165_r12_r20_eta_definition import TodaEtaFamilyGeneralDefinition
     from phase171_r2j_r4_r3_double_image_bridge.source import typed_double_image_conclusion
-    from phase178_r17r3_common_renderer.projection import ProjectionRows, graph_context
+    from phase178_r17r3_common_renderer.projection import (
+        ProjectionRows, graph_context, group_emission_owners,
+    )
 
     if not isinstance(getattr(model, 'citations', None), tuple) or lines.count('□') != 1:
         return lines
-    if not legacy and (not isinstance(owners, dict) or any(
-            not isinstance(v, tuple) or len(v) != 2 or type(v[0]) is not int
-            or not 0 <= v[0] < len(lines) or lines[v[0]] != v[1] for v in owners.values())):
-        return lines
+    if not legacy:
+        try:
+            group_emission_owners(owners, lines)
+        except ValueError:
+            return lines
     context = graph_context(lines, model, with_dependencies=True)
     if context is None:
         return lines

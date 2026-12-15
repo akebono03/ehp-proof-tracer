@@ -15,29 +15,36 @@ def completed_group_grid():
 
 
 def prior_group_link_rows(view):
-    """Attach already typed links to uniquely identifiable citation headings.
+    """Attach typed links only within one unambiguous reference section.
 
+    Support the existing reference-first view and a terminal reference section.
     Citation numbers locate display anchors only. Coordinates are exclusively
     from R3 metadata. Never extract a destination from prose or mathematics.
-    Missing/ambiguous anchors fail closed, with no alteration of rendered lines.
+    Missing/ambiguous anchors fail closed, without altering rendered lines.
     """
     if view is None or view.partial_result or view.mode == "trace" or not view.prior_group_links:
         return {}
     lines = view.rendered_lines
     starts = [i for i, line in enumerate(lines)
               if line.kind == "heading" and line.prefix == "使用する結果"]
-    if len(starts) != 1:
+    separators = [i for i, line in enumerate(lines) if line.kind == "separator"]
+    if len(starts) != 1 or len(separators) != 1:
         return {}
     start = starts[0]
-    ends = [i for i in range(start + 1, len(lines)) if lines[i].kind == "separator"]
-    if not ends:
+    separator = separators[0]
+    if start < separator < len(lines) - 1:
+        end = separator
+    elif separator == start - 1 and separator > 0:
+        end = len(lines)
+    else:
         return {}
-    end = ends[0]
+    if start + 1 >= end or any(line.kind != "text" for line in lines[start + 1:end]):
+        return {}
     by_row = {}
     for link in view.prior_group_links:
         marker = f"[R{link.citation_number}] "
         anchors = [i for i in range(start + 1, end)
-                   if lines[i].kind == "text" and lines[i].segments
+                   if lines[i].segments
                    and lines[i].segments[0].kind == "strong"
                    and lines[i].segments[0].value.startswith(marker)]
         if len(anchors) != 1:

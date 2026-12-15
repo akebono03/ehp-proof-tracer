@@ -230,6 +230,7 @@ def test_scoped_model_binding_preserves_exact_roots_and_conditions():
     from phase168_r3_12_body_binding import build_narrative_body_lines
     from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
     from phase168_r3_3_proof_narrative_model import root_ancestor_step_indices
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
     bridge = build_lemma52_closure_bridge()
     scope = lemma52_closure_scope()
     result = reconstruct_lemma52_closure(bridge, scope=scope)
@@ -245,7 +246,7 @@ def test_scoped_model_binding_preserves_exact_roots_and_conditions():
     assert r'\Longrightarrow' in markdown and r'\forall' in markdown
     for line in body:
         if line.role == 'root':
-            assert line.statement_latex in markdown
+            assert_root_display(markdown, line.step_index, line.statement_latex)
     for line in body:
         if isinstance(model.steps[line.step_index].conclusion, web.CaseClaim):
             assert r'\Longrightarrow' in line.statement_latex

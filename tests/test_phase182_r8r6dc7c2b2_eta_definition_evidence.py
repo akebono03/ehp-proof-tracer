@@ -60,11 +60,22 @@ def test_checked_definition_nodes_are_exact_premises(live):
 
 
 def test_renderer_only_suppresses_warning_when_evidence_is_used(live, monkeypatch):
+    from phase171_r20r13_eta_sentence_layout import projection as layout
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
     result, model, _, _, body, _, _ = live
     warning = '（数式表示未対応の中間推論は詳細な証明記録に保持しています。）'
+    emitted = []
+    formatter = layout.format_complete_proof_sentences
+
+    def capture(lines, model, **kwargs):
+        emitted.append(list(lines))
+        return formatter(lines, model, **kwargs)
+
+    monkeypatch.setattr(layout, 'format_complete_proof_sentences', capture)
     markdown = render_model_backed_narrative_markdown(result, model)
     assert warning not in markdown
-    assert all(body[i].statement_latex in markdown for i in model.root_indices)
+    for i in model.root_indices:
+        assert_root_display(markdown, i, body[i].statement_latex)
     real = projection.project_specialization_citation_evidence
 
     def no_coverage(model, step, hidden=frozenset()):
@@ -74,4 +85,13 @@ def test_renderer_only_suppresses_warning_when_evidence_is_used(live, monkeypatc
     monkeypatch.setattr(projection, 'project_specialization_citation_evidence', no_coverage)
     original = render_model_backed_narrative_markdown(result, model)
     assert warning in original
-    assert original.replace(warning + '\n\n', '') == markdown
+    # The warning is intentionally unowned; all sectioned/owned compression
+    # must decline. Verify the former equality at the raw emission boundary.
+    assert len(emitted) == 2
+    raw = list(emitted[1])
+    at = raw.index(warning)
+    assert raw[at+1] == ''
+    del raw[at:at+2]
+    assert raw == emitted[0]
+    assert '### (1) の証明' not in original
+    assert all(body[i].statement_latex in original for i in model.root_indices)
