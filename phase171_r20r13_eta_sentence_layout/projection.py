@@ -165,34 +165,8 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     return project_cited_substitution(lines, model, None, legacy=True)
 
 
-def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False, cited_bindings_projected=False, source_citations_emitted=False, equation_owners=None, equation_protected=()) -> list[str]:
-    """Format completed prose; single-root graph transformations retain their contracts."""
-    from phase165_r52_partial_proof import ProofSearchStatus
-
-    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, 'open_goals', ())):
-        return lines
-    if model.root_index is None:
-        from phase183_r3b_proof_sections import project_owned_proof_sections
-
-        from phase176_r3r55_equality_display_isolated.projection import (
-            project_owned_zero_transfer_chains, extend_owned_zero_transfer_chains,
-            project_owned_root_equality_chains,
-        )
-
-        compressed, owners = lines, equation_owners
-        if len(getattr(model, 'root_indices', ())) > 1:
-            compressed, owners = project_owned_zero_transfer_chains(
-                lines, model, equation_owners, protected=equation_protected,
-            )
-            compressed, owners = extend_owned_zero_transfer_chains(
-                compressed, model, owners, protected=equation_protected,
-            )
-            compressed, owners = project_owned_root_equality_chains(
-                compressed, model, owners, protected=equation_protected,
-            )
-        sectioned = project_owned_proof_sections(compressed, model, owners)
-        return split_completed_proof_sentences(sectioned)
+def _format_single_root_proof_sentences(lines, model, *, index_two_projected, cited_bindings_projected, source_citations_emitted, equation_owners, equation_protected):
+    """Retain the historical single-root formatting passes, without new inference."""
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
         project_verified_general_narrative,
     )
@@ -250,3 +224,43 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
     if not index_two_projected:
         result = project_cited_index_two_locator(result, model)
     return project_cited_premise_bindings(result, model)
+
+
+def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False, cited_bindings_projected=False, source_citations_emitted=False, equation_owners=None, equation_protected=()) -> list[str]:
+    """Use the common owned equality pipeline before proof-shape presentation."""
+    from phase165_r52_partial_proof import ProofSearchStatus
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ())):
+        return lines
+    from phase176_r3r55_equality_display_isolated.projection import project_owned_equality_chains
+
+    compressed, owners = project_owned_equality_chains(
+        lines, model, equation_owners, protected=equation_protected,
+    )
+    if model.root_index is None:
+        from phase183_r3b_proof_sections import project_owned_proof_sections
+
+        sectioned = project_owned_proof_sections(compressed, model, owners)
+        return split_completed_proof_sentences(sectioned)
+    kwargs = dict(index_two_projected=index_two_projected,
+                  cited_bindings_projected=cited_bindings_projected,
+                  source_citations_emitted=source_citations_emitted,
+                  equation_protected=equation_protected)
+    result = _format_single_root_proof_sentences(compressed, model, equation_owners=owners, **kwargs)
+    if compressed is not lines:
+        # Old text-only passes cannot transfer a merged row's ownership.
+        # Use exact rows only as a veto, never to grant mathematical evidence.
+        from phase178_r17r3_common_renderer.projection import group_emission_owners
+
+        merged = [text for _, (text, members) in sorted(group_emission_owners(owners, compressed).items())
+                  if len(members) > 1]
+        if merged:
+            begin = [i for i, text in enumerate(result) if text == '証明']
+            end = [i for i, text in enumerate(result) if text == '□']
+            if (len(begin) != 1 or len(end) != 1 or begin[0] >= end[0]
+                    or any(compressed.count(text) != 1 or result.count(text) != 1 for text in merged)
+                    or any(not begin[0] < result.index(text) < end[0] for text in merged)
+                    or [result.index(text) for text in merged] != sorted(result.index(text) for text in merged)):
+                return _format_single_root_proof_sentences(lines, model, equation_owners=equation_owners, **kwargs)
+    return result

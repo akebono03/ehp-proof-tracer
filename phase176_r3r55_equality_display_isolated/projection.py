@@ -640,6 +640,19 @@ def project_owned_root_equality_chains(lines, model, owners, *, protected=()):
     return result, mapped
 
 
+def project_owned_equality_chains(lines, model, owners, *, protected=()):
+    """Run the same owned equality passes for every complete proof shape.
+
+    Each pass validates the current graph, boundaries and ownership. No pass
+    is selected by theorem name, group kind or number of conclusions.
+    """
+    for project in (project_owned_zero_transfer_chains,
+                    extend_owned_zero_transfer_chains,
+                    project_owned_root_equality_chains):
+        lines, owners = project(lines, model, owners, protected=protected)
+    return lines, owners
+
+
 def _project_zero_chains(model, order, body_by_step, *, quantified):
     """Project checked zero transfers; rendered text is only a display guard."""
     from expression import Expression
