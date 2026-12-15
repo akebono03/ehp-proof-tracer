@@ -84,8 +84,8 @@ def test_live_lemma52_direct_references_and_no_indirect_references():
         assert [i for _, i, h, _, _ in reasons if h] == [22, 23, 24, 33, 53, 54, 55, 56, 57, 60, 64, 90]
         assert [(i, prior) for _, i, _, prior, _ in reasons if prior] == [
             (139, (2,)), (205, (3,)), (206, (3,)), (220, (1,)), (221, (1,))]
-        from tests.test_phase183_r5b3b_compound_zero_chains import expected_r5b3b_format
-        expected = expected_r5b3b_format(lines, owners, plan, reasons)
+        from tests.test_phase183_r5b3c_root_equality_chains import expected_r5b3c_format
+        expected = expected_r5b3c_format(lines, owners, plan, reasons)
         output = real(lines, model, **kwargs)
         assert output == projection.split_completed_proof_sentences(expected)
         assert kwargs['equation_owners'] == owners
@@ -98,7 +98,7 @@ def test_live_lemma52_direct_references_and_no_indirect_references():
         response = app.test_client().get('/statements?chapter=5&statement=lemma-5-2')
     assert response.status_code == 200 and len(observed) == 1
     parsed = ProofDOM(response.get_data(as_text=True), 'statement-proof-rendered-lines')
-    assert len(parsed.rows) == 114 and _reference_boundary(parsed.rows) == (67, 68)
-    assert len(parsed.math) == 194 and len(parsed.ids) == len(set(parsed.ids)) == 117
-    assert sum('仮定' in _row_text(row) for row in parsed.rows[:67]) == 10
+    assert len(parsed.rows) == 112 and _reference_boundary(parsed.rows) == (65, 66)
+    assert len(parsed.math) == 192 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert sum('仮定' in _row_text(row) for row in parsed.rows[:65]) == 10
     assert len(observed[0].steps) == 223 and len(observed[0].citations) == 13

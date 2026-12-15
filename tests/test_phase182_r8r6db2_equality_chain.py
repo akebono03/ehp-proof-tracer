@@ -35,6 +35,7 @@ def live():
 def test_live_quantified_chain_preserves_binding_and_citations(live):
     from phase168_r3_3_proof_narrative_model import narrative_graph_context
     from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
 
     result, model, order, body = live
     hidden, sentences = project_quantified_zero_chains(model, order, body)
@@ -61,7 +62,7 @@ def test_live_quantified_chain_preserves_binding_and_citations(live):
     assert all('$' + body[i].statement_latex + '$' not in text for i in hidden)
     for line in body.values():
         if line.role == 'root':
-            assert line.statement_latex in text
+            assert_root_display(text, line.step_index, line.statement_latex)
     for index in order:
         if isinstance(model.steps[index].conclusion, UniversalGroupClaim) and index not in hidden | {final}:
             assert body[index].statement_latex in text

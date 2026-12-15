@@ -477,6 +477,130 @@ def extend_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
     return result, mapped
 
 
+def project_owned_root_equality_chains(lines, model, owners, *, protected=()):
+    """Display verified terminal chains, retaining roots and earlier witnesses.
+
+    Only adjacent, exclusively used, uncited intermediate equations may be
+    merged into a root. The other premise stays visibly established. The
+    common checked reason, typed endpoints, replay and ownership are required.
+    """
+    from phase168_r3_29_order_projection import project_step_representatives
+    from phase178_r17r3_common_renderer.projection import ProjectionRows, group_emission_owners
+    from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+    from phase183_r3b_proof_sections import plan_owned_proof_sections
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+        return lines, owners
+    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
+    if not roots:
+        return lines, owners
+    steps = model.steps
+    try:
+        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
+        context = narrative_graph_context(model, representatives=reps)
+        groups = group_emission_owners(owners, lines)
+    except (TypeError, ValueError):
+        return lines, owners
+    if context is None:
+        return lines, owners
+    scope, parents, consumers, locate = context
+    if (any(p >= i for i, ps in enumerate(parents) for p in ps)
+            or any(i not in scope or reps[i] != i for _, members in groups.values() for i in members)):
+        return lines, owners
+    begins = [p for p, row in enumerate(lines) if row in ('証明', '## 証明')]
+    ends = [p for p, row in enumerate(lines) if row == '□']
+    if (len(begins) != 1 or len(ends) != 1 or begins[0] >= ends[0]
+            or set(groups) != {p for p in range(begins[0]+1, ends[0]) if lines[p].strip()}
+            or any(row.strip() for row in lines[ends[0]+1:])):
+        return lines, owners
+    plan = plan_owned_proof_sections(lines, roots, parents, reps, owners) if len(roots) > 1 else ()
+    if len(roots) > 1 and not plan:
+        return lines, owners
+    root_reps = {reps[i] for i in roots}
+    hypotheses = set(model.hypothesis_indices)
+    if hypotheses != {i for i, s in enumerate(steps) if s.rule is ProofRule.HYPOTHESIS}:
+        return lines, owners
+    blocked = root_reps | hypotheses | {reps[i] for i in protected if type(i) is int and 0 <= i < len(steps)}
+
+    def parts(node):
+        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=model.root_index is None)
+        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
+            return None
+        lhs, rhs = (part.strip() for part in latex.split('='))
+        return (latex, lhs, rhs) if lhs and rhs else None
+
+    def section(pos):
+        return max((n for start, n in plan if start <= pos), default=1)
+
+    edits = []
+    for root in roots:
+        j = reps[root]
+        if j != root or j not in owners or len(owners[j]) != 2:
+            continue
+        step = steps[j]
+        if step.rule is not ProofRule.INFERENCE or len(step.premises) != 2:
+            continue
+        reason = project_equality_reason(step)
+        if not reason or not replayable_inference(step.conclusion, step):
+            continue
+        first, second = step.premises
+        if is_transitivity(step.conclusion, first.conclusion, second.conclusion):
+            # The left equation has already been proved. Merge the right
+            # equation and the terminal transitivity inference.
+            witness, absorbed = first, second
+            chain = (first, second, step)
+        else:
+            transfer = match_zero_transfer(step)
+            if transfer is None:
+                continue
+            absorbed, witness = transfer
+            chain = (absorbed, witness, step)
+        a, b = reps[locate(absorbed)], reps[locate(witness)]
+        if (a in blocked or b in root_reps or a == b or a not in owners or b not in owners
+                or len(owners[a]) != 2 or len(owners[b]) != 2
+                or consumers[a] != {j}
+                or steps[a].rule is not ProofRule.INFERENCE or steps[b].rule is not ProofRule.INFERENCE
+                or not replayable_inference(absorbed.conclusion, absorbed)
+                or not replayable_inference(witness.conclusion, witness)):
+            continue
+        # A root or absorbed row with source obligations is outside this
+        # phase. Direct hypothesis and prior-root references remain computed
+        # from all merged owners by the existing R4 projection.
+        if any(model.step_citation_numbers[i] or any(p.rule is ProofRule.GIVEN for p in steps[i].premises)
+               for i in (a, j)):
+            continue
+        pos, root_text = owners[j]
+        at, absorbed_text = owners[a]
+        before, witness_text = owners[b]
+        if (at+2 != pos or lines[at+1] != '' or not before < at
+                or section(before) != section(at) or section(at) != section(pos)
+                or groups[at][1] != (a,) or groups[before][1] != (b,)
+                or groups[pos][1] != (j,)):
+            continue
+        values = tuple(parts(node) for node in chain)
+        if any(value is None for value in values):
+            continue
+        (left_math, left, middle), (right_math, middle2, right), (root_math, root_left, root_right) = values
+        if (middle != middle2 or (left, right) != (root_left, root_right)
+                or len({left, middle, right}) != 3 or root_text != reason + '$' + root_math + '$.'):
+            continue
+        absorbed_math, witness_math = (right_math, left_math) if witness is first and absorbed is second and equality(step.conclusion) else (left_math, right_math)
+        if absorbed_text != '$' + absorbed_math + '$.' or not witness_text.endswith('$' + witness_math + '$.'):
+            continue
+        edits.append((at, pos, reason + '$' + ' = '.join((left, middle, right)) + '$.'))
+    result, mapped = lines, owners
+    for at, pos, text in sorted(edits, reverse=True):
+        try:
+            candidate, updated = ProjectionRows.merge_owned_interval(result, mapped, at, pos+1, text)
+        except ValueError:
+            continue
+        if len(roots) > 1 and not plan_owned_proof_sections(candidate, roots, parents, reps, updated):
+            continue
+        result, mapped = candidate, updated
+    return result, mapped
+
+
 def _project_zero_chains(model, order, body_by_step, *, quantified):
     """Project checked zero transfers; rendered text is only a display guard."""
     from expression import Expression

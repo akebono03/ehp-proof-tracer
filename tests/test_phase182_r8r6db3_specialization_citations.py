@@ -35,6 +35,7 @@ def live():
 
 
 def test_live_definition_source_is_bound_to_actual_specializations(live):
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
     result, model, order, body, hidden, chains = live
     eta = tuple(c.number for c in model.citations if c.reference.locator == 'Chapter V, i)')
     assert len(eta) == 1
@@ -56,7 +57,8 @@ def test_live_definition_source_is_bound_to_actual_specializations(live):
     assert f'{tag}より, ${body[visible[0]].statement_latex}$.' in prose
     assert f'{tag}の定義と既に示した零等式より, {chains[carried[0]]}' in prose
     assert prose.count(tag) == 2
-    assert all(body[i].statement_latex in prose for i in model.root_indices)
+    for i in model.root_indices:
+        assert_root_display(prose, i, body[i].statement_latex)
 
 
 def test_no_unrestricted_ancestor_citation_or_unlinked_definition(live):

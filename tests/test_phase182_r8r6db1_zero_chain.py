@@ -88,5 +88,7 @@ def test_live_chain_and_reasons():
     assert AFTER in body
     assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())
     assert '単射性より, ' in body and '完全性より, ' in body
-    assert all(lines[i].statement_latex in body for i in model.root_indices)
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
+    for i in model.root_indices:
+        assert_root_display(body, i, lines[i].statement_latex)
     assert r'\Longrightarrow' in body and r'\forall' in body

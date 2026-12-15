@@ -177,6 +177,7 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
 
         from phase176_r3r55_equality_display_isolated.projection import (
             project_owned_zero_transfer_chains, extend_owned_zero_transfer_chains,
+            project_owned_root_equality_chains,
         )
 
         compressed, owners = lines, equation_owners
@@ -185,6 +186,9 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
                 lines, model, equation_owners, protected=equation_protected,
             )
             compressed, owners = extend_owned_zero_transfer_chains(
+                compressed, model, owners, protected=equation_protected,
+            )
+            compressed, owners = project_owned_root_equality_chains(
                 compressed, model, owners, protected=equation_protected,
             )
         sectioned = project_owned_proof_sections(compressed, model, owners)
