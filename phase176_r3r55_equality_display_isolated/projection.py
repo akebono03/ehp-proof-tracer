@@ -1,6 +1,8 @@
 """Presentation-only suppression based on actual certified premise edges."""
 from __future__ import annotations
 
+from typing import NamedTuple
+
 from expression import Composition, Suspension
 from homotopy_groups import FiniteCyclicGroup, TodaPrimaryGroup, TodaSuspensionMap
 from phase165_r12_r2_quotient_rules import CyclicStructureStatement
@@ -197,6 +199,150 @@ def match_zero_transfer(step, *, quantified=False):
             return eq, zero
     return None
 
+class OwnedEqualityProjectionContext(NamedTuple):
+    """Validated, read-only inputs shared by all owned equality projections."""
+    roots: tuple
+    steps: tuple
+    positions: dict
+    representatives: tuple
+    scope: frozenset
+    parents: tuple
+    consumers: dict
+    locate: object
+    groups: dict
+    plan: tuple
+    root_reps: frozenset
+    hypotheses: frozenset
+    blocked: frozenset
+    preamble_positions: frozenset
+    scoped: bool
+
+    def section(self, pos):
+        return max((n for start, n in self.plan if start <= pos), default=1)
+
+    def math_parts(self, node):
+        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=self.scoped)
+        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
+            return None
+        lhs, rhs = (part.strip() for part in latex.split('='))
+        return (latex, lhs, rhs) if lhs and rhs else None
+
+
+def _verified_group_preamble_positions(lines, model, scope, locate, groups, start, end):
+    """Recognize only the exact typed leading group preamble; never edit it.
+
+    Reconstruct the existing renderer's preamble independently as a display
+    guard. Exactness chains keep their own typed proof indices and citations.
+    Unknown interior rows cannot be authorized by this check.
+    """
+    if model.root_index is None:
+        return frozenset()
+    from map_facts import EHP_E_MAP, EHP_H_MAP, EHP_DELTA_MAP
+    from phase165_r12_r11_prop42_unified import TodaProp42GeneralExactnessStatement
+    from phase168_r3_26_exactness_projection import project_exactness_chains
+    from phase168_r3_27_typed_statement_projection import group_tex
+    from phase169_r3k_narrative_projection import direct_premise_citation_numbers
+
+    target = group_tex(model.target)
+    if target is None:
+        return frozenset()
+    chains = tuple(c for c in project_exactness_chains(model)
+                   if all(i in scope for i in c.step_indices))
+    prefix = ['']
+    if not chains:
+        prefix.extend((f'${target}$の群構造を決定する.', ''))
+    else:
+        names = {EHP_E_MAP: 'E', EHP_H_MAP: 'H', EHP_DELTA_MAP: r'\Delta'}
+        for index, chain in enumerate(chains):
+            sequence = group_tex(chain.arrows[0][0])
+            if sequence is None:
+                return frozenset()
+            for _, symbol, destination in chain.arrows:
+                destination_tex = group_tex(destination)
+                if destination_tex is None or symbol not in names:
+                    return frozenset()
+                sequence += rf' \xrightarrow{{{names[symbol]}}} {destination_tex}'
+            numbers = tuple(dict.fromkeys(n for i in chain.step_indices for n in
+                (model.step_citation_numbers[i] + direct_premise_citation_numbers(
+                    model, model.steps[i], locate_step=locate,
+                    given_type=TodaProp42GeneralExactnessStatement))))
+            head = f'${target}$の群構造を決定するために, ' if index == 0 else 'さらに, '
+            tags = ', '.join(f'[R{n}]' for n in numbers)
+            intro = head + (tags + 'を用いて次の完全列を考える.' if numbers else '次の完全列を考える.')
+            prefix.extend((intro, '', f'${sequence}$.', ''))
+    stop = start + 1 + len(prefix)
+    if (stop > end or list(lines[start+1:stop]) != prefix
+            or any(p < stop for p in groups)):
+        return frozenset()
+    return frozenset(p for p in range(start+1, stop) if lines[p].strip())
+
+
+def build_owned_equality_projection_context(lines, model, owners, *, protected=()):
+    """Fail closed on ambiguous graph, ownership, roots or body coverage.
+
+    A verified leading single-root group preamble is allowed but retained
+    verbatim. All other nonblank proof rows must have exact emission owners.
+    No production caller, inference, or legacy suppression policy changes.
+    """
+    from phase168_r3_29_order_projection import project_step_representatives
+    from phase178_r17r3_common_renderer.projection import group_emission_owners
+    from phase183_r3b_proof_sections import plan_owned_proof_sections
+
+    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+        return None
+    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
+    if not roots:
+        return None
+    steps = model.steps
+    positions = {id(step): i for i, step in enumerate(steps)}
+    if len(positions) != len(steps):
+        return None
+    try:
+        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
+        context = narrative_graph_context(model, representatives=reps)
+        groups = group_emission_owners(owners, lines)
+    except (TypeError, ValueError):
+        return None
+    if context is None:
+        return None
+    scope, parents, consumers, locate = context
+    if (any(p != positions.get(id(parent)) or p >= i for i, ps in enumerate(parents)
+            for p, parent in zip(ps, steps[i].premises))
+            or any(i not in scope or reps[i] != i for _, members in groups.values() for i in members)):
+        return None
+    root_reps = frozenset(reps[i] for i in roots)
+    if not root_reps <= owners.keys():
+        return None
+    starts = [p for p, text in enumerate(lines) if text in ('証明', '## 証明')]
+    ends = [p for p, text in enumerate(lines) if text == '□']
+    if len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]:
+        return None
+    start, end = starts[0], ends[0]
+    body = {p for p in range(start+1, end) if lines[p].strip()}
+    if not set(groups) <= body or any(text.strip() for text in lines[end+1:]):
+        return None
+    unowned = body - set(groups)
+    preamble = frozenset()
+    if unowned:
+        try:
+            preamble = _verified_group_preamble_positions(lines, model, scope, locate, groups, start, end)
+        except (TypeError, ValueError, AttributeError, IndexError, KeyError):
+            return None
+        if unowned != preamble:
+            return None
+    plan = plan_owned_proof_sections(lines, roots, parents, reps, owners) if len(roots) > 1 else ()
+    if len(roots) > 1 and not plan:
+        return None
+    hypotheses = frozenset(model.hypothesis_indices)
+    if hypotheses != {i for i, step in enumerate(steps) if step.rule is ProofRule.HYPOTHESIS}:
+        return None
+    blocked = root_reps | hypotheses | frozenset(reps[i] for i in protected if type(i) is int and 0 <= i < len(steps))
+    return OwnedEqualityProjectionContext(roots, steps, positions, reps, scope, parents,
+        consumers, locate, groups, tuple(plan), root_reps, hypotheses, blocked, preamble,
+        model.root_index is None)
+
+
 def project_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
     """Combine a cited equality and its adjacent zero consequence.
 
@@ -205,62 +351,20 @@ def project_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
     hypothesis or an earlier retained single equation. No root is absorbed.
     Only fully owned proof bodies and exactly accounted citation reasons qualify.
     """
-    from phase168_r3_29_order_projection import project_step_representatives
     from phase169_r3k_narrative_projection import direct_premise_citation_numbers
-    from phase178_r17r3_common_renderer.projection import ProjectionRows, group_emission_owners
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase183_r3b_proof_sections import plan_owned_proof_sections
 
-    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+    ctx = build_owned_equality_projection_context(lines, model, owners, protected=protected)
+    if ctx is None:
         return lines, owners
-    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
-    if not roots:
-        return lines, owners
-    steps = model.steps
-    positions = {id(step): i for i, step in enumerate(steps)}
-    if len(positions) != len(steps):
-        return lines, owners
-    try:
-        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
-        groups = group_emission_owners(owners, lines)
-        context = narrative_graph_context(model, representatives=reps)
-    except (TypeError, ValueError):
-        return lines, owners
-    if context is None:
-        return lines, owners
-    scope, parents, consumers, _ = context
-    if any(p != positions.get(id(parent)) or p >= i for i, ps in enumerate(parents)
-           for p, parent in zip(ps, steps[i].premises)):
-        return lines, owners
-    if any(i not in scope or reps[i] != i for _, members in groups.values() for i in members):
-        return lines, owners
-    start = [i for i, row in enumerate(lines) if row in ('証明', '## 証明')]
-    end = [i for i, row in enumerate(lines) if row == '□']
-    if len(start) != 1 or len(end) != 1 or start[0] >= end[0]:
-        return lines, owners
-    start, end = start[0], end[0]
-    if (set(groups) != {p for p in range(start+1, end) if lines[p].strip()}
-            or any(row.strip() for row in lines[end+1:])):
-        return lines, owners
-    section_plan = (plan_owned_proof_sections(lines, roots, parents, reps, owners)
-                    if len(roots) > 1 else ())
-    if len(roots) > 1 and not section_plan:
-        return lines, owners
-    hypotheses = set(model.hypothesis_indices)
-    if hypotheses != {i for i, step in enumerate(steps) if step.rule is ProofRule.HYPOTHESIS}:
-        return lines, owners
-    blocked = {reps[i] for i in set(roots) | hypotheses | set(protected) if type(i) is int and 0 <= i < len(steps)}
-
-    def math_parts(node):
-        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=model.root_index is None)
-        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
-            return None
-        lhs, rhs = (part.strip() for part in latex.split('='))
-        return (latex, lhs, rhs) if lhs and rhs else None
-
-    def section(pos):
-        return max((n for start, n in section_plan if start <= pos), default=1)
+    roots, steps, reps = ctx.roots, ctx.steps, ctx.representatives
+    parents, consumers, groups = ctx.parents, ctx.consumers, ctx.groups
+    hypotheses, blocked = ctx.hypotheses, ctx.blocked
+    section = ctx.section
+    positions = ctx.positions
+    math_parts = ctx.math_parts
 
     planned = []
     for pos, (text, indices) in sorted(groups.items()):
@@ -340,44 +444,20 @@ def extend_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
     outside merges. Preserve all visible owners and the original seed reason.
     """
     from types import SimpleNamespace
-    from phase168_r3_29_order_projection import project_narrative_order, project_step_representatives
-    from phase178_r17r3_common_renderer.projection import ProjectionRows, group_emission_owners
+    from phase168_r3_29_order_projection import project_narrative_order
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase183_r3b_proof_sections import plan_owned_proof_sections
 
-    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+    ctx = build_owned_equality_projection_context(lines, model, owners, protected=protected)
+    if ctx is None:
         return lines, owners
-    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
-    if not roots:
-        return lines, owners
-    steps = model.steps
-    try:
-        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
-        context = narrative_graph_context(model, representatives=reps)
-        groups = group_emission_owners(owners, lines)
-    except (TypeError, ValueError):
-        return lines, owners
-    if context is None:
-        return lines, owners
-    scope, parents, consumers, locate = context
-    if (any(p >= i for i, ps in enumerate(parents) for p in ps)
-            or any(i not in scope or reps[i] != i for _, members in groups.values() for i in members)):
-        return lines, owners
-    starts = [p for p, text in enumerate(lines) if text in ('証明', '## 証明')]
-    ends = [p for p, text in enumerate(lines) if text == '□']
-    if (len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]
-            or set(groups) != {p for p in range(starts[0]+1, ends[0]) if lines[p].strip()}
-            or any(text.strip() for text in lines[ends[0]+1:])):
-        return lines, owners
-    plan = plan_owned_proof_sections(lines, roots, parents, reps, owners) if len(roots) > 1 else ()
-    if len(roots) > 1 and not plan:
-        return lines, owners
-    root_reps = {reps[i] for i in roots}
-    hypotheses = set(model.hypothesis_indices)
-    if hypotheses != {i for i, step in enumerate(steps) if step.rule is ProofRule.HYPOTHESIS}:
-        return lines, owners
-    blocked = root_reps | hypotheses | {reps[i] for i in protected if type(i) is int and 0 <= i < len(steps)}
+    roots, steps, reps = ctx.roots, ctx.steps, ctx.representatives
+    parents, consumers, groups = ctx.parents, ctx.consumers, ctx.groups
+    hypotheses, blocked = ctx.hypotheses, ctx.blocked
+    section = ctx.section
+    scope, locate, root_reps = ctx.scope, ctx.locate, ctx.root_reps
+
     # Rebuild the canonical body bindings used by the ordinary legacy engine.
     # Only its explicitly certified hidden equalities and replacement rows
     # can be transferred even when protected by the earlier projection.
@@ -397,14 +477,8 @@ def extend_owned_zero_transfer_chains(lines, model, owners, *, protected=()):
         return lines, owners
 
     def parts(node):
-        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=model.root_index is None)
-        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
-            return None
-        terms = tuple(s.strip() for s in latex.split('='))
-        return terms if all(terms) else None
-
-    def section(pos):
-        return max((n for start, n in plan if start <= pos), default=1)
+        value = ctx.math_parts(node)
+        return value[1:] if value is not None else None
 
     edits = []
     for first, (text, members) in sorted(groups.items()):
@@ -484,54 +558,19 @@ def project_owned_root_equality_chains(lines, model, owners, *, protected=()):
     merged into a root. The other premise stays visibly established. The
     common checked reason, typed endpoints, replay and ownership are required.
     """
-    from phase168_r3_29_order_projection import project_step_representatives
-    from phase178_r17r3_common_renderer.projection import ProjectionRows, group_emission_owners
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from phase183_r3b_proof_sections import plan_owned_proof_sections
 
-    if (getattr(model, 'status', None) is not ProofSearchStatus.COMPLETE
-            or getattr(model, 'open_goals', ()) or not isinstance(owners, dict)):
+    ctx = build_owned_equality_projection_context(lines, model, owners, protected=protected)
+    if ctx is None:
         return lines, owners
-    roots = tuple(model.root_indices) if model.root_index is None else (model.root_index,)
-    if not roots:
-        return lines, owners
-    steps = model.steps
-    try:
-        reps = project_step_representatives(model, preserve_recorded_indices=model.root_index is not None)
-        context = narrative_graph_context(model, representatives=reps)
-        groups = group_emission_owners(owners, lines)
-    except (TypeError, ValueError):
-        return lines, owners
-    if context is None:
-        return lines, owners
-    scope, parents, consumers, locate = context
-    if (any(p >= i for i, ps in enumerate(parents) for p in ps)
-            or any(i not in scope or reps[i] != i for _, members in groups.values() for i in members)):
-        return lines, owners
-    begins = [p for p, row in enumerate(lines) if row in ('証明', '## 証明')]
-    ends = [p for p, row in enumerate(lines) if row == '□']
-    if (len(begins) != 1 or len(ends) != 1 or begins[0] >= ends[0]
-            or set(groups) != {p for p in range(begins[0]+1, ends[0]) if lines[p].strip()}
-            or any(row.strip() for row in lines[ends[0]+1:])):
-        return lines, owners
-    plan = plan_owned_proof_sections(lines, roots, parents, reps, owners) if len(roots) > 1 else ()
-    if len(roots) > 1 and not plan:
-        return lines, owners
-    root_reps = {reps[i] for i in roots}
-    hypotheses = set(model.hypothesis_indices)
-    if hypotheses != {i for i, s in enumerate(steps) if s.rule is ProofRule.HYPOTHESIS}:
-        return lines, owners
-    blocked = root_reps | hypotheses | {reps[i] for i in protected if type(i) is int and 0 <= i < len(steps)}
-
-    def parts(node):
-        latex, fallback = _group_proof_statement_latex(node.conclusion, scoped=model.root_index is None)
-        if fallback is not None or not isinstance(latex, str) or latex.count('=') != 1:
-            return None
-        lhs, rhs = (part.strip() for part in latex.split('='))
-        return (latex, lhs, rhs) if lhs and rhs else None
-
-    def section(pos):
-        return max((n for start, n in plan if start <= pos), default=1)
+    roots, steps, reps = ctx.roots, ctx.steps, ctx.representatives
+    parents, consumers, groups = ctx.parents, ctx.consumers, ctx.groups
+    hypotheses, blocked = ctx.hypotheses, ctx.blocked
+    section = ctx.section
+    locate, root_reps = ctx.locate, ctx.root_reps
+    parts = ctx.math_parts
 
     edits = []
     for root in roots:
