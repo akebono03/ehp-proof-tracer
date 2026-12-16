@@ -126,3 +126,44 @@ def resolve_pre_emission_transfers(parents, order, stages, final_hidden):
             raise ValueError('terminal transfer target is hidden')
         paths[source] = tuple(path)
     return paths
+
+
+def bind_pre_emission_transfer_owners(lines, owners, parents, order, stages, final_hidden):
+    """Return checked merged owners for the actual retained body rows.
+
+    Resolve the recorded lifecycle, then bind only an existing direct owner
+    by step index. Never discover an owner by searching for matching text.
+    Reject the entire connection if any source or target conflicts; leave
+    the supplied rows and owner mapping unchanged in every case.
+    """
+    from phase178_r17r3_common_renderer.projection import (
+        MergedEmissionOwner, group_emission_owners,
+    )
+
+    paths = resolve_pre_emission_transfers(parents, order, stages, final_hidden)
+    group_emission_owners(owners, lines)
+    result = dict(owners)
+    if not paths:
+        return result
+    if lines.count('証明') != 1 or lines.count('□') != 1:
+        raise ValueError('invalid proof body boundaries')
+    begin, end = lines.index('証明'), lines.index('□')
+    if begin >= end:
+        raise ValueError('invalid proof body boundaries')
+    if set(paths).intersection(owners):
+        raise ValueError('transfer source already has an emission owner')
+    by_target = {}
+    for source, path in paths.items():
+        by_target.setdefault(path[-1], []).append(source)
+    for target, sources in sorted(by_target.items()):
+        entry = owners.get(target)
+        if type(entry) is not tuple or len(entry) != 2:
+            raise ValueError('terminal transfer target lacks a direct owner')
+        position, text = entry
+        if not begin < position < end:
+            raise ValueError('terminal owner is outside proof body')
+        members = tuple(sorted((*sources, target)))
+        merged = MergedEmissionOwner(position, text, members)
+        result.update((index, merged) for index in members)
+    group_emission_owners(result, lines)
+    return result
