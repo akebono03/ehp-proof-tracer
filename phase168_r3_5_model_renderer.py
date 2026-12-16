@@ -462,9 +462,9 @@ def render_model_backed_narrative_markdown(
         if hopf_display is not None:
             protected_equalities.update((hopf_display.formula_index, hopf_display.image_index))
         from phase176_r3r55_equality_display_isolated.projection import (
-            project_redundant_equalities,
+            plan_equality_suppression,
         )
-        suppressed_body_indices.update(project_redundant_equalities(
+        suppressed_body_indices.update(plan_equality_suppression(
             model, order, suppressed_body_indices, protected_equalities,
         ))
     concise_delta_sentences = {}

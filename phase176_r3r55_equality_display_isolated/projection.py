@@ -65,26 +65,41 @@ def looks_identical(statement):
     return bool(left) and left == right
 
 
-def project_redundant_equalities(model, display_order, already_hidden=frozenset(),
-                                 protected=frozenset()):
-    """Return indices/reasons; do not mutate model, rules, order or citations.
+class EqualitySuppression(NamedTuple):
+    """One presentation-only omission, with exact graph provenance.
 
-    A notation identity must have an actual same-witness derivation, or be
-    composed solely of already established notation transports. A repeated
-    equation must consume a retained earlier equation. Direct citations,
-    GIVENs, the root and explicitly protected projections are not suppressed.
+    Witnesses are retained at this planning stage; later presentation passes
+    may transfer or suppress their rows. They are not new proof premises.
+    """
+    reason: str
+    premise_indices: tuple[int, ...]
+    witness_indices: tuple[int, ...]
+
+
+def plan_equality_suppression(model, display_order, already_hidden=frozenset(),
+                              protected=frozenset()):
+    """Plan checked omissions from exact recorded edges, for any root set.
+
+    The existing typed notation and finite cyclic conversion policies are
+    unchanged. Display math is only an additional guard. Witness indices
+    refer to retained steps at this stage, not inferred or reconstructed facts.
     """
     context = narrative_graph_context(model)
-    root = getattr(model, 'root_index', None)
-    if context is None or type(root) is not int:
+    if context is None:
         return {}
     scope, parents, consumers, _ = context
+    root = getattr(model, 'root_index', None)
+    roots = (root,) if root is not None else tuple(getattr(model, 'root_indices', ()))
+    if (not roots or len(set(roots)) != len(roots)
+            or any(type(i) is not int or i not in scope for i in roots)):
+        return {}
     steps, numbers = model.steps, model.step_citation_numbers
     order = tuple(display_order)
     if len(order) != len(set(order)) or any(type(i) is not int or i not in scope for i in order):
         return {}
+    protected = frozenset(protected) | frozenset(getattr(model, 'hypothesis_indices', ()))
     known = set(order).difference(already_hidden)
-    eligible = known.difference(protected, {root})
+    eligible = known.difference(protected, roots)
     hidden = {}
     aliases = set()
     retained = set()
@@ -105,23 +120,28 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
                 or not same_typed_generator(rel.lhs, rel.rhs)
                 or type(first.rhs) is not Suspension
                 or len(parents[a]) != 1 or len(parents[b]) != 1):
-            return False
+            return None
         p = parents[a][0]
         if len(parents[p]) != 1 or parents[p] != parents[b]:
-            return False
+            return None
         w = parents[p][0]
         if not cited_witness(w) or not is_symmetry(first, steps[p].conclusion):
-            return False
+            return None
         witness = steps[w].conclusion
-        return (all(steps[j].rule is ProofRule.INFERENCE and not numbers[j]
-                    and j in already_hidden for j in (a, b, p))
+        if (all(steps[j].rule is ProofRule.INFERENCE and not numbers[j]
+                and j in already_hidden for j in (a, b, p))
                 and same_typed_generator(first.rhs.expression, witness.source_generator)
                 and same_typed_generator(rel.lhs, witness.target_generator)
-                and same_typed_generator(rel.rhs, witness.target_generator))
+                and same_typed_generator(rel.rhs, witness.target_generator)):
+            return w
+        return None
 
     def same_math(a, b):
         x, y = rendered_math(a), rendered_math(b)
         return x is not None and x == y
+
+    def inherited_witnesses(*indices):
+        return tuple(dict.fromkeys(w for j in indices for w in hidden[j].witness_indices))
 
     for i in order:
         if i not in known:
@@ -132,42 +152,64 @@ def project_redundant_equalities(model, display_order, already_hidden=frozenset(
                 or numbers[i] or step.inference_rule is None):
             retained.add(i)
             continue
-        reason = None
+        reason, witnesses = None, ()
         if equality(rel) and looks_identical(rel):
-            if len(ps) == 2 and base_alias(i, *ps):
+            witness = base_alias(i, *ps) if len(ps) == 2 else None
+            if witness is not None:
                 reason = 'same_cited_suspension_witness'
+                witnesses = (witness,)
             elif len(ps) == 1 and ps[0] in aliases and is_composition_transport(rel, steps[ps[0]].conclusion):
                 reason = 'composition_of_notation_identity'
+                witnesses = inherited_witnesses(*ps)
             elif (len(ps) == 2 and all(p in aliases for p in ps)
                   and is_transitivity(rel, *(steps[p].conclusion for p in ps))):
                 reason = 'transitivity_of_notation_identities'
+                witnesses = inherited_witnesses(*ps)
             if reason:
                 aliases.add(i)
         elif equality(rel) and len(ps) == 1 and ps[0] in retained and ps[0] not in protected:
             previous = steps[ps[0]].conclusion
             if is_symmetry(rel, previous) and rendered_math(previous) is not None and rendered_math(rel) is not None:
                 reason = 'symmetry_of_retained_equality'
+                witnesses = ps
             elif alias_hopf_input(rel, previous) is not None and same_math(rel, previous):
                 reason = 'strict_notation_transport_of_retained_equality'
+                witnesses = ps
         elif equality(rel) and len(ps) == 2:
             a, b = ps
             if (a in retained and a not in protected and b in aliases
                     and is_transitivity(rel, steps[a].conclusion, steps[b].conclusion)
                     and same_math(rel, steps[a].conclusion)):
                 reason = 'retained_equality_followed_by_notation_identity'
-        elif (type(rel) is CyclicStructureStatement and root in known and root not in protected
-              and steps[root].rule is ProofRule.INFERENCE and not numbers[root]
-              and parents[root] == (i,) and is_finite_cyclic_conversion(rel, steps[root].conclusion)
-              and consumers[i] == {root}
-              and typed_sentence(rel, step) is None
-              and project_verified_cyclic_extension_reason(rel, step) is None
-              and same_math(rel, steps[root].conclusion)):
-            reason = 'finite_cyclic_structure_repeated_by_root'
+                witnesses = tuple(dict.fromkeys((a,) + inherited_witnesses(b)))
+        elif type(rel) is CyclicStructureStatement:
+            # A root is never suppressed; it can own the repeated conclusion
+            # only if it is the sole actual consumer of this exact step.
+            candidates = tuple(r for r in roots if r in known and r not in protected
+                and steps[r].rule is ProofRule.INFERENCE and not numbers[r]
+                and parents[r] == (i,) and is_finite_cyclic_conversion(rel, steps[r].conclusion)
+                and consumers[i] == {r}
+                and typed_sentence(rel, step) is None
+                and project_verified_cyclic_extension_reason(rel, step) is None
+                and same_math(rel, steps[r].conclusion))
+            if len(candidates) == 1:
+                reason = 'finite_cyclic_structure_repeated_by_root'
+                witnesses = candidates
         if reason:
-            hidden[i] = reason
+            hidden[i] = EqualitySuppression(reason, ps, witnesses)
         else:
             retained.add(i)
     return hidden
+
+
+def project_redundant_equalities(model, display_order, already_hidden=frozenset(),
+                                 protected=frozenset()):
+    """Historical single-root API; delegate all policy to the common plan."""
+    if type(getattr(model, 'root_index', None)) is not int:
+        return {}
+    return {i: entry.reason for i, entry in plan_equality_suppression(
+        model, display_order, already_hidden, protected,
+    ).items()}
 
 def match_zero_transfer(step, *, quantified=False):
     """Return the exact equality and zero premises of a replayed transfer."""
