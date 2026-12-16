@@ -351,7 +351,7 @@ def _project_finite_order_chains(lines, model, *, owners=None, kind=None):
             return None
         if owners is not None:
             owner = owners.get(index)
-            if owner is None:
+            if type(owner) is not tuple or len(owner) != 2:
                 return None
             pos, text = owner
             if (type(pos) is not int or not boundary < pos < len(lines)
@@ -445,7 +445,12 @@ def _project_finite_order_chains(lines, model, *, owners=None, kind=None):
                 or any(lines[p] for a, b in zip(positions, positions[1:]) for p in range(a+1, b))):
             continue
         block = [map_line[:-1] + f'なので, ${image_tex}$.', '', middle, '', f'よって, ${order_tex}$.']
-        origins = [None, None, None if full else positions[-2], None, positions[-1]]
+        # Each composite sentence retains the exact input occurrences it
+        # represents. In the full-order family the cited equality is moved
+        # into the second sentence, not duplicated or assigned to the image.
+        origins = [tuple(positions[-4:-2]), None,
+                   (positions[0], positions[-2]) if full else positions[-2],
+                   None, positions[-1]]
         plans.append((positions[0], positions[-1], block, origins))
     ordered = sorted(plans, key=lambda p: p[0])
     if any(a[1] >= b[0] for a, b in zip(ordered, ordered[1:])):
@@ -460,8 +465,10 @@ def _project_finite_order_chains(lines, model, *, owners=None, kind=None):
 
 def project_owned_finite_order_chains(lines, model, owners):
     """Use actual retained common-emission owners; never fall back to text search."""
-    if not isinstance(owners, dict) or any(
-            not isinstance(value, tuple) or len(value) != 2
-            for value in owners.values()):
+    from phase178_r17r3_common_renderer.projection import group_emission_owners
+
+    try:
+        group_emission_owners(owners, lines)
+    except ValueError:
         return lines
     return _project_finite_order_chains(lines, model, owners=owners)

@@ -395,7 +395,11 @@ def _expand_emission_groups(groups):
 
 
 class ProjectionRows(list):
-    """Each output row records its input occurrence, or None for new prose."""
+    """An output row records an input occurrence, an explicit merge, or None.
+
+    A tuple of input positions declares a checked many-to-one ownership
+    transfer. The caller verifies the mathematical meaning and order.
+    """
 
     def __init__(self, lines, *, physical=False):
         super().__init__()
@@ -430,19 +434,10 @@ class ProjectionRows(list):
         positions = [p for p in range(start, stop) if lines[p].strip()]
         if len(positions) < 2 or any(p not in groups for p in positions):
             raise ValueError('Merge requires all nonblank rows to be owned')
-        indices = tuple(i for p in positions for i in groups[p][1])
-        last = positions[-1]
-        anchors = {members[-1]: (p, value) for p, (value, members) in groups.items()}
         output = cls(lines)
-        output.replace(start, stop, [text], [last])
-        result = output.synchronize(lines, anchors)
-        by_anchor = {members[-1]: members for _, members in groups.values()}
-        combined = {p: (value, indices if anchor == indices[-1] else by_anchor[anchor])
-                    for anchor, (p, value) in anchors.items()}
-        updated = _expand_emission_groups(combined)
-        if set(updated) != set(owners):
-            raise ValueError('Merge lost an emission owner')
-        group_emission_owners(updated, result)
+        output.replace(start, stop, [text], [tuple(positions)])
+        updated = dict(owners)
+        result = output.synchronize(lines, updated)
         return result, updated
 
     def synchronize(self, lines, owners, references=None):
@@ -450,21 +445,49 @@ class ProjectionRows(list):
 
         if len(self.origins) != len(self):
             raise ValueError('Missing projection origins')
-        if any(isinstance(entry, MergedEmissionOwner) for entry in owners.values()):
-            # Reuse the existing occurrence-based synchronization, with one
-            # anchor per explicitly checked group. A legacy projection cannot
-            # silently delete or split a merged row: it must transfer ownership
-            # with merge_owned_interval instead.
+        declared = any(type(origin) is tuple for origin in self.origins)
+        if declared or any(isinstance(entry, MergedEmissionOwner) for entry in owners.values()):
+            # Normalize explicit merges to a single occurrence per row. The
+            # existing synchronization then moves the anchors, while the full
+            # member sets remain intact. No ownership is inferred from text.
             groups = group_emission_owners(owners, lines)
+            normalized = []
+            occurrences = Counter()
+            for origin in self.origins:
+                sources = origin if type(origin) is tuple else (origin,)
+                if type(origin) is tuple and (
+                        len(sources) < 2 or any(type(p) is not int or p not in groups for p in sources)
+                        or len(set(sources)) != len(sources)):
+                    raise ValueError('Invalid explicit merge origins')
+                occurrences.update(p for p in sources if p is not None)
+            for origin in self.origins:
+                if type(origin) is not tuple:
+                    normalized.append(origin)
+                    continue
+                if any(occurrences[p] != 1 for p in origin):
+                    raise ValueError('Overlapping or retained explicit merge origin')
+                if references is not None and any(start <= p < stop for p in origin
+                        for start, stop in references.values()):
+                    raise ValueError('Explicit proof merge intersects a reference span')
+                anchor = origin[-1]
+                members = tuple(i for p in origin for i in groups[p][1])
+                for p in origin[:-1]:
+                    del groups[p]
+                groups[anchor] = (groups[anchor][0], members)
+                normalized.append(anchor)
             anchors = {members[-1]: (p, value) for p, (value, members) in groups.items()}
             by_anchor = {members[-1]: members for _, members in groups.values()}
             spans = None if references is None else dict(references)
-            result = self.synchronize(lines, anchors, spans)
+            projection = ProjectionRows(self)
+            projection.origins = normalized
+            result = projection.synchronize(lines, anchors, spans)
             if any(len(members) > 1 and anchor not in anchors
                    for anchor, members in by_anchor.items()):
                 raise ValueError('Projection lost an explicitly merged owner')
             updated = _expand_emission_groups({p: (value, by_anchor[anchor])
                                                for anchor, (p, value) in anchors.items()})
+            if declared and set(updated) != set(owners):
+                raise ValueError('Explicit merge lost an emission owner')
             group_emission_owners(updated, result)
             owners.clear()
             owners.update(updated)

@@ -545,7 +545,19 @@ def render_model_backed_narrative_markdown(
 
     for index in order:
         if order_summary is not None and index == model.root_index:
+            emission_start = len(lines)
             lines.extend((order_summary, ""))
+            # The existing verified summary covers these exact typed steps.
+            # Its final cyclic-structure conclusion remains a separate owner.
+            members = tuple(i for i, step in enumerate(model.steps)
+                            if id(step) in covered_order_steps)
+            if (len(members) >= 2 and len(members) == len(covered_order_steps)
+                    and set(members) <= root_scope
+                    and index not in members
+                    and not set(members).intersection(quotient_order_owners)):
+                from phase178_r17r3_common_renderer.projection import MergedEmissionOwner
+                owner = MergedEmissionOwner(emission_start, order_summary, members)
+                quotient_order_owners.update((i, owner) for i in members)
         if direct_sum_display is not None and index == direct_sum_display.root_index:
             lines.extend((direct_sum_display.statement, ""))
         if stable_chain_display is not None and index == stable_chain_display.root_index:
