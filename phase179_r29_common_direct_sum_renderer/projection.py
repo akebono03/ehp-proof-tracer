@@ -146,8 +146,12 @@ def _apply_direct_sum_display(lines, plan, *, owned_positions=None):
     refs = [i for i in range(ref_start+1, ref_end) if output[i] == GENERAL_LINE]
     if len(refs) != 1:
         return lines
-    # Only the final conclusion represents the original root step.
-    output.replace(pos, pos+1, block, [None] * (len(block)-1) + [output.origins[pos]])
+    # The complete checked display expands the root, rather than inventing
+    # independent proof steps for the component map or generator images.
+    if owned_positions is not None:
+        output.expand_owned_row(pos, block)
+    else:
+        output.replace(pos, pos+1, block, [None] * (len(block)-1) + [output.origins[pos]])
     r = refs[0]
     output.replace(r, r+1, [GENERAL_DOMAIN+'$,', '', '$'+GENERAL_MAP+'$.'], [output.origins[r]] * 3)
     return output if owned_positions is not None else list(output)
@@ -161,7 +165,7 @@ def project_owned_cited_direct_sum(lines, model, owners, reference_owners):
     number, root_line, heading, _ = plan
     owner = owners.get(model.root_index)
     ref = reference_owners.get(number)
-    if owner is None or ref is None:
+    if type(owner) is not tuple or len(owner) != 2 or ref is None:
         return lines
     pos, text = owner
     start, stop = ref

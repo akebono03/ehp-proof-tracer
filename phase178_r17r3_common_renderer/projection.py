@@ -345,11 +345,23 @@ class MergedEmissionOwner(NamedTuple):
     step_indices: tuple[int, ...]
 
 
+class ExpandedEmissionOwner(NamedTuple):
+    """One checked proof step represented by an ordered block of body rows.
+
+    Position and text designate the final conclusion, as in the single-row
+    contract. Rows include every nonblank component, including that anchor.
+    """
+    position: int
+    text: str
+    rows: tuple[tuple[int, str], ...]
+
+
 def group_emission_owners(owners, lines=None):
     """Validate exact row ownership; reject implicit duplicate positions.
 
     A merged record must be repeated under every one of its declared step
-    keys, and under no other key. Ordinary two-tuples retain their contract.
+    keys, and under no other key. An expanded record declares all its rows.
+    Ordinary two-tuples retain their contract.
     No mathematical inference is made by this representation.
     """
     if not isinstance(owners, dict):
@@ -358,6 +370,29 @@ def group_emission_owners(owners, lines=None):
     for index, entry in owners.items():
         if type(index) is not int or index < 0:
             raise ValueError('Invalid emission step index')
+        if isinstance(entry, ExpandedEmissionOwner):
+            rows = entry.rows
+            if (type(entry.position) is not int or not isinstance(entry.text, str)
+                    or type(rows) is not tuple or len(rows) < 2
+                    or any(type(row) is not tuple or len(row) != 2
+                           or type(row[0]) is not int or row[0] < 0
+                           or not isinstance(row[1], str) or not row[1].strip()
+                           or '\n' in row[1] or '\r' in row[1] for row in rows)
+                    or rows[-1] != (entry.position, entry.text)):
+                raise ValueError('Invalid expanded emission owner')
+            positions = tuple(p for p, _ in rows)
+            if positions != tuple(sorted(set(positions))):
+                raise ValueError('Unordered or duplicate expanded rows')
+            if lines is not None and (positions[-1] >= len(lines)
+                    or any(lines[p] != text for p, text in rows)
+                    or tuple(p for p in range(positions[0], positions[-1]+1)
+                             if lines[p].strip()) != positions):
+                raise ValueError('Invalid expanded emission block')
+            for pos, text in rows:
+                if pos in grouped:
+                    raise ValueError('Conflicting emission owners')
+                grouped[pos] = (text, (index,))
+            continue
         if isinstance(entry, MergedEmissionOwner):
             pos, text, indices = entry
             if (type(indices) is not tuple or len(indices) < 2
@@ -398,12 +433,14 @@ class ProjectionRows(list):
     """An output row records an input occurrence, an explicit merge, or None.
 
     A tuple of input positions declares a checked many-to-one ownership
-    transfer. The caller verifies the mathematical meaning and order.
+    transfer. An explicitly expanded source carries every nonblank row.
+    The caller verifies the mathematical meaning and order.
     """
 
     def __init__(self, lines, *, physical=False):
         super().__init__()
         self.origins = []
+        self._expanded_sources = {}
         for pos, line in enumerate(lines):
             rows = line.split('\n') if physical else [line]
             self.extend(rows)
@@ -414,6 +451,98 @@ class ProjectionRows(list):
             raise ValueError('Invalid projection interval')
         self[start:stop] = rows
         self.origins[start:stop] = origins
+
+    def expand_owned_row(self, position, rows):
+        """Declare a checked one-to-many replacement of one input occurrence."""
+        if (type(position) is not int or not 0 <= position < len(self)
+                or not isinstance(rows, (list, tuple)) or not rows
+                or any(not isinstance(row, str) or '\n' in row or '\r' in row
+                       for row in rows)
+                or not rows[0].strip() or not rows[-1].strip()):
+            raise ValueError('Invalid expanded projection rows')
+        source = self.origins[position]
+        nonblank = tuple(row for row in rows if row.strip())
+        if (type(source) is not int or self.origins.count(source) != 1
+                or source in self._expanded_sources or len(nonblank) < 2):
+            raise ValueError('Expansion requires one input occurrence')
+        self.replace(position, position+1, list(rows),
+                     [source if row.strip() else None for row in rows])
+        self._expanded_sources[source] = nonblank
+
+    def _synchronize_expanded(self, lines, owners, references):
+        """Move complete expanded blocks; reuse the ordinary/merged row path.
+
+        Never infer ownership from repeated text or repeated physical origins.
+        All validation precedes publication of either owner dictionary.
+        """
+        groups = group_emission_owners(owners, lines)
+        remaining = dict(owners)
+        expanded = {}
+        sources = set()
+        from collections import Counter
+
+        occurrences = Counter(p for origin in self.origins
+                              for p in (origin if type(origin) is tuple else (origin,))
+                              if p is not None)
+
+        def reserve(positions):
+            if (sources.intersection(positions)
+                    or any(type(origin) is tuple and set(origin).intersection(positions)
+                           for origin in self.origins)):
+                raise ValueError('Expanded emission intersects another transfer')
+            if references is not None and any(start <= p < stop for p in positions
+                    for start, stop in references.values()):
+                raise ValueError('Expanded emission intersects a reference span')
+            sources.update(positions)
+
+        def retain(index, positions, texts):
+            if (len(positions) != len(texts) or len(positions) < 2
+                    or tuple(positions) != tuple(sorted(set(positions)))
+                    or tuple(self[p] for p in positions) != tuple(texts)
+                    or tuple(p for p in range(positions[0], positions[-1]+1)
+                             if self[p].strip()) != tuple(positions)):
+                raise ValueError('Expanded emission lost, changed or reordered rows')
+            rows = tuple(zip(positions, texts))
+            expanded[index] = ExpandedEmissionOwner(*rows[-1], rows)
+            del remaining[index]
+
+        for index, entry in owners.items():
+            if not isinstance(entry, ExpandedEmissionOwner):
+                continue
+            positions, texts = zip(*entry.rows)
+            reserve(positions)
+            if any(occurrences[p] != 1 for p in positions):
+                raise ValueError('Expanded emission lost or duplicated a row')
+            retain(index, [self.origins.index(p) for p in positions], texts)
+        for source, texts in self._expanded_sources.items():
+            group = groups.get(source)
+            if group is None or len(group[1]) != 1:
+                raise ValueError('Expansion requires one checked owner')
+            index, = group[1]
+            if type(remaining.get(index)) is not tuple or len(remaining[index]) != 2:
+                raise ValueError('Expansion requires an ordinary owner')
+            reserve((source,))
+            positions = [p for p, origin in enumerate(self.origins) if origin == source]
+            if occurrences[source] != len(texts):
+                raise ValueError('Expanded source lost or duplicated rows')
+            retain(index, positions, texts)
+
+        spans = None if references is None else dict(references)
+        projection = ProjectionRows(self)
+        projection.origins = list(self.origins)
+        result = projection.synchronize(lines, remaining, spans)
+        if set(remaining).intersection(expanded):
+            raise ValueError('Conflicting expanded emission keys')
+        remaining.update(expanded)
+        if self._expanded_sources and set(remaining) != set(owners):
+            raise ValueError('Expansion lost an emission owner')
+        group_emission_owners(remaining, result)
+        owners.clear()
+        owners.update(remaining)
+        if references is not None:
+            references.clear()
+            references.update(spans)
+        return result
 
     @classmethod
     def merge_owned_interval(cls, lines, owners, start, stop, text):
@@ -445,6 +574,9 @@ class ProjectionRows(list):
 
         if len(self.origins) != len(self):
             raise ValueError('Missing projection origins')
+        if self._expanded_sources or any(isinstance(entry, ExpandedEmissionOwner)
+                                         for entry in owners.values()):
+            return self._synchronize_expanded(lines, owners, references)
         declared = any(type(origin) is tuple for origin in self.origins)
         if declared or any(isinstance(entry, MergedEmissionOwner) for entry in owners.values()):
             # Normalize explicit merges to a single occurrence per row. The
