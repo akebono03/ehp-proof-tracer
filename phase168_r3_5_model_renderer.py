@@ -538,6 +538,11 @@ def render_model_backed_narrative_markdown(
         from phase179_r6r1_common_renderer_refinement.projection import project_zero_domain_reason
         zero_equation_context = graph_context(lines, model, with_dependencies=True)
     quotient_order_owners = {}
+
+    def record_emission_owner(index, emission_start):
+        if not incomplete and len(lines) == emission_start + 2 and lines[-1] == "":
+            quotient_order_owners[index] = (emission_start, lines[emission_start])
+
     for index in order:
         if order_summary is not None and index == model.root_index:
             lines.extend((order_summary, ""))
@@ -562,7 +567,9 @@ def render_model_backed_narrative_markdown(
         if index in suppressed_body_indices:
             continue
         if index in equality_chain_sentences:
+            emission_start = len(lines)
             lines.extend((equality_chain_sentences[index], ""))
+            record_emission_owner(index, emission_start)
             continue
         if hopf_display is not None and index in (
             hopf_display.formula_index, hopf_display.image_index,
@@ -578,7 +585,9 @@ def render_model_backed_narrative_markdown(
                 else hopf_display.image_citations
             )
             source_tags = ", ".join(f"[R{number}]" for number in numbers)
+            emission_start = len(lines)
             lines.extend((f"{source_tags}より, ${latex}$.", ""))
+            record_emission_owner(index, emission_start)
             continue
         step = model.steps[index]
         statement = step.conclusion
@@ -841,8 +850,7 @@ def render_model_backed_narrative_markdown(
                 protected_equalities,
             ):
                 del lines[cited_equality_start:]
-        if not incomplete and len(lines) == emission_start + 2 and lines[-1] == "":
-            quotient_order_owners[index] = (emission_start, lines[emission_start])
+        record_emission_owner(index, emission_start)
     if composition_transfers:
         raise ValueError("planned composition citation was not emitted")
     if incomplete:
