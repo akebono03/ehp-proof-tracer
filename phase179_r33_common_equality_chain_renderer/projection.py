@@ -11,6 +11,7 @@ from phase174_r3_r5_finite_cyclic_extension.rule import finite_index_two_cyclic_
 from phase176_r3r55_equality_display_isolated.projection import is_transitivity
 from phase177_r5_general_suspension_equality_isolated.rule import IMAGE_RULE, suspension_image_input
 from phase179_r18_common_finite_order_renderer.projection import replayable_inference
+from phase183_r5b4d5_pre_emission_ownership import PreEmissionTransfer
 from proof import ProofRule, Relation, RelationType
 from web_group_proof_common import _group_proof_statement_latex
 
@@ -287,9 +288,9 @@ def _chain_display(named, literal, image, numbers):
     tags = ', '.join(f'[R{n}]' for n in numbers)
     return named_math, literal_math, image_sentence, f'{tags}より, ${left} = {middle} = {right}$.'
 
-def project_multiple_suspension_chain_steps(model, order, body_by_step,
+def plan_multiple_suspension_chain_steps(model, order, body_by_step,
                                             suppressed=frozenset(), protected=frozenset()):
-    """Plan an exclusive contiguous typed chain before rendering its body.
+    """Return the accepted transfer and sentence for an exclusive typed chain.
 
     Only display indices change. The original citation records and ProofSteps
     remain intact. Refuse competing projections, interrupted branches, and
@@ -297,12 +298,12 @@ def project_multiple_suspension_chain_steps(model, order, body_by_step,
     """
     context = narrative_graph_context(model)
     if context is None or type(model.root_index) is not int:
-        return frozenset(), {}
+        return (), {}
     scope, _, _, locate = context
     order = tuple(order)
     positions = {i: p for p, i in enumerate(order)}
     if len(positions) != len(order) or not positions.keys() <= scope:
-        return frozenset(), {}
+        return (), {}
     protected = set(protected) | {model.root_index} | set(model.root_indices) | set(model.hypothesis_indices)
     visible = set(order) - set(suppressed)
     for i in sorted(scope):
@@ -343,5 +344,22 @@ def project_multiple_suspension_chain_steps(model, order, body_by_step,
             display = _chain_display(named, literal, image, numbers)
             if display is None:
                 continue
-            return frozenset((indices & span & visible) - {n}), {n: display[3]}
-    return frozenset(), {}
+            members = (indices & span) - {n}
+            transfer = PreEmissionTransfer(
+                'multiple_suspension', tuple(sorted(members)), n,
+                tuple(sorted(members - visible)),
+            )
+            return (transfer,), {n: display[3]}
+    return (), {}
+
+
+def project_multiple_suspension_chain_steps(model, order, body_by_step,
+                                            suppressed=frozenset(), protected=frozenset()):
+    """Historical API: return only the newly hidden members and replacement sentences."""
+    transfers, sentences = plan_multiple_suspension_chain_steps(
+        model, order, body_by_step, suppressed, protected,
+    )
+    return frozenset(
+        index for transfer in transfers for index in transfer.source_indices
+        if index not in transfer.already_hidden_indices
+    ), sentences
