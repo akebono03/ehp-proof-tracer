@@ -76,6 +76,52 @@ class EqualitySuppression(NamedTuple):
     witness_indices: tuple[int, ...]
 
 
+def bound_suppression_protection(model, order, body_by_step, representatives, reserved=()):
+    """Protect bound rows with existing presentation or section obligations.
+
+    A missing body binding is not a retained display witness. Shared display
+    representatives, reserved projections and their ancestry are not available
+    for this omission pass. Keep direct hypothesis, source and earlier-section
+    dependencies visible; this does not infer any new proof fact.
+    """
+    order = tuple(order)
+    context = narrative_graph_context(model)
+    if context is None:
+        return frozenset(order)
+    scope, parents, _, _ = context
+    roots = tuple(model.root_indices)
+    steps = model.steps
+    if (not roots or any(type(i) is not int or i not in scope for i in roots)
+            or len(representatives) != len(steps)
+            or any(type(r) is not int or not 0 <= r <= i or representatives[r] != r
+                   for i, r in enumerate(representatives))
+            or any(type(i) is not int or i not in scope for i in order)):
+        return frozenset(order)
+    hypotheses = set(model.hypothesis_indices)
+    if any(type(i) is not int or i not in scope for i in hypotheses):
+        return frozenset(order)
+    blocked = set(roots) | hypotheses | (set(order) - set(body_by_step))
+    blocked.update(r for i, r in enumerate(representatives) if i != r)
+    blocked.update(i for i, r in enumerate(representatives) if i != r)
+    reserved = set(reserved)
+    if any(type(i) is not int or i not in scope for i in reserved):
+        return frozenset(order)
+    first = {}
+    for number, root in enumerate(roots):
+        for i in root_ancestor_step_indices(steps, root, allow_equal=False):
+            first.setdefault(i, number)
+    for i in reserved:
+        blocked.update(root_ancestor_step_indices(steps, i, allow_equal=False))
+    for root in roots:
+        blocked.update(parents[root])
+    for i in order:
+        if any(p in hypotheses or p in roots or model.step_citation_numbers[p]
+               or steps[p].rule is ProofRule.GIVEN or first.get(p) != first.get(i)
+               for p in parents[i]):
+            blocked.add(i)
+    return frozenset(blocked | {representatives[i] for i in blocked})
+
+
 def plan_equality_suppression(model, display_order, already_hidden=frozenset(),
                               protected=frozenset()):
     """Plan checked omissions from exact recorded edges, for any root set.

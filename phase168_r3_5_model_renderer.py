@@ -461,11 +461,18 @@ def render_model_backed_narrative_markdown(
             protected_equalities.add(stable_chain_display.root_index)
         if hopf_display is not None:
             protected_equalities.update((hopf_display.formula_index, hopf_display.image_index))
+    if not incomplete:
         from phase176_r3r55_equality_display_isolated.projection import (
-            plan_equality_suppression,
+            bound_suppression_protection, plan_equality_suppression,
         )
+        suppression_protected = set(protected_equalities)
+        if scoped:
+            suppression_protected.update(bound_suppression_protection(
+                model, order, body_by_step, representatives,
+                reserved=zero_hidden | case_hidden | set(zero_sentences) | set(case_sentences),
+            ))
         suppressed_body_indices.update(plan_equality_suppression(
-            model, order, suppressed_body_indices, protected_equalities,
+            model, order, suppressed_body_indices, suppression_protected,
         ))
     concise_delta_sentences = {}
     equality_chain_sentences = {}
