@@ -461,11 +461,18 @@ def render_model_backed_narrative_markdown(
             protected_equalities.add(stable_chain_display.root_index)
         if hopf_display is not None:
             protected_equalities.update((hopf_display.formula_index, hopf_display.image_index))
+    if not incomplete:
         from phase176_r3r55_equality_display_isolated.projection import (
-            project_redundant_equalities,
+            bound_suppression_protection, plan_equality_suppression,
         )
-        suppressed_body_indices.update(project_redundant_equalities(
-            model, order, suppressed_body_indices, protected_equalities,
+        suppression_protected = set(protected_equalities)
+        if scoped:
+            suppression_protected.update(bound_suppression_protection(
+                model, order, body_by_step, representatives,
+                reserved=zero_hidden | case_hidden | set(zero_sentences) | set(case_sentences),
+            ))
+        suppressed_body_indices.update(plan_equality_suppression(
+            model, order, suppressed_body_indices, suppression_protected,
         ))
     concise_delta_sentences = {}
     equality_chain_sentences = {}
@@ -538,9 +545,26 @@ def render_model_backed_narrative_markdown(
         from phase179_r6r1_common_renderer_refinement.projection import project_zero_domain_reason
         zero_equation_context = graph_context(lines, model, with_dependencies=True)
     quotient_order_owners = {}
+
+    def record_emission_owner(index, emission_start):
+        if not incomplete and len(lines) == emission_start + 2 and lines[-1] == "":
+            quotient_order_owners[index] = (emission_start, lines[emission_start])
+
     for index in order:
         if order_summary is not None and index == model.root_index:
+            emission_start = len(lines)
             lines.extend((order_summary, ""))
+            # The existing verified summary covers these exact typed steps.
+            # Its final cyclic-structure conclusion remains a separate owner.
+            members = tuple(i for i, step in enumerate(model.steps)
+                            if id(step) in covered_order_steps)
+            if (len(members) >= 2 and len(members) == len(covered_order_steps)
+                    and set(members) <= root_scope
+                    and index not in members
+                    and not set(members).intersection(quotient_order_owners)):
+                from phase178_r17r3_common_renderer.projection import MergedEmissionOwner
+                owner = MergedEmissionOwner(emission_start, order_summary, members)
+                quotient_order_owners.update((i, owner) for i in members)
         if direct_sum_display is not None and index == direct_sum_display.root_index:
             lines.extend((direct_sum_display.statement, ""))
         if stable_chain_display is not None and index == stable_chain_display.root_index:
@@ -562,7 +586,9 @@ def render_model_backed_narrative_markdown(
         if index in suppressed_body_indices:
             continue
         if index in equality_chain_sentences:
+            emission_start = len(lines)
             lines.extend((equality_chain_sentences[index], ""))
+            record_emission_owner(index, emission_start)
             continue
         if hopf_display is not None and index in (
             hopf_display.formula_index, hopf_display.image_index,
@@ -578,7 +604,9 @@ def render_model_backed_narrative_markdown(
                 else hopf_display.image_citations
             )
             source_tags = ", ".join(f"[R{number}]" for number in numbers)
+            emission_start = len(lines)
             lines.extend((f"{source_tags}より, ${latex}$.", ""))
+            record_emission_owner(index, emission_start)
             continue
         step = model.steps[index]
         statement = step.conclusion
@@ -841,8 +869,7 @@ def render_model_backed_narrative_markdown(
                 protected_equalities,
             ):
                 del lines[cited_equality_start:]
-        if not incomplete and len(lines) == emission_start + 2 and lines[-1] == "":
-            quotient_order_owners[index] = (emission_start, lines[emission_start])
+        record_emission_owner(index, emission_start)
     if composition_transfers:
         raise ValueError("planned composition citation was not emitted")
     if incomplete:

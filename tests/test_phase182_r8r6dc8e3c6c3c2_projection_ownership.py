@@ -39,7 +39,7 @@ def test_position_preserving_replacement_requires_explicit_contract():
     assert owners == {7: (1, 'new')}
 
 
-def test_direct_sum_expands_references_and_preserves_only_conclusion(monkeypatch):
+def test_direct_sum_expands_references_and_preserves_complete_root(monkeypatch):
     heading = '**[R1] Proposition 4.4.**'
     lines = [heading, 'first\n' + direct.GENERAL_LINE, '', '**[R2] other.**',
              'a\nb', '', '証明', 'prior', '', 'root', '', '□']
@@ -50,7 +50,12 @@ def test_direct_sum_expands_references_and_preserves_only_conclusion(monkeypatch
     result = direct.project_owned_cited_direct_sum(lines, SimpleNamespace(root_index=3), owners, refs)
     out = apply_owned_projection(lines, result, owners, refs)
     assert refs == {1: (0, 6), 2: (6, 10)}
-    assert owners == {2: (11, 'prior'), 3: (15, 'final')}
+    from phase178_r17r3_common_renderer.projection import ExpandedEmissionOwner, group_emission_owners
+
+    assert owners == {2: (11, 'prior'), 3: ExpandedEmissionOwner(15, 'final', ((13, 'intro'), (15, 'final')))}
+    assert group_emission_owners(owners, out) == {
+        11: ('prior', (2,)), 13: ('intro', (3,)), 15: ('final', (3,)),
+    }
     assert out[10:] == ['証明', 'prior', '', 'intro', '', 'final', '', '□']
     assert out[6:10] == ['**[R2] other.**', 'a', 'b', '']
 
