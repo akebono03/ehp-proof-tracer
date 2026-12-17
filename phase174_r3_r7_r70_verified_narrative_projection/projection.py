@@ -30,8 +30,47 @@ def _body_index(lines: list[str], sentence: str, *, prefix: str | None = None) -
     return found[0] if len(found) == 1 else None
 
 
-def _project_composite_images(lines: list[str], model, scope: frozenset[int]) -> list[str]:
-    """Condense three displayed premises only for a verified composite-zero step."""
+def _merge_composite_image_rows(lines, owners, positions, step_indices, combined, stop):
+    """Transfer only the three ordinary owners certified by the typed composite-zero chain."""
+    from phase178_r17r3_common_renderer.projection import (
+        MergedEmissionOwner, ProjectionRows, group_emission_owners,
+    )
+
+    if not isinstance(owners, dict) or not owners:
+        return None
+    try:
+        groups = group_emission_owners(owners, lines)
+        if (len(positions) != 3 or len(step_indices) != 3
+                or len(set(step_indices)) != 3
+                or any(type(i) is not int for i in step_indices)
+                or tuple(positions) != tuple(sorted(set(positions)))
+                or lines.count("証明") != 1 or lines.count("□") != 1
+                or not lines.index("証明") < positions[0] < positions[-1] < stop <= lines.index("□")
+                or any(lines[i] for i in range(positions[0], stop) if i not in positions)
+                or any(groups.get(pos) != (lines[pos], (index,))
+                       or type(owners.get(index)) is not tuple
+                       or owners[index] != (pos, lines[pos])
+                       for pos, index in zip(positions, step_indices))
+                or not isinstance(combined, str) or not combined.strip()
+                or "\n" in combined or "\r" in combined):
+            return None
+        projection = ProjectionRows(lines)
+        projection.replace(positions[0], stop, [combined, ""], [tuple(positions), None])
+        updated = dict(owners)
+        rows = projection.synchronize(lines, updated)
+        entry = MergedEmissionOwner(positions[0], combined, tuple(step_indices))
+        if (set(updated) != set(owners)
+                or any(updated[i] != entry for i in step_indices)
+                or rows != lines[:positions[0]] + [combined, ""] + lines[stop:]):
+            return None
+        group_emission_owners(updated, rows)
+        return rows, updated
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _project_composite_images_with_owners(lines: list[str], model, scope: frozenset[int], owners=None):
+    """Condense verified composite-zero premises; retain explicitly checked occurrences."""
     from expression import Zero
     from phase165_r14_r6_generic_iso import GeneratorImage
     from phase168_r3_27_typed_statement_projection import typed_sentence
@@ -45,15 +84,22 @@ def _project_composite_images(lines: list[str], model, scope: frozenset[int]) ->
     from phase174_r3_r7_r7_composite_zero_audit.rule import (
         RULE_NAME, composite_zero_generator_inputs,
     )
-    from phase178_r17r3_common_renderer.projection import graph_context
+    from phase178_r17r3_common_renderer.projection import graph_context, group_emission_owners
     from proof import ProofRule
     from toda_proof_narrative_renderer import render_toda_expression_latex
 
     context = graph_context(lines, model, with_dependencies=True)
     if context is None or context[0] != scope:
-        return list(lines)
+        return list(lines), None
     _, parents, _, _, _, inherited_refs = context
     output = list(lines)
+    updated = None
+    if isinstance(owners, dict) and owners:
+        try:
+            group_emission_owners(owners, lines)
+            updated = dict(owners)
+        except (TypeError, ValueError):
+            pass
     for index in sorted(scope):
         zero_step = model.steps[index]
         zero_goal = zero_step.conclusion
@@ -131,11 +177,23 @@ def _project_composite_images(lines: list[str], model, scope: frozenset[int]) ->
             continue
         combined = (f"懸垂と合成の関係および [R{tags[0]}]より, "
                     f"$E({generator})={composite}=0$.")
-        suffix = output[positions[2] + 1:]
-        while suffix and suffix[0] == "":
-            suffix.pop(0)
-        output = output[:positions[0]] + [combined, ""] + suffix
-    return output
+        stop = positions[2] + 1
+        while stop < len(output) and output[stop] == "":
+            stop += 1
+        indices_by_step = tuple(_step_index(model, parent, scope)
+                                for parent in (*component_steps, annihilator_step))
+        owned = _merge_composite_image_rows(output, updated, positions, indices_by_step, combined, stop)
+        if owned is None:
+            output = output[:positions[0]] + [combined, ""] + output[stop:]
+            updated = None
+        else:
+            output, updated = owned
+    return output, updated
+
+
+def _project_composite_images(lines: list[str], model, scope: frozenset[int]) -> list[str]:
+    """Keep the historical text-only API, with the same checked mathematical selection."""
+    return _project_composite_images_with_owners(lines, model, scope)[0]
 
 
 def _project_delta_consequence(lines: list[str], model,
@@ -256,3 +314,20 @@ def project_verified_general_narrative(lines: list[str], model) -> list[str]:
     changed = _project_delta_consequence(changed, model, scope)
     changed = _project_zero_root_explanation(changed, model, scope)
     return changed
+
+
+def project_owned_general_narrative(lines: list[str], model, owners):
+    """Keep owners only for explicit composite-image merges and unchanged other stages."""
+    if not isinstance(lines, list) or type(getattr(model, 'root_index', None)) is not int:
+        return lines, None
+    context = narrative_graph_context(model)
+    if context is None:
+        return lines, None
+    scope, _, _, _ = context
+    changed, updated = _project_composite_images_with_owners(lines, model, scope, owners)
+    for project in (_project_delta_consequence, _project_zero_root_explanation):
+        before = tuple(changed)
+        changed = project(changed, model, scope)
+        if len(before) != len(changed) or any(a is not b for a, b in zip(before, changed)):
+            updated = None
+    return changed, updated

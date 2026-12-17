@@ -211,7 +211,7 @@ def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows):
 def _format_single_root_proof_sentences(lines, model, *, index_two_projected, cited_bindings_projected, source_citations_emitted, equation_owners, equation_protected):
     """Retain the historical single-root formatting passes, without new inference."""
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
-        project_verified_general_narrative,
+        project_owned_general_narrative, project_verified_general_narrative,
     )
     from phase175_r3r11_cited_hopf_narrative.projection import (
         project_owned_source_and_hopf_summary, project_verified_source_and_hopf_summary,
@@ -225,23 +225,23 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
         owners = dict(equation_owners) if isinstance(equation_owners, dict) else {}
         double = project_cited_substitution(lines, model, owners)
         grouped = project_owned_cited_equations(double, model, owners, equation_protected)
-    grouped_rows = tuple(grouped)
-    combined = project_verified_general_narrative(grouped, model)
-    combined_rows = tuple(combined)
-    if (owners and len(grouped_rows) == len(combined_rows)
-            and all(a is b for a, b in zip(grouped_rows, combined_rows))):
+    if owners:
+        combined, combined_owners = project_owned_general_narrative(grouped, model, owners)
+    else:
+        combined = project_verified_general_narrative(grouped, model)
+        combined_owners = None
+    if combined_owners:
         cited, updated = project_owned_source_and_hopf_summary(
-            combined, model, owners, reference_bodies_emitted=source_citations_emitted,
+            combined, model, combined_owners, reference_bodies_emitted=source_citations_emitted,
         )
-        # The owned summary returns a validated map for these exact new rows;
-        # any other occurrence-changing text pass explicitly declines it.
+        # Both owned stages have checked maps for their exact output rows.
         cited_rows = tuple(cited)
         formatted = _split_tracked_or_legacy(cited, updated, cited_rows, cited_rows)
     else:
         cited = project_verified_source_and_hopf_summary(
             combined, model, reference_bodies_emitted=source_citations_emitted,
         )
-        formatted = _split_tracked_or_legacy(cited, owners, grouped_rows, combined_rows)
+        formatted = split_completed_proof_sentences(cited)
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_sources,
     )
