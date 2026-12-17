@@ -378,10 +378,15 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
         lines, model, equation_owners, protected=equation_protected,
     )
     if model.root_index is None:
-        from phase183_r3b_proof_sections import project_owned_proof_sections
+        from phase183_r3b_proof_sections import project_owned_proof_sections_with_owners
 
-        sectioned = project_owned_proof_sections(compressed, model, owners)
-        return split_completed_proof_sentences(sectioned)
+        sectioned, section_owners = project_owned_proof_sections_with_owners(
+            compressed, model, owners,
+        )
+        section_rows = tuple(sectioned)
+        return _split_tracked_or_legacy(
+            sectioned, section_owners, section_rows, section_rows, model=model,
+        )
     kwargs = dict(index_two_projected=index_two_projected,
                   cited_bindings_projected=cited_bindings_projected,
                   source_citations_emitted=source_citations_emitted,

@@ -81,8 +81,8 @@ def plan_owned_proof_sections(lines, roots, parents, representatives, owners):
     return tuple(plan)
 
 
-def project_owned_proof_sections(lines, model, owners):
-    """Use the same exact identities and display representatives as emission."""
+def _project_proof_section_rows(lines, model, owners):
+    """Build the existing section edits with explicit row origins."""
     roots = getattr(model, 'root_indices', ())
     if getattr(model, 'root_index', None) is not None or len(roots) < 2 or owners is None:
         return lines
@@ -103,14 +103,56 @@ def project_owned_proof_sections(lines, model, owners):
     from proof import ProofRule
     from phase183_r4_premise_references import plan_direct_premise_references
 
-    result = list(lines)
+    from phase178_r17r3_common_renderer.projection import ProjectionRows
+
+    result = ProjectionRows(lines)
     hypotheses = tuple(model.hypothesis_indices)
     actual_hypotheses = {i for i, step in enumerate(steps)
                          if step.rule is ProofRule.HYPOTHESIS}
     if set(hypotheses) == actual_hypotheses:
         for pos, _, _, _, prefix in plan_direct_premise_references(
                 roots, hypotheses, parents, representatives, owners, plan):
-            result[pos] = prefix + result[pos]
+            result.replace(pos, pos + 1, [prefix + result[pos]], [pos])
     for pos, number in reversed(plan):
-        result[pos:pos] = [f'### ({number}) の証明', '']
+        result.replace(pos, pos, [f'### ({number}) の証明', ''], [None, None])
     return result
+
+
+def project_owned_proof_sections(lines, model, owners):
+    """Keep the historical text-only API and no-plan identity behavior."""
+    projected = _project_proof_section_rows(lines, model, owners)
+    return lines if projected is lines else list(projected)
+
+
+def project_owned_proof_sections_with_owners(lines, model, owners):
+    """Retain checked ownership across headings and direct premise references.
+
+    Heading and separator rows have no origin. Prefix rows retain the exact
+    originating occurrence and all its merged members. An unavailable or
+    unsupported map keeps the historical display without claiming ownership.
+    """
+    from phase165_r52_partial_proof import ProofSearchStatus
+    from phase178_r17r3_common_renderer.projection import group_emission_owners
+    from proof import ProofRule
+
+    projected = _project_proof_section_rows(lines, model, owners)
+    if projected is lines:
+        return lines, None
+    historical = list(projected)
+    hypotheses = tuple(model.hypothesis_indices)
+    actual_hypotheses = {i for i, step in enumerate(model.steps)
+                         if step.rule is ProofRule.HYPOTHESIS}
+    if (getattr(model, "status", None) is not ProofSearchStatus.COMPLETE
+            or getattr(model, "open_goals", ())
+            or len(set(hypotheses)) != len(hypotheses)
+            or set(hypotheses) != actual_hypotheses):
+        return historical, None
+    try:
+        updated = dict(owners)
+        rows = projected.synchronize(lines, updated)
+        if rows != historical or set(updated) != set(owners):
+            return historical, None
+        group_emission_owners(updated, rows)
+    except (TypeError, ValueError, IndexError, KeyError):
+        return historical, None
+    return rows, updated
