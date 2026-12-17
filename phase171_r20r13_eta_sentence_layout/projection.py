@@ -131,31 +131,47 @@ def _split_outside_math_at_period(line: str) -> list[str]:
     return [piece for piece in pieces if piece]
 
 
-def split_completed_proof_sentences(lines: list[str]) -> list[str]:
-    """Use real Markdown paragraph breaks at periods only in the proof body.
-
-    Do not touch citation locators (e.g. Proposition 5.6.), reference bodies,
-    math notation, or an incomplete proof's diagnostic section.
-    """
-    result: list[str] = []
+def _proof_sentence_blocks(lines):
+    """Yield each source position and its complete output block."""
     in_body = False
-    for line in lines:
+    for pos, line in enumerate(lines):
         if line == "証明":
             in_body = True
-            result.append(line)
-            continue
-        if not in_body or not line or line == "□":
-            result.append(line)
-            continue
-        sentences = _split_outside_math_at_period(line)
-        if len(sentences) < 2:
-            result.append(line)
-            continue
-        for i, sentence in enumerate(sentences):
-            if i:
-                result.append("")
-            result.append(sentence)
-    return result
+        elif in_body and line and line != "□":
+            sentences = _split_outside_math_at_period(line)
+            if len(sentences) > 1:
+                block = [sentences[0]]
+                for sentence in sentences[1:]:
+                    block.extend(("", sentence))
+                yield pos, block
+                continue
+        yield pos, [line]
+
+
+def split_completed_proof_sentences(lines: list[str]) -> list[str]:
+    """Keep the existing text-only API and paragraph boundaries."""
+    return [row for _, block in _proof_sentence_blocks(lines) for row in block]
+
+
+def split_owned_proof_sentences(lines: list[str], owners: dict) -> tuple[list[str], dict]:
+    """Return new rows and synchronized owners without mutating either input."""
+    from phase178_r17r3_common_renderer.projection import (
+        ProjectionRows, group_emission_owners,
+    )
+
+    groups = group_emission_owners(owners, lines)
+    output = ProjectionRows(lines)
+    changes = [(pos, block) for pos, block in _proof_sentence_blocks(lines)
+               if len(block) > 1]
+    for pos, block in reversed(changes):
+        if pos in groups:
+            output.expand_owned_row(pos, block)
+        else:
+            output.replace(pos, pos + 1, block, [None] * len(block))
+    updated = owners.copy()
+    rows = output.synchronize(lines, updated)
+    group_emission_owners(updated, rows)
+    return rows, updated
 
 
 def project_cited_double_image(lines: list[str], model) -> list[str]:

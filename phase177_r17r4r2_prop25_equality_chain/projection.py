@@ -10,11 +10,12 @@ from phase177_r10_composition_associativity_isolated.rule import (
     RULE_NAME as ASSOCIATIVITY_RULE, is_composition_associativity_equality,
 )
 from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
+from phase183_r5b4d5_pre_emission_ownership import PreEmissionTransfer
 from proof import ProofRule
 
 
-def project_prop25_equality_chain(model, order, suppressed=frozenset(), protected=frozenset()):
-    """Return exclusive intermediate indices and final citation-bearing sentences.
+def plan_prop25_equality_chain(model, order, suppressed=frozenset(), protected=frozenset()):
+    """Return accepted transfers and final citation-bearing sentences.
 
     Do not change the model, references, typed statements or premise edges.
     Only the actual cited Prop 2.5 step and an uncited, replayable associativity
@@ -23,15 +24,16 @@ def project_prop25_equality_chain(model, order, suppressed=frozenset(), protecte
     """
     context = narrative_graph_context(model)
     if context is None or type(model.root_index) is not int:
-        return frozenset(), {}
+        return (), {}
     scope, parents, consumer_graph, _ = context
     steps = model.steps
     numbers = model.step_citation_numbers
     positions = {i: p for p, i in enumerate(order)}
     if len(positions) != len(order) or not set(positions) <= scope:
-        return frozenset(), {}
+        return (), {}
     citations = {c.number for c in model.citations}
     hidden, sentences = set(), {}
+    transfers = []
     for i in order:
         step = steps[i]
         unavailable = set(suppressed) | set(protected) | hidden | set(sentences)
@@ -101,5 +103,15 @@ def project_prop25_equality_chain(model, order, suppressed=frozenset(), protecte
             continue
         tags = ', '.join(f'[R{number}]' for number in numbers[c])
         hidden.update(consumers)
+        transfers.append(PreEmissionTransfer(
+            'prop25_equality', tuple(sorted(consumers)), i,
+            tuple(sorted(set(consumers).intersection(suppressed))),
+        ))
         sentences[i] = f'{tags}を用いて, ${latex}$.'
-    return frozenset(hidden), sentences
+    return tuple(transfers), sentences
+
+
+def project_prop25_equality_chain(model, order, suppressed=frozenset(), protected=frozenset()):
+    """Historical omission/sentence API backed by the checked transfer plan."""
+    transfers, sentences = plan_prop25_equality_chain(model, order, suppressed, protected)
+    return frozenset(index for transfer in transfers for index in transfer.source_indices), sentences

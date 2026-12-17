@@ -19,8 +19,8 @@ def actual():
 
 def baseline(result,model):
     # Disable the sole automatic chain projection to obtain ordinary prose.
-    with patch.object(projection, 'project_multiple_suspension_chain_steps',
-                      return_value=(frozenset(), {})):
+    with patch.object(projection, 'plan_multiple_suspension_chain_steps',
+                      return_value=((), {})):
         return render_model_backed_narrative_markdown(result,model)
 
 
@@ -63,13 +63,14 @@ def test_actual_public_chain_and_redundant_reason(actual):
 def test_incomplete_missing_citation_and_interrupted_block(actual):
     _,_,result,model,_=actual
     project = projection.project_multiple_suspension_chain_steps
+    plan = projection.plan_multiple_suspension_chain_steps
     calls = []
 
     def record(original, order, body, suppressed, protected):
         calls.append((original, tuple(order), dict(body), frozenset(suppressed), frozenset(protected)))
-        return project(original, order, body, suppressed, protected)
+        return plan(original, order, body, suppressed, protected)
 
-    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record) as observed:
+    with patch.object(projection, 'plan_multiple_suspension_chain_steps', side_effect=record) as observed:
         render_model_backed_narrative_markdown(result,model)
     observed.assert_called_once()
     (original, order, body, suppressed, protected), = calls

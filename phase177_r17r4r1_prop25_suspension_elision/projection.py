@@ -14,6 +14,7 @@ from phase177_r3_unsigned_delta_composition_isolated.rule import RULE_NAME, unsi
 from phase177_r5_general_suspension_equality_isolated.rule import (
     IMAGE_RULE, NOTATION_RULE, is_iterated_notation_equality, suspension_image_input,
 )
+from phase183_r5b4d5_pre_emission_ownership import PreEmissionTransfer
 from proof import ProofRule, apply_inference_match, find_inference_matches_for_rule
 from web_group_proof_common import _group_proof_statement_latex
 
@@ -62,8 +63,8 @@ def definitional_step(step):
     return valid and replayed(step)
 
 
-def project_prop25_suspension_elision(model, order, suppressed=frozenset(), protected=frozenset()):
-    """Return only body indices; never mutate the proof, order or source mapping.
+def plan_prop25_suspension_elision(model, order, suppressed=frozenset(), protected=frozenset()):
+    """Return accepted transfer branches without changing proof or display policy.
 
     The whole auxiliary branch must be independently replayable, have no
     citation or GIVEN, and have no consumer outside that branch and its one
@@ -72,22 +73,23 @@ def project_prop25_suspension_elision(model, order, suppressed=frozenset(), prot
     if (model.status is not ProofSearchStatus.COMPLETE or model.open_goals
             or type(model.root_index) is not int
             or len(model.steps) != len(model.step_citation_numbers)):
-        return frozenset()
+        return ()
     steps = model.steps
     try:
         scope = root_ancestor_step_indices(steps, model.root_index)
     except ValueError:
-        return frozenset()
+        return ()
     positions = {i: p for p, i in enumerate(order)}
     if len(positions) != len(order) or not set(positions) <= scope:
-        return frozenset()
+        return ()
     lookup = {id(s): i for i, s in enumerate(steps)}
     if len(lookup) != len(steps):
-        return frozenset()
+        return ()
     parents = {i: tuple(lookup.get(id(p)) for p in s.premises) for i, s in enumerate(steps)}
     if any(p is None for ps in parents.values() for p in ps):
-        return frozenset()
+        return ()
     hidden = set()
+    transfers = []
     for i in order:
         step = steps[i]
         if (i in suppressed or i in protected or i in hidden
@@ -131,4 +133,16 @@ def project_prop25_suspension_elision(model, order, suppressed=frozenset(), prot
         if any(positions[p] >= positions[j] for j in branch for p in parents[j]):
             continue
         hidden.update(branch)
-    return frozenset(hidden)
+        transfers.append(PreEmissionTransfer(
+            'prop25_suspension', tuple(sorted(branch)), i,
+            tuple(sorted(branch.intersection(suppressed))),
+        ))
+    return tuple(transfers)
+
+
+def project_prop25_suspension_elision(model, order, suppressed=frozenset(), protected=frozenset()):
+    """Historical body-index API; use the single checked branch planner."""
+    return frozenset(
+        index for transfer in plan_prop25_suspension_elision(model, order, suppressed, protected)
+        for index in transfer.source_indices
+    )

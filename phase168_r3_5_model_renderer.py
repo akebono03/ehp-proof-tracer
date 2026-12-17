@@ -477,35 +477,56 @@ def render_model_backed_narrative_markdown(
     concise_delta_sentences = {}
     equality_chain_sentences = {}
     retained_cited_equalities = {}
+    pre_emission_transfer_stages = []
     if group_complete:
+        from phase183_r5b4d5_pre_emission_ownership import PreEmissionTransferStage
         from phase177_r17r1_finite_delta_reason_display.projection import project_concise_delta_display
         hidden, concise_delta_sentences = project_concise_delta_display(
             model, order, suppressed_body_indices,
         )
         suppressed_body_indices.update(hidden)
         from phase177_r17r4r1_prop25_suspension_elision.projection import (
-            project_prop25_suspension_elision,
+            plan_prop25_suspension_elision,
         )
-        suppressed_body_indices.update(project_prop25_suspension_elision(
-            model, order, suppressed_body_indices, protected_equalities,
+        prior_hidden = frozenset(suppressed_body_indices)
+        transfer_protected = frozenset(protected_equalities)
+        transfers = plan_prop25_suspension_elision(
+            model, order, prior_hidden, transfer_protected,
+        )
+        pre_emission_transfer_stages.append(PreEmissionTransferStage(
+            transfers, prior_hidden, transfer_protected,
         ))
+        suppressed_body_indices.update(i for transfer in transfers for i in transfer.source_indices)
         from phase177_r17r4r2_prop25_equality_chain.projection import (
-            project_prop25_equality_chain,
+            plan_prop25_equality_chain,
         )
-        hidden, equality_chain_sentences = project_prop25_equality_chain(
-            model, order, suppressed_body_indices, protected_equalities,
+        prior_hidden = frozenset(suppressed_body_indices)
+        transfers, equality_chain_sentences = plan_prop25_equality_chain(
+            model, order, prior_hidden, transfer_protected,
         )
-        suppressed_body_indices.update(hidden)
+        pre_emission_transfer_stages.append(PreEmissionTransferStage(
+            transfers, prior_hidden, transfer_protected,
+        ))
+        suppressed_body_indices.update(i for transfer in transfers for i in transfer.source_indices)
         from phase179_r33_common_equality_chain_renderer.projection import (
-            project_multiple_suspension_chain_steps,
+            plan_multiple_suspension_chain_steps,
         )
-        hidden, multiple_chain_sentences = project_multiple_suspension_chain_steps(
-            model, order, body_by_step, suppressed_body_indices,
+        prior_hidden = frozenset(suppressed_body_indices)
+        transfer_protected = frozenset(
             protected_indices | protected_equalities | set(concise_delta_sentences)
             | set(equality_chain_sentences)
-            | {i for i in order if id(model.steps[i]) in covered_order_steps},
+            | {i for i in order if id(model.steps[i]) in covered_order_steps}
         )
-        suppressed_body_indices.update(hidden)
+        transfers, multiple_chain_sentences = plan_multiple_suspension_chain_steps(
+            model, order, body_by_step, prior_hidden, transfer_protected,
+        )
+        pre_emission_transfer_stages.append(PreEmissionTransferStage(
+            transfers, prior_hidden, transfer_protected,
+        ))
+        suppressed_body_indices.update(
+            i for transfer in transfers for i in transfer.source_indices
+            if i not in transfer.already_hidden_indices
+        )
         equality_chain_sentences.update(multiple_chain_sentences)
     composition_transfers = {}
     if not incomplete:
@@ -920,6 +941,19 @@ def render_model_backed_narrative_markdown(
         from phase176_r3r56_cited_source_display_isolated.projection import project_owned_cited_bindings
         projected = project_owned_cited_bindings(lines, model, quotient_order_owners)
         lines = apply_owned_projection(lines, projected, quotient_order_owners, same_positions=True)
+        # Bind only actual accepted transfer paths, after all preceding owned
+        # projections have settled the retained row positions. No text matching.
+        if any(stage.transfers for stage in pre_emission_transfer_stages):
+            from phase168_r3_3_proof_narrative_model import narrative_graph_context
+            from phase183_r5b4d5_pre_emission_ownership import bind_pre_emission_transfer_owners
+            transfer_context = narrative_graph_context(model)
+            if transfer_context is None:
+                raise ValueError("accepted pre-emission transfer lacks identity graph")
+            _, transfer_parents, _, _ = transfer_context
+            quotient_order_owners = bind_pre_emission_transfer_owners(
+                lines, quotient_order_owners, transfer_parents, order,
+                tuple(pre_emission_transfer_stages), frozenset(suppressed_body_indices),
+            )
         from phase171_r20r13_eta_sentence_layout.projection import (
             format_complete_proof_sentences,
         )
