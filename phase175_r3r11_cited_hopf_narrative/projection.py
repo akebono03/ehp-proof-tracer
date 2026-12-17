@@ -319,7 +319,44 @@ def _render_verified_hopf_chain_math(hopf, formula, substituted, tail, final, gi
                     for value in rendered)
 
 
-def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
+def _merge_owned_hopf_chain(lines, owners, selected, summary, result):
+    """Merge only the ordinary owners of the selected, contiguous proof rows."""
+    from phase178_r17r3_common_renderer.projection import (
+        MergedEmissionOwner, ProjectionRows, group_emission_owners,
+    )
+
+    try:
+        ordered = sorted(selected)
+        positions = tuple(pos for pos, _ in ordered)
+        indices = tuple(index for _, index in ordered)
+        if (len(positions) < 2 or len(set(positions)) != len(positions)
+                or len(set(indices)) != len(indices)
+                or lines.count("証明") != 1 or lines.count("□") != 1
+                or not lines.index("証明") < positions[0] < positions[-1] < lines.index("□")
+                or tuple(pos for pos in range(positions[0], positions[-1] + 1)
+                         if lines[pos].strip()) != positions):
+            return None
+        groups = group_emission_owners(owners, lines)
+        if any(groups.get(pos) != (lines[pos], (index,))
+               or type(owners.get(index)) is not tuple
+               or owners[index] != (pos, lines[pos]) for pos, index in ordered):
+            return None
+        projected, updated = ProjectionRows.merge_owned_interval(
+            lines, owners, positions[0], positions[-1] + 1, summary,
+        )
+        merged = MergedEmissionOwner(positions[0], summary, indices)
+        if (not _same_row_occurrences(projected, result)
+                or set(updated) != set(owners)
+                or any(updated[index] != merged for index in indices)):
+            return None
+        group_emission_owners(updated, projected)
+        return updated
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int],
+                               owners=None, publish=None):
     """Summarize only a verified right-Hopf chain actually used by the root.
 
     The final Hopf image and the specialized right-Hopf equation must each be
@@ -477,6 +514,7 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
             continue
 
         hidden_indices = []
+        hidden_owners = []
         for name, claim in (
             ("forward", chain.eta_forward),
             ("backward", chain.eta_backward),
@@ -502,6 +540,7 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
                     < anchors["conclusion"]):
                 continue
             hidden_indices.append(display_index)
+            hidden_owners.append((display_index, located_step[0]))
         if len(hidden_indices) != len(set(hidden_indices)):
             continue
         # All inputs below are actual, ancestry-checked proof conclusions.
@@ -535,8 +574,17 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
                 changed.append(line)
         # Suppressed equations can leave adjacent empty paragraphs. This is
         # presentation-only and applies only after verified compression.
-        return [line for i, line in enumerate(changed)
-                if line or i == 0 or changed[i - 1] != ""]
+        projected = [line for i, line in enumerate(changed)
+                     if line or i == 0 or changed[i - 1] != ""]
+        if owners and callable(publish):
+            selected = hidden_owners + [
+                (anchors[name], indices[name]) for name in
+                ("witness", "formula", "conclusion")
+            ] + [(hopf_anchor, given_index)]
+            updated = _merge_owned_hopf_chain(result, owners, selected, summary, projected)
+            if updated is not None:
+                publish(projected, updated)
+        return projected
     return result
 
 
@@ -545,8 +593,27 @@ def _same_row_occurrences(before, after):
     return len(before) == len(after) and all(a is b for a, b in zip(before, after))
 
 
+def _run_owned_summary_stage(project, lines, owners, *args):
+    """Accept only an unchanged occurrence sequence or an explicit checked edit."""
+    if not owners:
+        return project(lines, *args), None
+    before = tuple(lines)
+    published = []
+
+    def publish(rows, updated):
+        published.append((tuple(rows), updated))
+
+    result = project(lines, *args, owners, publish)
+    if _same_row_occurrences(before, result):
+        return result, dict(owners)
+    if (len(published) == 1 and _same_row_occurrences(published[0][0], result)
+            and set(published[0][1]) == set(owners)):
+        return result, published[0][1]
+    return result, None
+
+
 def _source_and_hopf_summary_projection(lines, model, *, reference_bodies_emitted=False, owners=None):
-    """Share the text pipeline; only the checked zero-image edit may transfer ownership."""
+    """Share the text pipeline and retain only explicitly verified ownership."""
     scope = _completed_scope(model)
     if scope is None:
         return list(lines), None
@@ -558,14 +625,12 @@ def _source_and_hopf_summary_projection(lines, model, *, reference_bodies_emitte
     with_sources = lines if reference_bodies_emitted else _reference_body_lines(lines, model, scope)
     current_owners = owners if _same_row_occurrences(original, with_sources) else None
     normalized, updated = _project_normalized_zero_image(with_sources, model, scope, current_owners)
-    normalized_rows = tuple(normalized)
-    summary = _verified_hopf_chain_lines(normalized, model, scope)
-    if not _same_row_occurrences(normalized_rows, summary):
-        updated = None
-    summary_rows = tuple(summary)
-    result = project_verified_hopf_lift_conclusion(summary, model)
-    if not _same_row_occurrences(summary_rows, result):
-        updated = None
+    summary, updated = _run_owned_summary_stage(
+        _verified_hopf_chain_lines, normalized, updated, model, scope,
+    )
+    result, updated = _run_owned_summary_stage(
+        project_verified_hopf_lift_conclusion, summary, updated, model,
+    )
     return result, updated
 
 
@@ -579,7 +644,7 @@ def project_verified_source_and_hopf_summary(
 
 
 def project_owned_source_and_hopf_summary(lines, model, owners, *, reference_bodies_emitted=False):
-    """Return rows and a checked map, or None if a text-only stage changed an occurrence."""
+    """Return rows and a checked map, or None for an uncertified occurrence change."""
     return _source_and_hopf_summary_projection(
         lines, model, reference_bodies_emitted=reference_bodies_emitted, owners=owners,
     )
