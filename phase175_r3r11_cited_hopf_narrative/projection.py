@@ -150,8 +150,8 @@ def _reference_body_lines(lines: list[str], model, scope: frozenset[int]):
     return output
 
 
-def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
-    """Normalize one cited zero image to the common typed composition notation."""
+def _normalized_zero_image_edit(lines: list[str], model, scope: frozenset[int]):
+    """Return a checked (step index, position, replacement) for the existing zero-image display."""
     from phase175_r3r9_lemma57_explicit_public.source import (
         ASSERTION_ID, REFERENCE_ID, TodaLemma57ExplicitNuPrimeZero,
     )
@@ -160,11 +160,11 @@ def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
         assertion_id=ASSERTION_ID, reference_id=REFERENCE_ID, locator="Lemma 5.7",
     )
     if found is None:
-        return list(lines)
+        return None
     citation, source_index = found
     steps = model.steps
     candidates = (
-        step for i, step in enumerate(steps)
+        (i, step) for i, step in enumerate(steps)
         if i in scope and step.rule is ProofRule.INFERENCE
         and isinstance(step.conclusion, GeneratorImage)
         and isinstance(step.conclusion.target_generator, Zero)
@@ -174,26 +174,67 @@ def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
     )
     candidates = tuple(candidates)
     if len(candidates) != 1:
-        return list(lines)
-    sentence = typed_sentence(candidates[0].conclusion, candidates[0])
+        return None
+    index, step = candidates[0]
+    sentence = typed_sentence(step.conclusion, step)
     if sentence is None or not sentence.startswith("$E(") or not sentence.endswith(")=0$."):
-        return list(lines)
+        return None
     original = f"[R{citation.number}]より, " + sentence
-    result = list(lines)
     try:
-        proof_start = result.index("証明") + 1
+        proof_start = lines.index("証明") + 1
     except ValueError:
-        return result
-    occurrences = [i for i in range(proof_start, len(result)) if result[i] == original]
+        return None
+    occurrences = [i for i in range(proof_start, len(lines)) if lines[i] == original]
     if len(occurrences) == 1:
         from toda_human_readable_renderer import render_toda_public_group_generator_latex
         try:
-            latex = render_toda_public_group_generator_latex(candidates[0].conclusion.source_generator)
+            latex = render_toda_public_group_generator_latex(step.conclusion.source_generator)
         except (TypeError, ValueError):
-            return result
+            return None
         if latex and '\n' not in latex and '\r' not in latex:
-            result[occurrences[0]] = f"[R{citation.number}]より, $E({latex})=0$."
-    return result
+            return index, occurrences[0], f"[R{citation.number}]より, $E({latex})=0$."
+    return None
+
+def _project_normalized_zero_image(lines, model, scope, owners=None):
+    """Apply one typed edit; retain owners only through an explicitly checked occurrence."""
+    from phase178_r17r3_common_renderer.projection import (
+        ProjectionRows, group_emission_owners,
+    )
+
+    edit = _normalized_zero_image_edit(lines, model, scope)
+    result = list(lines)
+    if edit is not None:
+        index, pos, replacement = edit
+        result[pos] = replacement
+    if not isinstance(owners, dict) or not owners:
+        return result, None
+    try:
+        groups = group_emission_owners(owners, lines)
+        updated = dict(owners)
+        if edit is None:
+            return result, updated
+        if (lines.count("証明") != 1 or lines.count("□") != 1
+                or not lines.index("証明") < pos < lines.index("□")
+                or groups.get(pos) != (lines[pos], (index,))
+                or type(owners.get(index)) is not tuple
+                or owners[index] != (pos, lines[pos])
+                or len(owners[index]) != 2):
+            return result, None
+        output = ProjectionRows(lines)
+        output.replace(pos, pos + 1, [replacement], [pos])
+        projected = output.synchronize(lines, updated)
+        if (projected != result or set(updated) != set(owners)
+                or updated[index] != (pos, replacement)):
+            return result, None
+        group_emission_owners(updated, projected)
+        return projected, updated
+    except (TypeError, ValueError):
+        return result, None
+
+
+def _normalized_zero_image(lines: list[str], model, scope: frozenset[int]):
+    """Historical text-only compatibility entry for the shared checked edit."""
+    return _project_normalized_zero_image(lines, model, scope)[0]
 
 
 def _unique_conclusion(model, scope: frozenset[int], conclusion, rule: ProofRule):
@@ -499,17 +540,46 @@ def _verified_hopf_chain_lines(lines: list[str], model, scope: frozenset[int]):
     return result
 
 
-def project_verified_source_and_hopf_summary(
-    lines: list[str], model, *, reference_bodies_emitted=False,
-) -> list[str]:
-    """Keep the historical API; production only performs Hopf body projection."""
+def _same_row_occurrences(before, after):
+    """Check identity without reconstructing ownership from equal strings."""
+    return len(before) == len(after) and all(a is b for a, b in zip(before, after))
+
+
+def _source_and_hopf_summary_projection(lines, model, *, reference_bodies_emitted=False, owners=None):
+    """Share the text pipeline; only the checked zero-image edit may transfer ownership."""
     scope = _completed_scope(model)
     if scope is None:
-        return list(lines)
+        return list(lines), None
     from phase175_r3r12_hopf_conclusion.projection import (
         project_verified_hopf_lift_conclusion,
     )
+
+    original = tuple(lines)
     with_sources = lines if reference_bodies_emitted else _reference_body_lines(lines, model, scope)
-    normalized = _normalized_zero_image(with_sources, model, scope)
+    current_owners = owners if _same_row_occurrences(original, with_sources) else None
+    normalized, updated = _project_normalized_zero_image(with_sources, model, scope, current_owners)
+    normalized_rows = tuple(normalized)
     summary = _verified_hopf_chain_lines(normalized, model, scope)
-    return project_verified_hopf_lift_conclusion(summary, model)
+    if not _same_row_occurrences(normalized_rows, summary):
+        updated = None
+    summary_rows = tuple(summary)
+    result = project_verified_hopf_lift_conclusion(summary, model)
+    if not _same_row_occurrences(summary_rows, result):
+        updated = None
+    return result, updated
+
+
+def project_verified_source_and_hopf_summary(
+    lines: list[str], model, *, reference_bodies_emitted=False,
+) -> list[str]:
+    """Keep the historical list-only API and the original display."""
+    return _source_and_hopf_summary_projection(
+        lines, model, reference_bodies_emitted=reference_bodies_emitted,
+    )[0]
+
+
+def project_owned_source_and_hopf_summary(lines, model, owners, *, reference_bodies_emitted=False):
+    """Return rows and a checked map, or None if a text-only stage changed an occurrence."""
+    return _source_and_hopf_summary_projection(
+        lines, model, reference_bodies_emitted=reference_bodies_emitted, owners=owners,
+    )

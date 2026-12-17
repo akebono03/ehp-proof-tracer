@@ -214,7 +214,7 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
         project_verified_general_narrative,
     )
     from phase175_r3r11_cited_hopf_narrative.projection import (
-        project_verified_source_and_hopf_summary,
+        project_owned_source_and_hopf_summary, project_verified_source_and_hopf_summary,
     )
     from phase179_r33_common_equality_chain_renderer.projection import project_cited_substitution
 
@@ -228,10 +228,20 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     grouped_rows = tuple(grouped)
     combined = project_verified_general_narrative(grouped, model)
     combined_rows = tuple(combined)
-    cited = project_verified_source_and_hopf_summary(
-        combined, model, reference_bodies_emitted=source_citations_emitted,
-    )
-    formatted = _split_tracked_or_legacy(cited, owners, grouped_rows, combined_rows)
+    if (owners and len(grouped_rows) == len(combined_rows)
+            and all(a is b for a, b in zip(grouped_rows, combined_rows))):
+        cited, updated = project_owned_source_and_hopf_summary(
+            combined, model, owners, reference_bodies_emitted=source_citations_emitted,
+        )
+        # The owned summary returns a validated map for these exact new rows;
+        # any other occurrence-changing text pass explicitly declines it.
+        cited_rows = tuple(cited)
+        formatted = _split_tracked_or_legacy(cited, updated, cited_rows, cited_rows)
+    else:
+        cited = project_verified_source_and_hopf_summary(
+            combined, model, reference_bodies_emitted=source_citations_emitted,
+        )
+        formatted = _split_tracked_or_legacy(cited, owners, grouped_rows, combined_rows)
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_sources,
     )
