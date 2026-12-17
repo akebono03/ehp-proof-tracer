@@ -181,6 +181,33 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     return project_cited_substitution(lines, model, None, legacy=True)
 
 
+def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows):
+    """Carry checked row identities only across unchanged text-only passes."""
+    if not owners or any(
+        len(stage) != len(grouped_rows)
+        or any(left is not right for left, right in zip(grouped_rows, stage))
+        for stage in (combined_rows, lines)
+    ):
+        return split_completed_proof_sentences(lines)
+    from phase178_r17r3_common_renderer.projection import (
+        ExpandedEmissionOwner, MergedEmissionOwner,
+    )
+
+    indivisible = set()
+    for entry in owners.values():
+        if isinstance(entry, MergedEmissionOwner):
+            indivisible.add(entry.position)
+        elif isinstance(entry, ExpandedEmissionOwner):
+            indivisible.update(pos for pos, _ in entry.rows)
+    if indivisible and any(pos in indivisible and len(block) > 1
+                           for pos, block in _proof_sentence_blocks(lines)):
+        return split_completed_proof_sentences(lines)
+    # The checked map applies to this boundary only. Subsequent text-only
+    # elisions have no ownership contract and must not reuse these offsets.
+    rows, _ = split_owned_proof_sentences(lines, owners)
+    return rows
+
+
 def _format_single_root_proof_sentences(lines, model, *, index_two_projected, cited_bindings_projected, source_citations_emitted, equation_owners, equation_protected):
     """Retain the historical single-root formatting passes, without new inference."""
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
@@ -191,17 +218,20 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     )
     from phase179_r33_common_equality_chain_renderer.projection import project_cited_substitution
 
+    owners = None
     if equation_owners is None:
         grouped = combine_adjacent_verified_eta_sentences(project_cited_double_image(lines, model), model)
     else:
         owners = dict(equation_owners) if isinstance(equation_owners, dict) else {}
         double = project_cited_substitution(lines, model, owners)
         grouped = project_owned_cited_equations(double, model, owners, equation_protected)
+    grouped_rows = tuple(grouped)
     combined = project_verified_general_narrative(grouped, model)
+    combined_rows = tuple(combined)
     cited = project_verified_source_and_hopf_summary(
         combined, model, reference_bodies_emitted=source_citations_emitted,
     )
-    formatted = split_completed_proof_sentences(cited)
+    formatted = _split_tracked_or_legacy(cited, owners, grouped_rows, combined_rows)
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_sources,
     )
