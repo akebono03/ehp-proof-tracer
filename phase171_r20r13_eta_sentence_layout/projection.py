@@ -153,23 +153,63 @@ def split_completed_proof_sentences(lines: list[str]) -> list[str]:
     return [row for _, block in _proof_sentence_blocks(lines) for row in block]
 
 
-def split_owned_proof_sentences(lines: list[str], owners: dict) -> tuple[list[str], dict]:
-    """Return new rows and synchronized owners without mutating either input."""
+def split_owned_proof_sentences(lines: list[str], owners: dict, *, partitions=None) -> tuple[list[str], dict]:
+    """Split checked rows; an explicit merged partition must cover its owners.
+
+    The caller certifies the mathematical association of each sentence with
+    its members. This function checks the exact source occurrence, complete
+    ordered membership and the output positions. Neither input is mutated.
+    """
     from phase178_r17r3_common_renderer.projection import (
-        ProjectionRows, group_emission_owners,
+        MergedEmissionOwner, ProjectionRows, group_emission_owners,
     )
 
     groups = group_emission_owners(owners, lines)
     output = ProjectionRows(lines)
     changes = [(pos, block) for pos, block in _proof_sentence_blocks(lines)
                if len(block) > 1]
+    by_pos = dict(changes)
+    partitions = {} if partitions is None else partitions
+    if not isinstance(partitions, dict):
+        raise ValueError("Expected checked partition dictionary")
+    updated = owners.copy()
+    for pos, partition in partitions.items():
+        block = by_pos.get(pos)
+        group = groups.get(pos)
+        if (type(pos) is not int or block is None or group is None
+                or type(partition) is not tuple or len(partition) != len(block[::2])
+                or any(type(part) is not tuple or not part
+                       or any(type(i) is not int for i in part) for part in partition)):
+            raise ValueError("Invalid merged sentence partition")
+        members = tuple(i for part in partition for i in part)
+        if (group != (lines[pos], members) or len(set(members)) != len(members)
+                or len(members) < 2 or any(not isinstance(owners.get(i), MergedEmissionOwner)
+                                           for i in members)):
+            raise ValueError("Partition requires the complete ordered merged owner")
+        for i in members:
+            del updated[i]
     for pos, block in reversed(changes):
-        if pos in groups:
+        if pos in groups and pos not in partitions:
             output.expand_owned_row(pos, block)
         else:
             output.replace(pos, pos + 1, block, [None] * len(block))
-    updated = owners.copy()
     rows = output.synchronize(lines, updated)
+    if partitions:
+        occupied = group_emission_owners(updated, rows)
+        shift = 0
+        for pos, block in changes:
+            if pos in partitions:
+                for j, part in enumerate(partitions[pos]):
+                    at = pos + shift + 2 * j
+                    if at in occupied or rows[at] != block[2 * j] or any(i in updated for i in part):
+                        raise ValueError("Partition conflicts with retained ownership")
+                    value = ((at, rows[at]) if len(part) == 1
+                             else MergedEmissionOwner(at, rows[at], part))
+                    updated.update((i, value) for i in part)
+                    occupied[at] = (rows[at], part)
+            shift += len(block) - 1
+        if set(updated) != set(owners):
+            raise ValueError("Partition lost an emission owner")
     group_emission_owners(updated, rows)
     return rows, updated
 
@@ -181,7 +221,42 @@ def project_cited_double_image(lines: list[str], model) -> list[str]:
     return project_cited_substitution(lines, model, None, legacy=True)
 
 
-def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows):
+def _checked_order_summary_partition(lines, owners, blocked, model):
+    """Authorize only the existing verified order-four summary's own members."""
+    from phase171_r20r12_verified_cyclic_narrative.projection import (
+        verified_order_four_summary_partition,
+    )
+    from phase178_r17r3_common_renderer.projection import (
+        MergedEmissionOwner, group_emission_owners,
+    )
+
+    if (model is None or len(blocked) != 1 or lines.count("証明") != 1
+            or lines.count("□") != 1):
+        return None
+    pos, block = blocked[0]
+    if not lines.index("証明") < pos < lines.index("□"):
+        return None
+    try:
+        groups = group_emission_owners(owners, lines)
+        certificate = verified_order_four_summary_partition(model)
+        if certificate is None:
+            return None
+        sentences = [text for text, _ in certificate]
+        partition = tuple(indices for _, indices in certificate)
+        members = tuple(i for indices in partition for i in indices)
+        summary = " ".join(sentences)
+        if (lines[pos] != summary or lines.count(summary) != 1
+                or block[::2] != sentences
+                or groups.get(pos) != (lines[pos], members)
+                or any(not isinstance(owners.get(i), MergedEmissionOwner)
+                       for i in members)):
+            return None
+        return {pos: partition}
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+
+
+def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows, *, model=None):
     """Carry checked row identities only across unchanged text-only passes."""
     if not owners or any(
         len(stage) != len(grouped_rows)
@@ -199,9 +274,17 @@ def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows):
             indivisible.add(entry.position)
         elif isinstance(entry, ExpandedEmissionOwner):
             indivisible.update(pos for pos, _ in entry.rows)
-    if indivisible and any(pos in indivisible and len(block) > 1
-                           for pos, block in _proof_sentence_blocks(lines)):
-        return split_completed_proof_sentences(lines)
+    blocked = [(pos, block) for pos, block in _proof_sentence_blocks(lines)
+               if pos in indivisible and len(block) > 1]
+    if blocked:
+        partitions = _checked_order_summary_partition(lines, owners, blocked, model)
+        if partitions is None:
+            return split_completed_proof_sentences(lines)
+        try:
+            rows, _ = split_owned_proof_sentences(lines, owners, partitions=partitions)
+            return rows
+        except (TypeError, ValueError, IndexError, KeyError):
+            return split_completed_proof_sentences(lines)
     # The checked map applies to this boundary only. Subsequent text-only
     # elisions have no ownership contract and must not reuse these offsets.
     rows, _ = split_owned_proof_sentences(lines, owners)
@@ -236,7 +319,7 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
         )
         # Both owned stages have checked maps for their exact output rows.
         cited_rows = tuple(cited)
-        formatted = _split_tracked_or_legacy(cited, updated, cited_rows, cited_rows)
+        formatted = _split_tracked_or_legacy(cited, updated, cited_rows, cited_rows, model=model)
     else:
         cited = project_verified_source_and_hopf_summary(
             combined, model, reference_bodies_emitted=source_citations_emitted,
