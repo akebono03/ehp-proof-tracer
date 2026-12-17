@@ -113,7 +113,54 @@ def _certified_hopf_lift(model):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
+def _retain_owned_lift_insertion(lines, owners, inserted, result, anchors, cyclic_index):
+    """Insert only unowned prose; require the original certified anchors."""
+    from phase178_r17r3_common_renderer.projection import (
+        MergedEmissionOwner, ProjectionRows, group_emission_owners,
+    )
+
+    try:
+        if (type(cyclic_index) is not int or cyclic_index in owners
+                or len(anchors) != 4
+                or len({index for _, index in anchors}) != 4
+                or lines.count("証明") != 1 or lines.count("□") != 1):
+            return None
+        groups = group_emission_owners(owners, lines)
+        positions = tuple(pos for pos, _ in anchors)
+        final_at = positions[-1]
+        if (positions != tuple(sorted(set(positions)))
+                or not lines.index("証明") < positions[0] < final_at < lines.index("□")):
+            return None
+        for j, (pos, index) in enumerate(anchors):
+            entry = owners.get(index)
+            group = groups.get(pos)
+            if j == 2 and isinstance(entry, MergedEmissionOwner):
+                if (entry.position != pos or entry.text != lines[pos]
+                        or group != (lines[pos], entry.step_indices)
+                        or index not in entry.step_indices):
+                    return None
+            elif (type(entry) is not tuple or entry != (pos, lines[pos])
+                    or group != (lines[pos], (index,))):
+                return None
+        output = ProjectionRows(lines)
+        output.replace(final_at, final_at, inserted, [None] * len(inserted))
+        updated = dict(owners)
+        projected = output.synchronize(lines, updated)
+        if (set(updated) != set(owners) or len(projected) != len(result)
+                or any(a is not b for a, b in zip(projected, result))):
+            return None
+        final_groups = group_emission_owners(updated, projected)
+        root_index = anchors[-1][1]
+        if (any(pos in final_groups for pos in range(final_at, final_at + len(inserted)))
+                or updated[root_index] != (final_at + len(inserted), lines[final_at])):
+            return None
+        return updated
+    except (TypeError, ValueError, IndexError):
+        return None
+
+
+def project_verified_hopf_lift_conclusion(lines: list[str], model,
+                                          owners=None, publish=None) -> list[str]:
     """Explain the certified Hopf lift, with or without a duplicate conclusion.
 
     This is a presentation consequence of the existing typed premises, not a
@@ -216,6 +263,18 @@ def project_verified_hopf_lift_conclusion(lines: list[str], model) -> list[str]:
     # The common simplifier may already have removed the intermediate group
     # conclusion. Preserve every other line and insert before the final root.
     prefix = original[:final_at]
-    if prefix and prefix[-1] != "":
-        prefix.append("")
-    return prefix + [surjective, "", isomorphism, ""] + original[final_at:]
+    inserted = [""] if prefix and prefix[-1] != "" else []
+    inserted += [surjective, "", isomorphism, ""]
+    result = prefix + inserted + original[final_at:]
+    if owners and callable(publish):
+        cyclic_index = _unique_index_by_identity(model.steps, cyclic_step, scope)
+        anchors = (
+            (injection_indices[0], positions[0]), (target_at, positions[1]),
+            (image_indices[0], positions[2]), (final_at, model.root_index),
+        )
+        updated = _retain_owned_lift_insertion(
+            original, owners, inserted, result, anchors, cyclic_index,
+        )
+        if updated is not None:
+            publish(result, updated)
+    return result

@@ -24,7 +24,7 @@ from proof import ProofRule, Relation, RelationType
 from toda_human_readable_renderer import render_toda_expression_latex
 
 
-def verified_order_four_summary(model) -> str | None:
+def _verified_order_four_summary_parts(model):
     """Describe an order-four proof only when its complete certified chain exists.
 
     Every required fact must already occur as an INFERENCE in the actual root
@@ -141,12 +141,64 @@ def verified_order_four_summary(model) -> str | None:
         return None
     left_size, right_size = left.rhs.order, right.rhs.order
     return (
-        rf"$0\longrightarrow {source_tex}\xrightarrow{{E}}{middle_tex}"
-        rf"\xrightarrow{{H}}{target_tex}\longrightarrow 0$ は短完全列. "
-        rf"$|{middle_tex}|={left_size}\cdot{right_size}=4$. "
-        rf"単射性により, ${double_lhs}={double_rhs}\neq0$. "
-        rf"よって $\operatorname{{ord}}({element})=4$."
+        (rf"$0\longrightarrow {source_tex}\xrightarrow{{E}}{middle_tex}"
+         rf"\xrightarrow{{H}}{target_tex}\longrightarrow 0$ は短完全列.", (sequence_step,)),
+        (rf"$|{middle_tex}|={left_size}\cdot{right_size}=4$.", (cardinality_step,)),
+        (rf"単射性により, ${double_lhs}={double_rhs}\neq0$.", (image_step, double_step)),
+        (rf"よって $\operatorname{{ord}}({element})=4$.", (order_step,)),
     )
+
+
+def verified_order_four_summary(model) -> str | None:
+    """Keep the original text-only presentation of the certified order proof."""
+    parts = _verified_order_four_summary_parts(model)
+    return None if parts is None else " ".join(text for text, _ in parts)
+
+
+def verified_order_four_summary_partition(model):
+    """Return the four certified sentences and their exact recorded step keys.
+
+    The text and its members originate in the same verified summary, rather
+    than from an independent text match. Ownership requires the stronger
+    identity-based completed graph and replay of every represented inference.
+    """
+    from phase168_r3_3_proof_narrative_model import narrative_graph_context
+    from phase179_r18_common_finite_order_renderer.projection import (
+        legacy_summary_covered_ids, replayable_inference,
+    )
+
+    try:
+        context = narrative_graph_context(model)
+        if context is None or type(model.root_index) is not int:
+            return None
+        scope, _, _, locate = context
+        parts = _verified_order_four_summary_parts(model)
+        if parts is None:
+            return None
+        result = []
+        seen = set()
+        for text, steps in parts:
+            indices = []
+            for step in steps:
+                index = locate(step)
+                if (type(index) is not int or index not in scope or index in seen
+                        or model.steps[index] is not step
+                        or step.rule is not ProofRule.INFERENCE
+                        or model.step_citation_numbers[index]
+                        or any(index in cite.step_indices for cite in model.citations)
+                        or not replayable_inference(step.conclusion, step)):
+                    return None
+                seen.add(index)
+                indices.append(index)
+            result.append((text, tuple(indices)))
+        summary = " ".join(text for text, _ in result)
+        if (len(result) != 4 or len(seen) != 5
+                or frozenset(id(model.steps[i]) for i in seen)
+                != legacy_summary_covered_ids(model, summary)):
+            return None
+        return tuple(result)
+    except (TypeError, ValueError, AttributeError, IndexError, KeyError):
+        return None
 
 
 def suppress_exact_duplicate_body_lines(lines: list[str], *, owners=None) -> list[str]:
