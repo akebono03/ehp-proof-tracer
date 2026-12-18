@@ -96,7 +96,7 @@ def test_second_stage_failure_does_not_publish_partial_deletion():
 @pytest.mark.parametrize("route,expected", [
     ("/?n=3&k=3", (25, 27, 58)), ("/?n=3&k=6", (1, 3)),
     ("/?n=3&k=7", (1, 3)), ("/?n=2&k=1", ()),
-    ("/?n=3&k=5", None), ("/statements?chapter=5&statement=lemma-5-2", None),
+    ("/?n=3&k=5", ()), ("/statements?chapter=5&statement=lemma-5-2", None),
 ])
 def test_public_connection_preserves_legacy_output_and_exact_keys(route, expected):
     from web_app import create_app

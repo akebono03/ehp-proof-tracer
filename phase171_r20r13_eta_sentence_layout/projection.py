@@ -336,30 +336,16 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     )
     markdown = "\n".join(formatted)
     projected = markdown if source_citations_emitted else project_cited_sources(markdown, model)
-    from phase176_r3r57_composite_hopf_display_isolated.projection import (
-        project_composite_hopf_chain,
+    from phase183_r5b4d5_owned_markdown import project_markdown_with_owners
+
+    result, markdown_owners, _ = project_markdown_with_owners(
+        formatted, model, split_owners, projected,
     )
-    compressed, _ = project_composite_hopf_chain(projected, model)
-    from phase176_r3r58_finite_cyclic_lift_display_isolated.projection import (
-        project_finite_cyclic_lift,
-    )
-    explained, _ = project_finite_cyclic_lift(compressed, model)
-    from phase176_r3r59r3_definitional_suspension_elision_isolated.projection import (
-        project_definitional_suspension_elision,
-    )
-    elided, _ = project_definitional_suspension_elision(explained, model)
-    from phase176_r3r60r1_citation_premise_elision_isolated.projection import (
-        project_citation_premise_elision,
-    )
-    simplified, _ = project_citation_premise_elision(elided, model)
-    result = formatted if simplified == markdown else simplified.split("\n")
-    # Only reuse the exact original row list. Markdown reconstruction cannot
-    # supply row origins, even if individual text values happen to match.
     owned_result = None
-    if result is formatted and split_owners is not None:
+    if markdown_owners is not None:
         from phase183_r5b4d5_post_split_suppression import project_owned_post_split_suppressions
 
-        owned_result = project_owned_post_split_suppressions(result, model, split_owners)
+        owned_result = project_owned_post_split_suppressions(result, model, markdown_owners)
     if owned_result is None:
         from phase179_r18_common_finite_order_renderer.projection import (
             project_redundant_group_order_lines,
