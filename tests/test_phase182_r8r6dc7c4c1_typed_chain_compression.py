@@ -38,23 +38,25 @@ def test_typed_chain_does_not_render_equations(live, monkeypatch):
 
 def test_display_guard_remains_fail_closed(live, monkeypatch):
     result, model, scope, i, expected = live
-    project = projection.project_multiple_suspension_chain_steps
+    project = projection.plan_multiple_suspension_chain_steps
     calls = []
 
     def record(original, order, body, suppressed, protected):
         calls.append((original, tuple(order), dict(body), frozenset(suppressed), frozenset(protected)))
         return project(original, order, body, suppressed, protected)
 
-    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record) as observed:
+    with patch.object(projection, 'plan_multiple_suspension_chain_steps', side_effect=record) as observed:
         render_model_backed_narrative_markdown(result, model)
     observed.assert_called_once()
     (args,) = calls
     assert args[0] is model
-    hidden, sentences = project(*args)
-    assert hidden and len(sentences) == 1
+    transfers, sentences = project(*args)
+    transfer, = transfers
+    assert transfer.source_indices and set(sentences) == {transfer.target_index}
+    assert transfer.reason == "multiple_suspension"
     monkeypatch.setattr(projection, 'equation', lambda *_: None)
     assert projection.chain_inputs(model, model.steps[i], scope) == expected
-    assert project(*args) == (frozenset(), {})
+    assert project(*args) == ((), {})
 
 
 def test_external_consumer_of_chain_is_protected(live):

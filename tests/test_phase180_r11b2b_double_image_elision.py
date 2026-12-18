@@ -7,6 +7,7 @@ import pytest
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase171_r20r13_eta_sentence_layout import projection
 from phase179_r33_common_equality_chain_renderer import projection as chain
+from phase178_r17r3_common_renderer.projection import group_emission_owners
 from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
 
 RULE = 'substitute independently proved typed suspension image into cited equality'
@@ -156,7 +157,9 @@ def test_owned_substitution_retains_result_and_following_rows(substitution_input
     assert set(before) - set(after) == {44, 47, 52, 53}
     assert after[54] == (before[44][0], NEW)
     assert all(after[i] == (before[i][0]-9, before[i][1]) for i in (58, 59))
-    assert all(output[p] == text for p, text in after.values())
+    groups = group_emission_owners(after, output)
+    assert {i for _, members in groups.values() for i in members} == set(after)
+    assert all(output[p] == text for p, (text, _) in groups.items())
     unchanged = dict(after)
     assert chain.project_cited_substitution(output, model, unchanged) == output
     assert unchanged == after

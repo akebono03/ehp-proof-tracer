@@ -36,10 +36,10 @@ def anchors(verified):
     result, model = verified
     calls = []
     original = projection.project_verified_hopf_lift_conclusion
-    def capture(lines, supplied_model):
+    def capture(lines, supplied_model, owners=None, publish=None):
         assert supplied_model is model
         calls.append(list(lines))
-        return original(lines, supplied_model)
+        return original(lines, supplied_model, owners, publish)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(projection, "project_verified_hopf_lift_conclusion", capture)
         render_model_backed_narrative_markdown(result, model)

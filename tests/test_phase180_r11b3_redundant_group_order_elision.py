@@ -77,12 +77,20 @@ def canonical(request):
     cards = find_cardinalities(model, groups)
     raw = []
 
-    def without_elision(lines, passed_model):
+    original = projection.project_owned_redundant_group_order_lines
+    def without_elision(lines, passed_model, owners):
         assert passed_model is model
+        result = original(lines, passed_model, owners)
+        assert result is not None
+        projected, updated, ledger = result
+        assert projected == projection.project_redundant_group_order_lines(lines, model)
+        assert set(updated) | {r.plan.suppressed_index for r in ledger} == set(owners)
+        assert not set(updated) & {r.plan.suppressed_index for r in ledger}
+        assert len(ledger) == 2
         raw.append(list(lines))
-        return lines
+        return lines, dict(owners), ()
 
-    with patch.object(projection, 'project_redundant_group_order_lines', side_effect=without_elision):
+    with patch.object(projection, 'project_owned_redundant_group_order_lines', side_effect=without_elision):
         before = render_model_backed_narrative_markdown(result, model)
     assert len(raw) == 1
     return result, model, actual_view, cards, raw[0], before
