@@ -256,14 +256,14 @@ def _checked_order_summary_partition(lines, owners, blocked, model):
         return None
 
 
-def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows, *, model=None):
-    """Carry checked row identities only across unchanged text-only passes."""
+def _split_tracked_or_legacy_with_owners(lines, owners, grouped_rows, combined_rows, *, model=None):
+    """Return verified split rows and their checked map, or legacy rows and None."""
     if not owners or any(
         len(stage) != len(grouped_rows)
         or any(left is not right for left, right in zip(grouped_rows, stage))
         for stage in (combined_rows, lines)
     ):
-        return split_completed_proof_sentences(lines)
+        return split_completed_proof_sentences(lines), None
     from phase178_r17r3_common_renderer.projection import (
         ExpandedEmissionOwner, MergedEmissionOwner,
     )
@@ -279,15 +279,18 @@ def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows, *, mode
     if blocked:
         partitions = _checked_order_summary_partition(lines, owners, blocked, model)
         if partitions is None:
-            return split_completed_proof_sentences(lines)
+            return split_completed_proof_sentences(lines), None
         try:
-            rows, _ = split_owned_proof_sentences(lines, owners, partitions=partitions)
-            return rows
+            return split_owned_proof_sentences(lines, owners, partitions=partitions)
         except (TypeError, ValueError, IndexError, KeyError):
-            return split_completed_proof_sentences(lines)
-    # The checked map applies to this boundary only. Subsequent text-only
-    # elisions have no ownership contract and must not reuse these offsets.
-    rows, _ = split_owned_proof_sentences(lines, owners)
+            return split_completed_proof_sentences(lines), None
+    return split_owned_proof_sentences(lines, owners)
+
+def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows, *, model=None):
+    """Historical rows-only API; multi-root and standalone callers remain unchanged."""
+    rows, _ = _split_tracked_or_legacy_with_owners(
+        lines, owners, grouped_rows, combined_rows, model=model,
+    )
     return rows
 
 
@@ -302,6 +305,7 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     from phase179_r33_common_equality_chain_renderer.projection import project_cited_substitution
 
     owners = None
+    split_owners = None
     if equation_owners is None:
         grouped = combine_adjacent_verified_eta_sentences(project_cited_double_image(lines, model), model)
     else:
@@ -319,7 +323,9 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
         )
         # Both owned stages have checked maps for their exact output rows.
         cited_rows = tuple(cited)
-        formatted = _split_tracked_or_legacy(cited, updated, cited_rows, cited_rows, model=model)
+        formatted, split_owners = _split_tracked_or_legacy_with_owners(
+            cited, updated, cited_rows, cited_rows, model=model,
+        )
     else:
         cited = project_verified_source_and_hopf_summary(
             combined, model, reference_bodies_emitted=source_citations_emitted,
@@ -347,14 +353,26 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     )
     simplified, _ = project_citation_premise_elision(elided, model)
     result = formatted if simplified == markdown else simplified.split("\n")
-    from phase179_r18_common_finite_order_renderer.projection import (
-        project_redundant_group_order_lines,
-    )
-    result = project_redundant_group_order_lines(result, model)
-    from phase171_r20r12_verified_cyclic_narrative.projection import (
-        project_redundant_cyclic_conclusion,
-    )
-    result = project_redundant_cyclic_conclusion(result, model)
+    # Only reuse the exact original row list. Markdown reconstruction cannot
+    # supply row origins, even if individual text values happen to match.
+    owned_result = None
+    if result is formatted and split_owners is not None:
+        from phase183_r5b4d5_post_split_suppression import project_owned_post_split_suppressions
+
+        owned_result = project_owned_post_split_suppressions(result, model, split_owners)
+    if owned_result is None:
+        from phase179_r18_common_finite_order_renderer.projection import (
+            project_redundant_group_order_lines,
+        )
+        result = project_redundant_group_order_lines(result, model)
+        from phase171_r20r12_verified_cyclic_narrative.projection import (
+            project_redundant_cyclic_conclusion,
+        )
+        result = project_redundant_cyclic_conclusion(result, model)
+    else:
+        # Ownership is complete for these two row-only stages. The remaining
+        # compatibility citation APIs are outside this phase's contract.
+        result, _, _ = owned_result
     if cited_bindings_projected:
         return result
     from phase176_r3r56_cited_source_display_isolated.projection import (

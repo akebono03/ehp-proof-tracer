@@ -230,7 +230,7 @@ def suppress_exact_duplicate_body_lines(lines: list[str], *, owners=None) -> lis
     return list(output) if owners is None else output.synchronize(lines, owners)
 
 
-def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
+def _plan_redundant_cyclic_conclusion(lines, model, *, owners=None):
     """Keep the final cyclic relation after its already certified order summary.
 
     Only the uncited, exclusively root-consumed typed structure is eligible.
@@ -240,23 +240,25 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
         finite_cyclic_structure_from_full_order_rule,
     )
     from phase171_r20r13_eta_sentence_layout.projection import _split_outside_math_at_period
-    from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs
+    from phase183_r5b4d5_post_split_suppression import (
+        CYCLIC_REASON, PostSplitSuppressionPlan, direct_owner_position,
+    )
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase179_r18_common_finite_order_renderer.projection import replayable_inference
     from proof import apply_inference_match, find_inference_matches_for_rule
     from web_group_proof_common import _group_proof_statement_latex
 
     if lines.count('□') != 1 or any(line.strip() for line in lines[lines.index('□') + 1:]):
-        return lines
+        return ()
     context = graph_context(lines, model, with_dependencies=True)
     if context is None:
-        return lines
+        return ()
     scope, parents, boundary, consumers, _, _ = context
     steps, numbers = model.steps, model.step_citation_numbers
     root_index = model.root_index
     root = steps[root_index]
     if len(parents[root_index]) != 1 or numbers[root_index]:
-        return lines
+        return ()
     index, = parents[root_index]
     step = steps[index]
     claim, structure = root.conclusion, step.conclusion
@@ -272,12 +274,12 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
             or len(parents[index]) != 2
             or consumers[index] != {root_index}
             or any(index in c.step_indices or root_index in c.step_indices for c in model.citations)):
-        return lines
+        return ()
     card, order = step.premises
     if (type(card.conclusion) is not FiniteGroupCardinality
             or type(order.conclusion) is not FiniteElementOrder
             or card.rule is not ProofRule.INFERENCE or order.rule is not ProofRule.INFERENCE):
-        return lines
+        return ()
     try:
         canonical = finite_cyclic_structure_from_full_order_rule(structure)
         if (step.inference_rule.name != canonical.name
@@ -287,14 +289,14 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
                            and all(a is b for a, b in zip(m.premises, step.premises))
                            and apply_inference_match(m).conclusion == structure
                            for m in find_inference_matches_for_rule(canonical, step.premises))):
-            return lines
+            return ()
         summary = verified_order_four_summary(model)
         intermediate, problem = _group_proof_statement_latex(structure)
         final, final_problem = _group_proof_statement_latex(claim)
     except (TypeError, ValueError, AttributeError, IndexError, KeyError):
-        return lines
+        return ()
     if not summary or not intermediate or problem is not None or final_problem is not None or intermediate != final:
-        return lines
+        return ()
     # The checked legacy summary is displayed directly before the root. Its
     # exact sentences (not a loose formula match) establish the output order.
     earlier = '$' + intermediate + '$.'
@@ -304,7 +306,7 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
     if (len(rows) < len(expected) or [line for _, line in rows[-len(expected):]] != expected
             or sum(line == earlier for _, line in rows) != 1
             or sum(line == last for _, line in rows) != 1):
-        return lines
+        return ()
     pos = rows[-len(expected)][0]
     # Check that no other typed structure or group relation could own the
     # intermediate sentence. The root itself is represented by the last line.
@@ -314,5 +316,50 @@ def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
                 and isinstance(value.lhs, TodaPrimaryGroup) and isinstance(value.rhs, FiniteCyclicGroup)):
             latex, fallback = _group_proof_statement_latex(value)
             if fallback is None and latex == intermediate:
-                return lines
-    return remove_owned_paragraphs(lines, boundary, (pos,))
+                return ()
+    root_pos = rows[-2][0]
+    if owners is not None:
+        from phase178_r17r3_common_renderer.projection import group_emission_owners
+
+        if (direct_owner_position(lines, owners, index) != pos
+                or direct_owner_position(lines, owners, root_index) != root_pos):
+            return None
+        # Verify the exact step partition of all four summary rows, not only
+        # their displayed text. A same-text row cannot grant a new owner.
+        try:
+            groups = group_emission_owners(owners, lines)
+            parts = verified_order_four_summary_partition(model)
+            if parts is None or len(parts) != 4:
+                return None
+            summary_positions = [p for p, _ in rows[-6:-2]]
+            if any(groups.get(p) != (text, members)
+                   for p, (text, members) in zip(summary_positions, parts)):
+                return None
+        except (TypeError, ValueError, IndexError, KeyError, AttributeError):
+            return None
+    return (PostSplitSuppressionPlan(index, root_index, pos, root_pos, CYCLIC_REASON),)
+
+def project_redundant_cyclic_conclusion(lines: list[str], model) -> list[str]:
+    """Historical text-only API; preserve the existing typed selection."""
+    from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs
+
+    plans = _plan_redundant_cyclic_conclusion(lines, model)
+    if not plans:
+        return lines
+    return remove_owned_paragraphs(lines, lines.index('証明'),
+                                   [plan.input_position for plan in plans])
+
+
+def project_owned_redundant_cyclic_conclusion(lines, model, owners):
+    """Suppress the repeated cyclic claim only with its exact root and summary."""
+    from phase183_r5b4d5_post_split_suppression import apply_owned_post_split_suppression
+
+    if not isinstance(owners, dict) or not owners:
+        return None
+    try:
+        plans = _plan_redundant_cyclic_conclusion(lines, model, owners=owners)
+    except (TypeError, ValueError, IndexError, KeyError, AttributeError):
+        return None
+    if plans is None:
+        return None
+    return apply_owned_post_split_suppression(lines, model, owners, plans)
