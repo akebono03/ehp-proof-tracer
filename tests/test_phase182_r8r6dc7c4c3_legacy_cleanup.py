@@ -19,8 +19,10 @@ def live():
 def test_rejected_plan_never_uses_legacy_text_compression(live):
     result, model = live
     normal = render_model_backed_narrative_markdown(result, model)
-    with patch.object(projection, 'project_multiple_suspension_chain_steps',
-                      return_value=(frozenset(), {})) as plan:
+    with patch.object(projection, 'plan_multiple_suspension_chain_steps',
+                      return_value=((), {})) as plan, patch.object(
+                          projection, 'project_multiple_suspension_chain_steps',
+                          side_effect=AssertionError('legacy compatibility API invoked')):
         ordinary = render_model_backed_narrative_markdown(result, model)
     plan.assert_called_once()
     assert normal != ordinary
@@ -45,7 +47,7 @@ def test_accepted_plan_never_uses_legacy_text_compression(live):
     result, model = live
     assert 'project_multiple_suspension_chain' not in vars(projection)
     assert 'normalized' not in vars(projection)
-    real = projection.project_multiple_suspension_chain_steps
+    real = projection.plan_multiple_suspension_chain_steps
     plans = []
 
     def record(*args, **kwargs):
@@ -53,9 +55,13 @@ def test_accepted_plan_never_uses_legacy_text_compression(live):
         plans.append(result)
         return result
 
-    with patch.object(projection, 'project_multiple_suspension_chain_steps', side_effect=record) as plan:
+    with patch.object(projection, 'plan_multiple_suspension_chain_steps', side_effect=record) as plan, patch.object(
+            projection, 'project_multiple_suspension_chain_steps',
+            side_effect=AssertionError('legacy compatibility API invoked')):
         markdown = render_model_backed_narrative_markdown(result, model)
     plan.assert_called_once()
-    ((hidden, sentences),) = plans
-    assert hidden and len(sentences) == 1
+    ((transfers, sentences),) = plans
+    transfer, = transfers
+    assert transfer.reason == 'multiple_suspension'
+    assert transfer.source_indices and set(sentences) == {transfer.target_index}
     assert markdown.split('\n証明\n', 1)[1].count(next(iter(sentences.values()))) == 1

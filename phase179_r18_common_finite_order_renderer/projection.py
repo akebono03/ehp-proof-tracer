@@ -176,7 +176,7 @@ def legacy_summary_covered_ids(model, order_summary):
     return frozenset(id(step) for step in (cardinality, sequence, order, double, image))
 
 
-def project_redundant_group_order_lines(lines, model):
+def _plan_redundant_group_order_lines(lines, model, *, owners=None):
     """Hide only a standalone cardinality already shown by its proved presentation.
 
     The existing typed rule must replay; every removed paragraph must have a
@@ -187,22 +187,24 @@ def project_redundant_group_order_lines(lines, model):
     from phase178_r6_finite_group_cardinality_isolated.rule import (
         RULE_NAME, cardinality_inputs, expand_finite_cardinality_from_presentation,
     )
-    from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs
+    from phase183_r5b4d5_post_split_suppression import (
+        CARDINALITY_REASON, PostSplitSuppressionPlan, direct_owner_position,
+    )
     from phase178_r17r3_common_renderer.projection import graph_context
     from phase177_r17r4r1_prop25_suspension_elision.projection import replayed
     from web_group_proof_common import _group_proof_statement_latex
 
     context = graph_context(lines, model, with_dependencies=True)
     if context is None or lines.count('□') != 1:
-        return lines
+        return None
     scope, parents, boundary, _, citations, inherited_refs = context
     end = lines.index('□')
     if boundary >= end:
-        return lines
+        return None
     steps, numbers = model.steps, model.step_citation_numbers
     if any(i not in citations[n].step_indices
            for i, ns in enumerate(numbers) for n in ns):
-        return lines
+        return None
 
     def matching_positions(sentences, refs, *, presentation=False):
         """Resolve exact formatted sentences and only their real source tags."""
@@ -228,7 +230,7 @@ def project_redundant_group_order_lines(lines, model):
                     break
         return hits
 
-    remove = []
+    plans = []
     for i in sorted(scope):
         step = steps[i]
         statement = step.conclusion
@@ -292,8 +294,40 @@ def project_redundant_group_order_lines(lines, model):
             continue
         if pos + 1 >= end or lines[pos + 1] != '':
             continue
-        remove.append(pos)
-    return remove_owned_paragraphs(lines, boundary, remove)
+        # Typed indices select the actual occurrences. The historical exact
+        # text/provenance checks above remain vetoes, not an ownership source.
+        if owners is not None and (
+                direct_owner_position(lines, owners, i) != pos
+                or direct_owner_position(lines, owners, p) != earlier[0][0]):
+            return None
+        plans.append(PostSplitSuppressionPlan(i, p, pos, earlier[0][0], CARDINALITY_REASON))
+    return tuple(plans)
+
+
+def project_redundant_group_order_lines(lines, model):
+    """Historical text-only API; preserve the existing typed selection."""
+    from phase178_r12r2_zero_composition_elision.projection import remove_owned_paragraphs
+
+    plans = _plan_redundant_group_order_lines(lines, model)
+    if plans is None:
+        return lines
+    return remove_owned_paragraphs(lines, lines.index('証明'),
+                                   [plan.input_position for plan in plans])
+
+
+def project_owned_redundant_group_order_lines(lines, model, owners):
+    """Suppress a checked standalone order only with its exact retained premise."""
+    from phase183_r5b4d5_post_split_suppression import apply_owned_post_split_suppression
+
+    if not isinstance(owners, dict) or not owners:
+        return None
+    try:
+        plans = _plan_redundant_group_order_lines(lines, model, owners=owners)
+    except (TypeError, ValueError, IndexError, KeyError, AttributeError):
+        return None
+    if plans is None:
+        return None
+    return apply_owned_post_split_suppression(lines, model, owners, plans)
 
 
 def _project_finite_order_chains(lines, model, *, owners=None, kind=None):

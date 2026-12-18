@@ -22,13 +22,13 @@ def public_example():
     app = create_app()
     app.config.update(TESTING=True)
     received = []
-    real = layout._split_tracked_or_legacy
+    real = layout._split_tracked_or_legacy_with_owners
 
     def capture(lines, owners, grouped_rows, combined_rows, *, model=None):
         received.append((list(lines), dict(owners), model))
         return real(lines, owners, grouped_rows, combined_rows, model=model)
 
-    with patch.object(layout, "_split_tracked_or_legacy", capture):
+    with patch.object(layout, "_split_tracked_or_legacy_with_owners", capture):
         response = app.test_client().get("/?n=3&k=3")
     assert response.status_code == 200 and len(received) == 1
     rows, owners, model = received[0]

@@ -48,12 +48,20 @@ def canonical():
     assert latex and problem is None and _group_proof_statement_latex(root.conclusion) == (latex, None)
     raw = []
 
-    def without_elision(lines, passed_model):
+    original = projection.project_owned_redundant_cyclic_conclusion
+    def without_elision(lines, passed_model, owners):
         assert passed_model is model
+        result = original(lines, passed_model, owners)
+        assert result is not None
+        projected, updated, ledger = result
+        assert projected == projection.project_redundant_cyclic_conclusion(lines, model)
+        assert set(updated) | {r.plan.suppressed_index for r in ledger} == set(owners)
+        assert not set(updated) & {r.plan.suppressed_index for r in ledger}
+        assert len(ledger) == 1
         raw.append(list(lines))
-        return lines
+        return lines, dict(owners), ()
 
-    with patch.object(projection, 'project_redundant_cyclic_conclusion', side_effect=without_elision):
+    with patch.object(projection, 'project_owned_redundant_cyclic_conclusion', side_effect=without_elision):
         before = render_model_backed_narrative_markdown(result, model)
         assert len(raw) == 1
         before_view = real_web(result, **kwargs)
