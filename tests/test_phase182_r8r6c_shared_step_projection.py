@@ -125,11 +125,25 @@ def test_live_prose_and_trace_share_the_same_representatives():
     )
     expected = Counter(sentence[sentence.index('$'):] for sentence in expected_sentences)
     expected = expected_r5_math_counter(expected, {line.step_index: line for line in lines})
+    from tests.test_phase183_r6b1_exactness_narrative import expected_r6b1_math_counter
+    expected = expected_r6b1_math_counter(expected)
+    from tests.test_phase183_r6b2_direct_consequence_narrative import expected_r6b2_math_counter
+    expected = expected_r6b2_math_counter(expected)
+    from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_math_counter
+    expected = expected_r6b3_math_counter(expected)
+    from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_math_counter
+    expected = expected_r6b4_math_counter(expected)
+    from tests.test_phase183_r6b5_primary_membership_narrative import expected_r6b5_math_counter
+    expected = expected_r6b5_math_counter(expected)
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected
     for line in lines:
         if line.role == 'root':
             assert_root_display(body, line.step_index, line.statement_latex)
-    assert r'\Longrightarrow' in body and r'\forall' in body
+    assert '$i>3$ のとき' in body and r'$1\le i\le3$ のとき' in body
+    assert 'いずれの場合も' in body
+    assert r'任意の $γ\in \pi_{i + 2}(S^{4})$ に対し' in body
+    assert r'任意の $δ\in \pi_{i + 1}(S^{3})$ に対し' in body
+    assert '二つの不定性部分群はいずれも零' in body
     assert len(model.steps) == 223 and len(model.citations) == 13
     assert all(c.statement_bodies for c in model.citations)

@@ -294,8 +294,8 @@ def _split_tracked_or_legacy(lines, owners, grouped_rows, combined_rows, *, mode
     return rows
 
 
-def _format_single_root_proof_sentences(lines, model, *, index_two_projected, cited_bindings_projected, source_citations_emitted, equation_owners, equation_protected):
-    """Retain the historical single-root formatting passes, without new inference."""
+def _format_single_root_proof_sentences_with_owners(lines, model, *, index_two_projected, cited_bindings_projected, source_citations_emitted, equation_owners, equation_protected):
+    """Retain historical rows and their verified final ownership, if available."""
     from phase174_r3_r7_r70_verified_narrative_projection.projection import (
         project_owned_general_narrative, project_verified_general_narrative,
     )
@@ -358,15 +358,48 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     else:
         # Ownership is complete for these two row-only stages. The remaining
         # compatibility citation APIs are outside this phase's contract.
-        result, _, _ = owned_result
+        result, final_owners, _ = owned_result
     if cited_bindings_projected:
-        return result
+        return result, final_owners if owned_result is not None else None
     from phase176_r3r56_cited_source_display_isolated.projection import (
         project_cited_index_two_locator, project_cited_premise_bindings,
     )
     if not index_two_projected:
         result = project_cited_index_two_locator(result, model)
-    return project_cited_premise_bindings(result, model)
+    return project_cited_premise_bindings(result, model), None
+
+
+def _format_single_root_proof_sentences(lines, model, *, index_two_projected, cited_bindings_projected, source_citations_emitted, equation_owners, equation_protected):
+    """Historical rows-only entry; do not grant owners to text-only callers."""
+    rows, _ = _format_single_root_proof_sentences_with_owners(
+        lines, model, index_two_projected=index_two_projected,
+        cited_bindings_projected=cited_bindings_projected,
+        source_citations_emitted=source_citations_emitted,
+        equation_owners=equation_owners, equation_protected=equation_protected,
+    )
+    return rows
+
+
+def _project_final_owned_exactness(lines, model, owners):
+    """The final owner-aware boundary, after all old compatibility checks."""
+    if owners is None:
+        return lines
+    from phase183_r6b1_exactness_narrative import project_owned_exactness_narrative
+
+    from phase183_r6b2_direct_consequence_narrative import project_owned_direct_consequence_narrative
+
+    from phase183_r6b3_case_representative_narrative import project_owned_case_representative_narrative
+
+    from phase183_r6b4_indeterminacy_narrative import project_owned_indeterminacy_narrative
+
+    from phase183_r6b5_primary_membership_narrative import project_owned_primary_membership_narrative
+
+    rows, updated, _ = project_owned_exactness_narrative(lines, model, owners)
+    rows, updated, _ = project_owned_direct_consequence_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_case_representative_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_indeterminacy_narrative(rows, model, updated)
+    rows, _, _ = project_owned_primary_membership_narrative(rows, model, updated)
+    return rows
 
 
 def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False, cited_bindings_projected=False, source_citations_emitted=False, equation_owners=None, equation_protected=()) -> list[str]:
@@ -388,14 +421,17 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
             compressed, model, owners,
         )
         section_rows = tuple(sectioned)
-        return _split_tracked_or_legacy(
+        result, final_owners = _split_tracked_or_legacy_with_owners(
             sectioned, section_owners, section_rows, section_rows, model=model,
         )
+        return _project_final_owned_exactness(result, model, final_owners)
     kwargs = dict(index_two_projected=index_two_projected,
                   cited_bindings_projected=cited_bindings_projected,
                   source_citations_emitted=source_citations_emitted,
                   equation_protected=equation_protected)
-    result = _format_single_root_proof_sentences(compressed, model, equation_owners=owners, **kwargs)
+    result, final_owners = _format_single_root_proof_sentences_with_owners(
+        compressed, model, equation_owners=owners, **kwargs,
+    )
     if compressed is not lines:
         # Old text-only passes cannot transfer a merged row's ownership.
         # Use exact rows only as a veto, never to grant mathematical evidence.
@@ -410,5 +446,7 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
                     or any(compressed.count(text) != 1 or result.count(text) != 1 for text in merged)
                     or any(not begin[0] < result.index(text) < end[0] for text in merged)
                     or [result.index(text) for text in merged] != sorted(result.index(text) for text in merged)):
-                return _format_single_root_proof_sentences(lines, model, equation_owners=equation_owners, **kwargs)
-    return result
+                result, final_owners = _format_single_root_proof_sentences_with_owners(
+                    lines, model, equation_owners=equation_owners, **kwargs,
+                )
+    return _project_final_owned_exactness(result, model, final_owners)

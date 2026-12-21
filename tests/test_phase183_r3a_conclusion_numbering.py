@@ -91,6 +91,6 @@ def test_live_numbering_follows_verified_conclusion_order():
     values = tuple(statement_latex(c) for c in lemma52_closure_scope().conclusions)
     parsed = ConclusionDOM(html)
     assert len(values) == 4 and parsed.events == expected_events(values)
-    assert len(parsed.math) == 192 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert len(parsed.math) == 199 and len(parsed.ids) == len(set(parsed.ids)) == 117
     assert all(href[1:] in parsed.ids for href in parsed.hrefs if href.startswith('#'))
     assert 'class="statement-conclusion-number"' not in client.get('/?n=9&k=7').get_data(as_text=True)

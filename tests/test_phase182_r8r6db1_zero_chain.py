@@ -83,12 +83,25 @@ def test_live_chain_and_reasons():
     body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
     # The legacy projector still generates the two original chains. The final
     # presentation now includes their typed equations in one longer chain.
-    assert {i for i, sentence in chains.items() if sentence not in body} == {142, 144}
+    from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED, LEMMA
+    plain_before, plain_after, keys, _ = EXPECTED[LEMMA][0]
+    assert keys == (15, 16)
+    assert plain_before[0].endswith(chains[15])
+    assert {i for i, sentence in chains.items() if sentence not in body} == {15, 142, 144}
+    assert body.splitlines().count(plain_after) == 1
     assert chains[142] == BEFORE[1] and chains[144] == BEFORE[2]
-    assert AFTER in body
+    from tests.test_phase183_r6b5_primary_membership_narrative import EXPECTED as R6B5
+    assert R6B5[0][0][1] == AFTER and R6B5[0][2] == (120, 139, 140, 142, 144)
+    assert body.splitlines().count(R6B5[0][1]) == 1
+    assert AFTER not in body.splitlines()
+    assert R6B5[0][1].split("$")[-2] == AFTER.split("$")[-2]
     assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())
     assert '単射性より, ' in body and '完全性より, ' in body
     from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
     for i in model.root_indices:
         assert_root_display(body, i, lines[i].statement_latex)
-    assert r'\Longrightarrow' in body and r'\forall' in body
+    assert '$i>3$ のとき' in body and r'$1\le i\le3$ のとき' in body
+    assert 'いずれの場合も' in body
+    assert r'任意の $γ\in \pi_{i + 2}(S^{4})$ に対し' in body
+    assert r'任意の $δ\in \pi_{i + 1}(S^{3})$ に対し' in body
+    assert '二つの不定性部分群はいずれも零' in body

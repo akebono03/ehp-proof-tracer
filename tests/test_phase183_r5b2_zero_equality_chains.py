@@ -160,8 +160,14 @@ def test_live_lemma52_four_checked_merges():
         assert {members for _, members in groups.values() if len(members)>1} == set(EXPECTED)
         assert len(groups) == 64 and set(mapped) == set(owners) and len(owners) == 68
         from tests.test_phase183_r5b3c_root_equality_chains import expected_r5b3c_format
-        assert real(lines, model, **kwargs) == layout.split_completed_proof_sentences(
-            expected_r5b3c_format(lines, owners, plan, reasons))
+        from tests.test_phase183_r6b1_exactness_narrative import expected_r6b1_format
+        from tests.test_phase183_r6b2_direct_consequence_narrative import expected_r6b2_format
+        from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_format
+        from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_format
+        from tests.test_phase183_r6b5_primary_membership_narrative import expected_r6b5_format
+        assert real(lines, model, **kwargs) == expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(
+            expected_r6b2_format(expected_r6b1_format(layout.split_completed_proof_sentences(
+                expected_r5b3c_format(lines, owners, plan, reasons)))))))
         assert kwargs['equation_owners'] == owners
         recorded.append(model)
         return real(lines, model, **kwargs)
@@ -174,6 +180,6 @@ def test_live_lemma52_four_checked_merges():
     model = recorded[0]
     assert len(model.steps) == 223 and len(model.citations) == 13
     parsed = ProofDOM(response.get_data(as_text=True), 'statement-proof-rendered-lines')
-    assert len(parsed.rows) == 112 and _reference_boundary(parsed.rows) == (65, 66)
-    assert len(parsed.math) == 192 and len(parsed.ids) == len(set(parsed.ids)) == 117
-    assert sum('仮定' in _row_text(row) for row in parsed.rows[:65]) == 10
+    assert len(parsed.rows) == 91 and _reference_boundary(parsed.rows) == (44, 45)
+    assert len(parsed.math) == 199 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert sum('仮定' in _row_text(row) for row in parsed.rows[:44]) == 10
