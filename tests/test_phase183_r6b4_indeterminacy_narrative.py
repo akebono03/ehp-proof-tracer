@@ -33,7 +33,7 @@ EXPECTED = ((('[R4]より, $E:\\pi_{i + 2}(S^{3})\\to \\pi_{i + 3}(S^{4})$ は�
   '$\\left|\\eta_{3}\\circ\\left(-\\{2\\iota_{4}, Eα, 2\\iota_{i + 1}\\}_{1}\\right)\\right|=1$.',
   (80, 81),
   (132, 134)))
-DOM_COUNTS = (91, 199, 117, 44)
+DOM_COUNTS = (77, 196, 117, 30)
 
 def expected_r6b4_format(rows):
     """Apply only independent reviewed R6B4 intervals to R6B3 rows."""
@@ -98,7 +98,8 @@ def case():
     record, = seen
     rows, output, edits = record["rows"], record["output"], record["edits"]
     from tests.test_phase183_r6b5_primary_membership_narrative import expected_r6b5_format
-    assert len(public) == 1 and public[0] == expected_r6b5_format(output)
+    from tests.test_phase183_r6b6_hopf_narrative import expected_r6b6_format
+    assert len(public) == 1 and public[0] == expected_r6b6_format(expected_r6b5_format(output))
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b4_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")

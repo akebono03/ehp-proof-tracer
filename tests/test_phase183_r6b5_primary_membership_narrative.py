@@ -26,7 +26,7 @@ EXPECTED = ((('$\\eta_{3} \\circ \\left(2\\left(Eα \\circ \\eta_{i + 1}\\right)
   '$4\\beta = 0$ より, $\\beta\\in \\pi_{i + 2}(S^{3};2)$ であり, [R13]より, $\\beta\\in \\pi_{i + 2}^{3}$.',
   (145, 146),
   (142, 144)))
-DOM_COUNTS = (91, 199, 117, 44)
+DOM_COUNTS = (77, 196, 117, 30)
 
 def expected_r6b5_format(rows):
     """Apply only independent reviewed R6B5 intervals to R6B4 rows."""
@@ -90,7 +90,8 @@ def case():
     assert response.status_code == 200
     record, = seen
     rows, output, edits = record["rows"], record["output"], record["edits"]
-    assert len(public) == 1 and public[0] is output
+    from tests.test_phase183_r6b6_hopf_narrative import expected_r6b6_format
+    assert len(public) == 1 and public[0] == expected_r6b6_format(output)
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b5_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")
