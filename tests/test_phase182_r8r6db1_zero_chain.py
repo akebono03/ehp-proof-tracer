@@ -90,7 +90,11 @@ def test_live_chain_and_reasons():
     assert {i for i, sentence in chains.items() if sentence not in body} == {15, 142, 144}
     assert body.splitlines().count(plain_after) == 1
     assert chains[142] == BEFORE[1] and chains[144] == BEFORE[2]
-    assert AFTER in body
+    from tests.test_phase183_r6b5_primary_membership_narrative import EXPECTED as R6B5
+    assert R6B5[0][0][1] == AFTER and R6B5[0][2] == (120, 139, 140, 142, 144)
+    assert body.splitlines().count(R6B5[0][1]) == 1
+    assert AFTER not in body.splitlines()
+    assert R6B5[0][1].split("$")[-2] == AFTER.split("$")[-2]
     assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())
     assert '単射性より, ' in body and '完全性より, ' in body
     from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
