@@ -145,6 +145,8 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     expected = expected_r5_math_counter(expected, {line.step_index: line for line in lines}, with_citations=True)
     from tests.test_phase183_r6b1_exactness_narrative import expected_r6b1_math_counter
     expected = expected_r6b1_math_counter(expected, with_citations=True)
+    from tests.test_phase183_r6b2_direct_consequence_narrative import expected_r6b2_math_counter
+    expected = expected_r6b2_math_counter(expected, with_citations=True)
     actual = Counter()
     for sentence in body.splitlines():
         if '$' not in sentence:

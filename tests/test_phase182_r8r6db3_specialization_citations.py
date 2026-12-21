@@ -55,7 +55,11 @@ def test_live_definition_source_is_bound_to_actual_specializations(live):
     prose = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
     tag = f'[R{eta[0]}]'
     assert f'{tag}より, ${body[visible[0]].statement_latex}$.' in prose
-    assert f'{tag}の定義と既に示した零等式より, {chains[carried[0]]}' in prose
+    from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED, LEMMA
+    before, after, keys, _ = EXPECTED[LEMMA][0]
+    assert carried[0] == keys[0]
+    assert before[0] == f'{tag}の定義と既に示した零等式より, {chains[carried[0]]}'
+    assert prose.splitlines().count(after) == 1
     assert prose.count(tag) == 2
     for i in model.root_indices:
         assert_root_display(prose, i, body[i].statement_latex)

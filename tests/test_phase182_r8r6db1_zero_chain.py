@@ -83,7 +83,12 @@ def test_live_chain_and_reasons():
     body = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
     # The legacy projector still generates the two original chains. The final
     # presentation now includes their typed equations in one longer chain.
-    assert {i for i, sentence in chains.items() if sentence not in body} == {142, 144}
+    from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED, LEMMA
+    plain_before, plain_after, keys, _ = EXPECTED[LEMMA][0]
+    assert keys == (15, 16)
+    assert plain_before[0].endswith(chains[15])
+    assert {i for i, sentence in chains.items() if sentence not in body} == {15, 142, 144}
+    assert body.splitlines().count(plain_after) == 1
     assert chains[142] == BEFORE[1] and chains[144] == BEFORE[2]
     assert AFTER in body
     assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())

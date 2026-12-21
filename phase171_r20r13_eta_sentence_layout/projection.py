@@ -386,7 +386,10 @@ def _project_final_owned_exactness(lines, model, owners):
         return lines
     from phase183_r6b1_exactness_narrative import project_owned_exactness_narrative
 
-    rows, _, _ = project_owned_exactness_narrative(lines, model, owners)
+    from phase183_r6b2_direct_consequence_narrative import project_owned_direct_consequence_narrative
+
+    rows, updated, _ = project_owned_exactness_narrative(lines, model, owners)
+    rows, _, _ = project_owned_direct_consequence_narrative(rows, model, updated)
     return rows
 
 
