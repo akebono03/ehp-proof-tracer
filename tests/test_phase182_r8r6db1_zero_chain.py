@@ -96,4 +96,5 @@ def test_live_chain_and_reasons():
     from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
     for i in model.root_indices:
         assert_root_display(body, i, lines[i].statement_latex)
-    assert r'\Longrightarrow' in body and r'\forall' in body
+    assert '$i>3$ のとき' in body and r'$1\le i\le3$ のとき' in body
+    assert 'いずれの場合も' in body and r'\forall' in body

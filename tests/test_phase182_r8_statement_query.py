@@ -243,7 +243,8 @@ def test_scoped_model_binding_preserves_exact_roots_and_conditions():
     markdown = render_model_backed_narrative_markdown(result, model)
     assert markdown.count('使用する結果') == 1
     assert '群構造を決定する' not in markdown
-    assert r'\Longrightarrow' in markdown and r'\forall' in markdown
+    assert '$i>3$ のとき' in markdown and r'$1\le i\le3$ のとき' in markdown
+    assert 'いずれの場合も' in markdown and r'\forall' in markdown
     for line in body:
         if line.role == 'root':
             assert_root_display(markdown, line.step_index, line.statement_latex)

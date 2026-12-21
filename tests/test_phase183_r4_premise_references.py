@@ -89,7 +89,9 @@ def test_live_lemma52_direct_references_and_no_indirect_references():
         output = real(lines, model, **kwargs)
         from tests.test_phase183_r6b1_exactness_narrative import expected_r6b1_format
         from tests.test_phase183_r6b2_direct_consequence_narrative import expected_r6b2_format
-        assert output == expected_r6b2_format(expected_r6b1_format(projection.split_completed_proof_sentences(expected)))
+        from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_format
+        assert output == expected_r6b3_format(expected_r6b2_format(expected_r6b1_format(
+            projection.split_completed_proof_sentences(expected))))
         assert kwargs['equation_owners'] == owners
         observed.append(model)
         return output
@@ -100,7 +102,7 @@ def test_live_lemma52_direct_references_and_no_indirect_references():
         response = app.test_client().get('/statements?chapter=5&statement=lemma-5-2')
     assert response.status_code == 200 and len(observed) == 1
     parsed = ProofDOM(response.get_data(as_text=True), 'statement-proof-rendered-lines')
-    assert len(parsed.rows) == 101 and _reference_boundary(parsed.rows) == (54, 55)
-    assert len(parsed.math) == 190 and len(parsed.ids) == len(set(parsed.ids)) == 117
-    assert sum('仮定' in _row_text(row) for row in parsed.rows[:54]) == 10
+    assert len(parsed.rows) == 95 and _reference_boundary(parsed.rows) == (48, 49)
+    assert len(parsed.math) == 195 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert sum('仮定' in _row_text(row) for row in parsed.rows[:48]) == 10
     assert len(observed[0].steps) == 223 and len(observed[0].citations) == 13

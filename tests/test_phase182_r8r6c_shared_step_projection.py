@@ -129,11 +129,14 @@ def test_live_prose_and_trace_share_the_same_representatives():
     expected = expected_r6b1_math_counter(expected)
     from tests.test_phase183_r6b2_direct_consequence_narrative import expected_r6b2_math_counter
     expected = expected_r6b2_math_counter(expected)
+    from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_math_counter
+    expected = expected_r6b3_math_counter(expected)
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected
     for line in lines:
         if line.role == 'root':
             assert_root_display(body, line.step_index, line.statement_latex)
-    assert r'\Longrightarrow' in body and r'\forall' in body
+    assert '$i>3$ のとき' in body and r'$1\le i\le3$ のとき' in body
+    assert 'いずれの場合も' in body and r'\forall' in body
     assert len(model.steps) == 223 and len(model.citations) == 13
     assert all(c.statement_bodies for c in model.citations)

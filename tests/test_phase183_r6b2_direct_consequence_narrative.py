@@ -119,7 +119,7 @@ DOM_COUNTS = {'/?n=2&k=1': (25, 23, 34, 14),
  '/?n=6&k=5': (28, 25, 34, 13),
  '/?n=6&k=6': (23, 24, 34, 13),
  '/?n=7&k=6': (23, 24, 34, 13),
- '/statements?chapter=5&statement=lemma-5-2': (101, 190, 117, 54)}
+ '/statements?chapter=5&statement=lemma-5-2': (95, 195, 117, 48)}
 ROUTES = tuple(EXPECTED)
 
 
@@ -186,7 +186,12 @@ def cases():
         assert response.status_code == 200
         record, = seen
         rows, output, edits = record["rows"], record["output"], record["edits"]
-        assert len(public) == 1 and public[0] is output
+        assert len(public) == 1
+        if route == LEMMA:
+            from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_format
+            assert public[0] == expected_r6b3_format(output)
+        else:
+            assert public[0] is output
         assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(wanted)
         assert output == expected_r6b2_format(rows, route)
         container = "statement-proof-rendered-lines" if route == LEMMA else "group-proof-rendered-lines"
