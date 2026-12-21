@@ -61,15 +61,25 @@ def test_live_quantified_chain_preserves_binding_and_citations(live):
     from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED, LEMMA
     before, after, keys, _ = EXPECTED[LEMMA][2]
     assert keys == (78,79) and sentence == before[0] and final == keys[0]
-    assert text.splitlines().count(after) == 1
-    assert sentence not in text.splitlines()
+    from tests.test_phase183_r6b4_indeterminacy_narrative import EXPECTED as R6B4
+    assert R6B4[0][0][1] == after and R6B4[0][2] == (73, 78, 79)
+    assert text.splitlines().count(R6B4[0][1]) == 1
+    assert after not in text.splitlines() and sentence not in text.splitlines()
     assert all('$' + body[i].statement_latex + '$' not in text for i in hidden)
     for line in body.values():
         if line.role == 'root':
             assert_root_display(text, line.step_index, line.statement_latex)
     for index in order:
         if isinstance(model.steps[index].conclusion, UniversalGroupClaim) and index not in hidden | {final}:
-            assert body[index].statement_latex in text
+            if index in (79, 80):
+                latex = body[index].statement_latex
+                binding, relation = latex.removeprefix(r'\forall\,').split(r':\quad ', 1)
+                public = next(row for _, row, keys, _ in R6B4 if index in keys)
+                assert f'任意の ${binding}$ に対し' in public
+                assert f'${relation}$' in public
+                assert text.splitlines().count(public) == 1
+            else:
+                assert body[index].statement_latex in text
     assert len(model.steps) == 223 and len(model.citations) == 13
 
 

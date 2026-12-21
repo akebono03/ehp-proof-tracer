@@ -45,7 +45,7 @@ EXPECTED = ((('$\\{2\\iota_{4}, Eα, 2\\iota_{i + 1}\\}_{1}\\ne\\varnothing$.',
   '2\\iota_{i + 1}\\}_{1}\\right)$.',
   (69, 70),
   (134, 136)))
-DOM_COUNTS = (95, 195, 117, 48)
+DOM_COUNTS = (93, 198, 117, 46)
 
 def expected_r6b3_format(rows):
     """Apply only independent reviewed R6B3 intervals to R6B2 rows."""
@@ -109,7 +109,8 @@ def case():
     assert response.status_code == 200
     record, = seen
     rows, output, edits = record["rows"], record["output"], record["edits"]
-    assert len(public) == 1 and public[0] is output
+    from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_format
+    assert len(public) == 1 and public[0] == expected_r6b4_format(output)
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b3_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")

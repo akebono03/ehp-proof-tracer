@@ -149,6 +149,8 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     expected = expected_r6b2_math_counter(expected, with_citations=True)
     from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_math_counter
     expected = expected_r6b3_math_counter(expected, with_citations=True)
+    from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_math_counter
+    expected = expected_r6b4_math_counter(expected, with_citations=True)
     actual = Counter()
     for sentence in body.splitlines():
         if '$' not in sentence:
@@ -159,7 +161,10 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     assert direct_exactness == 2 and injections >= 2
     assert 'is exact' not in body
     assert '$i>3$ のとき' in body and r'$1\le i\le3$ のとき' in body
-    assert 'いずれの場合も' in body and r'\forall' in body
+    assert 'いずれの場合も' in body
+    assert r'任意の $γ\in \pi_{i + 2}(S^{4})$ に対し' in body
+    assert r'任意の $δ\in \pi_{i + 1}(S^{3})$ に対し' in body
+    assert '二つの不定性部分群はいずれも零' in body
     assert len(model.steps) == 223 and len(model.citations) == 13
     for line in lines:
         if line.role == 'root':

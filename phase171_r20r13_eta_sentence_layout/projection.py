@@ -390,9 +390,12 @@ def _project_final_owned_exactness(lines, model, owners):
 
     from phase183_r6b3_case_representative_narrative import project_owned_case_representative_narrative
 
+    from phase183_r6b4_indeterminacy_narrative import project_owned_indeterminacy_narrative
+
     rows, updated, _ = project_owned_exactness_narrative(lines, model, owners)
     rows, updated, _ = project_owned_direct_consequence_narrative(rows, model, updated)
-    rows, _, _ = project_owned_case_representative_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_case_representative_narrative(rows, model, updated)
+    rows, _, _ = project_owned_indeterminacy_narrative(rows, model, updated)
     return rows
 
 

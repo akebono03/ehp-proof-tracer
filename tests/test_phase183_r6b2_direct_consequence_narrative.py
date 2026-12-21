@@ -119,7 +119,7 @@ DOM_COUNTS = {'/?n=2&k=1': (25, 23, 34, 14),
  '/?n=6&k=5': (28, 25, 34, 13),
  '/?n=6&k=6': (23, 24, 34, 13),
  '/?n=7&k=6': (23, 24, 34, 13),
- '/statements?chapter=5&statement=lemma-5-2': (95, 195, 117, 48)}
+ '/statements?chapter=5&statement=lemma-5-2': (93, 198, 117, 46)}
 ROUTES = tuple(EXPECTED)
 
 
@@ -189,7 +189,8 @@ def cases():
         assert len(public) == 1
         if route == LEMMA:
             from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_format
-            assert public[0] == expected_r6b3_format(output)
+            from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_format
+            assert public[0] == expected_r6b4_format(expected_r6b3_format(output))
         else:
             assert public[0] is output
         assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(wanted)
@@ -198,7 +199,11 @@ def cases():
         dom = ProofDOM(response.get_data(as_text=True), container)
         sep, _ = _reference_boundary(dom.rows)
         assert (len(dom.rows), len(dom.math), len(dom.ids), sep) == DOM_COUNTS[route]
-        for _, sentence, _, _ in wanted:
+        for _, sentence, keys, _ in wanted:
+            if route == LEMMA and keys == (78, 79):
+                from tests.test_phase183_r6b4_indeterminacy_narrative import EXPECTED as R6B4
+                assert sentence == R6B4[0][0][1] and R6B4[0][2] == (73, 78, 79)
+                sentence = R6B4[0][1]
             formulae = sentence.split("$")[1::2]
             matched = [row for row in dom.rows[:sep] if [
                 dict(event[2])["data-latex"] for event in row

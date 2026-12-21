@@ -97,4 +97,7 @@ def test_live_chain_and_reasons():
     for i in model.root_indices:
         assert_root_display(body, i, lines[i].statement_latex)
     assert '$i>3$ のとき' in body and r'$1\le i\le3$ のとき' in body
-    assert 'いずれの場合も' in body and r'\forall' in body
+    assert 'いずれの場合も' in body
+    assert r'任意の $γ\in \pi_{i + 2}(S^{4})$ に対し' in body
+    assert r'任意の $δ\in \pi_{i + 1}(S^{3})$ に対し' in body
+    assert '二つの不定性部分群はいずれも零' in body
