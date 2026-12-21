@@ -88,7 +88,8 @@ def test_live_chain_and_reasons():
     assert keys == (15, 16)
     assert plain_before[0].endswith(chains[15])
     from tests.test_phase183_r6b6_hopf_narrative import EXPECTED as R6B6, expected_r6b6_previous_body
-    previous_body = expected_r6b6_previous_body(body)
+    from tests.test_phase183_r6b7_bracket_narrative import EXPECTED as R6B7, expected_r6b7_previous_body
+    previous_body = expected_r6b6_previous_body(expected_r6b7_previous_body(body))
     assert {i for i, sentence in chains.items() if sentence not in previous_body} == {15, 142, 144}
     assert previous_body.splitlines().count(plain_after) == 1
     assert R6B6[1][0][-1] == plain_after and R6B6[1][2][-2:] == keys
@@ -97,7 +98,7 @@ def test_live_chain_and_reasons():
     assert set(plain_after.split("$")[1::2]) <= set(R6B6[1][1].split("$")[1::2])
     for index, sentence in chains.items():
         if index not in {15, 142, 144} and sentence not in body:
-            matched = [edit for edit in R6B6 if index in edit[2]]
+            matched = [edit for edit in (*R6B6, *R6B7) if index in edit[2]]
             assert len(matched) == 1
             assert any(sentence in row for row in matched[0][0])
             assert sentence.split("$")[1] in matched[0][1]

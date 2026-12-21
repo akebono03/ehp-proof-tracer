@@ -55,7 +55,8 @@ def test_live_definition_source_is_bound_to_actual_specializations(live):
     prose = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
     tag = f'[R{eta[0]}]'
     from tests.test_phase183_r6b6_hopf_narrative import EXPECTED as R6B6, expected_r6b6_previous_body
-    previous = expected_r6b6_previous_body(prose)
+    from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_previous_body
+    previous = expected_r6b6_previous_body(expected_r6b7_previous_body(prose))
     assert f'{tag}より, ${body[visible[0]].statement_latex}$.' in previous
     assert visible[0] in R6B6[0][2] and f'${body[visible[0]].statement_latex}$' in R6B6[0][1]
     assert prose.splitlines().count(R6B6[0][1]) == 1 and tag in R6B6[0][1]

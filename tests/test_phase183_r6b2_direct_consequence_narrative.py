@@ -119,7 +119,7 @@ DOM_COUNTS = {'/?n=2&k=1': (25, 23, 34, 14),
  '/?n=6&k=5': (28, 25, 34, 13),
  '/?n=6&k=6': (23, 24, 34, 13),
  '/?n=7&k=6': (23, 24, 34, 13),
- '/statements?chapter=5&statement=lemma-5-2': (77, 196, 117, 30)}
+ '/statements?chapter=5&statement=lemma-5-2': (73, 197, 117, 26)}
 ROUTES = tuple(EXPECTED)
 
 
@@ -192,7 +192,8 @@ def cases():
             from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_format
             from tests.test_phase183_r6b5_primary_membership_narrative import expected_r6b5_format
             from tests.test_phase183_r6b6_hopf_narrative import expected_r6b6_format
-            assert public[0] == expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(output))))
+            from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
+            assert public[0] == expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(output)))))
         else:
             assert public[0] is output
         assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(wanted)
