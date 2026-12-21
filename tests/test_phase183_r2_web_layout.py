@@ -168,7 +168,7 @@ def test_real_group_and_statement_dom_order():
             section_headings = [row for row in parsed.rows if row[0][:2] == ('start', 'h4')
                                 and _row_text(row) in tuple(f'({n}) の証明' for n in range(1, 5))]
             assert len(section_headings) == 4
-            assert len(parsed.rows) - len(section_headings) == 108
+            assert len(parsed.rows) - len(section_headings) == 105
             assert html.index('id="statement-proof-rendered-lines"') < html.index('使用する結果') < html.index('id="statement-trace"')
             assert all(href[1:] in parsed.ids for href in parsed.hrefs if href.startswith('#'))
         else:

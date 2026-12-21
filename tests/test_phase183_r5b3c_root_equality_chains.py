@@ -37,8 +37,13 @@ def assert_root_display(markdown, index, latex):
         assert latex in markdown
         return
     sentence = changed[index]
-    assert sentence in markdown.splitlines()
-    math = sentence.split('$')[1]
+    if index == 222:
+        from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
+        final = EXPECTED[LEMMA_ROUTE][-1][1]
+        if final in markdown.splitlines():
+            sentence = final
+    assert markdown.splitlines().count(sentence) == 1
+    math = sentence.split('$')[-2]
     terms = math.split(' = ')
     assert len(terms) == 3 and len(set(terms)) == 3
     assert latex == ' = '.join((terms[0], terms[-1]))

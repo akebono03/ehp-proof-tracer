@@ -143,4 +143,5 @@ def test_sign_and_substitution_reasons_require_actual_premises(live):
     assert text.count('符号を解消して, ') == 2
     assert text.count('2倍が零なので, ') == 2
     assert text.count('単射性より, ') >= 2
-    assert '既に示した等式を代入して, ' in text
+    from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
+    assert text.splitlines().count(EXPECTED[LEMMA_ROUTE][-1][1]) == 1
