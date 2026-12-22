@@ -9,6 +9,7 @@ from tests.test_phase183_r6b11a_representative_conclusion_reason import model_sn
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase178_r17r3_common_renderer.projection import MergedEmissionOwner, group_emission_owners
 import phase183_r6b11b_hopf_conclusion_reason as candidate
+import phase183_r6b11c_projected_coset_reason as coset_reason
 from web_app import create_app
 
 LEMMA = "/statements?chapter=5&statement=lemma-5-2"
@@ -79,7 +80,8 @@ def capture_route(client, route, *, trial=False):
         final.append(output)
         return output
 
-    with patch.object(previous, "project_owned_representative_conclusion_reason", observe_previous), \
+    with patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), \
+         patch.object(previous, "project_owned_representative_conclusion_reason", observe_previous), \
          patch.object(candidate, "project_owned_hopf_conclusion_reason", observe_candidate), \
          patch.object(layout, "format_complete_proof_sentences", observe_format):
         response = client.get(route)
@@ -93,7 +95,8 @@ def capture_route(client, route, *, trial=False):
 def actual():
     app = create_app()
     app.config.update(TESTING=True)
-    with app.test_client() as client:
+    with app.test_client() as client, patch.object(
+            coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())):
         record, before = capture_route(client, LEMMA)
         trial, after = capture_route(client, LEMMA, trial=True)
         public = client.get(LEMMA)

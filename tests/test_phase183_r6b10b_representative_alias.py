@@ -9,6 +9,7 @@ from phase165_r52_partial_proof import ProofSearchStatus
 from phase178_r17r3_common_renderer.projection import MergedEmissionOwner, group_emission_owners
 import phase183_r6b10b_representative_alias as candidate
 import phase183_r6b11b_hopf_conclusion_reason as hopf_reason
+import phase183_r6b11c_projected_coset_reason as coset_reason
 from web_app import create_app
 
 LEMMA = "/statements?chapter=5&statement=lemma-5-2"
@@ -116,7 +117,7 @@ def capture_actual(client):
         final.append(output)
         return output
 
-    with patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
+    with patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
          patch.object(previous, "project_owned_bracket_alias", observe_previous), \
          patch.object(candidate, "project_owned_representative_alias", observe_rep), \
          patch.object(later, "project_owned_representative_conclusion_reason",
@@ -211,7 +212,7 @@ def test_candidate_real_dom(case):
     record, candidate_page = case
     app = create_app()
     app.config.update(TESTING=True)
-    with app.test_client() as client, patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(
+    with app.test_client() as client, patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(
             later, "project_owned_representative_conclusion_reason",
             lambda rows, model, owners, alias_edits: (rows, owners, ())):
         with patch.object(candidate, "project_owned_representative_alias", lambda rows, model, owners: (rows, owners, ())):

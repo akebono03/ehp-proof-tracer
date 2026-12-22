@@ -93,7 +93,8 @@ def test_live_chain_and_reasons():
     from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_previous_body, expected_r6b10b_sentence
     from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_previous_body
     from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_previous_body
-    r6b7_body = expected_r6b10a_previous_body(expected_r6b10b_previous_body(expected_r6b11a_previous_body(expected_r6b11b_previous_body(body))))
+    from tests.test_phase183_r6b11c_projected_coset_reason import expected_r6b11c_previous_body
+    r6b7_body = expected_r6b10a_previous_body(expected_r6b10b_previous_body(expected_r6b11a_previous_body(expected_r6b11b_previous_body(expected_r6b11c_previous_body(body)))))
     previous_body = expected_r6b6_previous_body(expected_r6b7_previous_body(r6b7_body))
     assert {i for i, sentence in chains.items() if sentence not in previous_body} == {15, 142, 144}
     assert previous_body.splitlines().count(plain_after) == 1
