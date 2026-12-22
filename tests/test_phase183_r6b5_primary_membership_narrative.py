@@ -26,7 +26,7 @@ EXPECTED = ((('$\\eta_{3} \\circ \\left(2\\left(Eα \\circ \\eta_{i + 1}\\right)
   '$4\\beta = 0$ より, $\\beta\\in \\pi_{i + 2}(S^{3};2)$ であり, [R13]より, $\\beta\\in \\pi_{i + 2}^{3}$.',
   (145, 146),
   (142, 144)))
-DOM_COUNTS = (73, 198, 117, 26)
+DOM_COUNTS = (73, 199, 117, 26)
 
 def expected_r6b5_format(rows):
     """Apply only independent reviewed R6B5 intervals to R6B4 rows."""
@@ -93,14 +93,16 @@ def case():
     from tests.test_phase183_r6b6_hopf_narrative import expected_r6b6_format
     from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
     from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
-    assert len(public) == 1 and public[0] == expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(output)))
+    from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
+    assert len(public) == 1 and public[0] == expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(output))))
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b5_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")
     sep, _ = _reference_boundary(dom.rows)
     assert (len(dom.rows), len(dom.math), len(dom.ids), sep) == DOM_COUNTS
     for _, sentence, _, _ in EXPECTED:
-        formulae = sentence.split("$")[1::2]
+        from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
+        formulae = expected_r6b10b_sentence(sentence).split("$")[1::2]
         matched = [row for row in dom.rows[:sep] if [
             dict(event[2])["data-latex"] for event in row
             if event[0] == "start" and "data-latex" in dict(event[2])

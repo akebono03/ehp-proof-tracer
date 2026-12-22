@@ -53,7 +53,7 @@ EXPECTED = ((('[R2]より, $E\\eta_{2} = \\eta_{3}$.',
   '$\\Delta^{-1}(2\\eta_{2})=\\{\\varepsilon \\iota_{5}\\},\\quad\\varepsilon\\in\\{1,-1\\}$.',
   (26, 27, 28, 29, 30, 31),
   (88, 90, 92, 94, 96, 98)))
-DOM_COUNTS = (73, 198, 117, 26)
+DOM_COUNTS = (73, 199, 117, 26)
 
 def expected_r6b6_format(rows):
     """Apply only independent reviewed R6B6 intervals to R6B5 rows."""
@@ -129,7 +129,8 @@ def case():
     rows, output, edits = record["rows"], record["output"], record["edits"]
     from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
     from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
-    assert len(public) == 1 and public[0] == expected_r6b10a_format(expected_r6b7_format(output))
+    from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
+    assert len(public) == 1 and public[0] == expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(output)))
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b6_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")

@@ -90,7 +90,8 @@ def test_live_chain_and_reasons():
     from tests.test_phase183_r6b6_hopf_narrative import EXPECTED as R6B6, expected_r6b6_previous_body
     from tests.test_phase183_r6b7_bracket_narrative import EXPECTED as R6B7, expected_r6b7_previous_body
     from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_previous_body
-    r6b7_body = expected_r6b10a_previous_body(body)
+    from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_previous_body, expected_r6b10b_sentence
+    r6b7_body = expected_r6b10a_previous_body(expected_r6b10b_previous_body(body))
     previous_body = expected_r6b6_previous_body(expected_r6b7_previous_body(r6b7_body))
     assert {i for i, sentence in chains.items() if sentence not in previous_body} == {15, 142, 144}
     assert previous_body.splitlines().count(plain_after) == 1
@@ -107,7 +108,7 @@ def test_live_chain_and_reasons():
     assert chains[142] == BEFORE[1] and chains[144] == BEFORE[2]
     from tests.test_phase183_r6b5_primary_membership_narrative import EXPECTED as R6B5
     assert R6B5[0][0][1] == AFTER and R6B5[0][2] == (120, 139, 140, 142, 144)
-    assert body.splitlines().count(R6B5[0][1]) == 1
+    assert body.splitlines().count(expected_r6b10b_sentence(R6B5[0][1])) == 1
     assert AFTER not in body.splitlines()
     assert R6B5[0][1].split("$")[-2] == AFTER.split("$")[-2]
     assert any(r'E2\eta_{3} = 2\eta_{4} = 0' in sentence for sentence in chains.values())

@@ -8,6 +8,7 @@ import pytest
 from phase165_r52_partial_proof import ProofSearchStatus
 from phase178_r17r3_common_renderer.projection import MergedEmissionOwner, group_emission_owners
 import phase183_r6b10a_bracket_alias as candidate
+import phase183_r6b10b_representative_alias as representative
 from web_app import create_app
 
 LEMMA = "/statements?chapter=5&statement=lemma-5-2"
@@ -135,7 +136,8 @@ def capture_actual(client):
 
     with patch.object(previous, "project_owned_bracket_narrative", observe_previous), \
          patch.object(candidate, "project_owned_bracket_alias", observe_alias), \
-         patch.object(layout, "format_complete_proof_sentences", observe_format):
+         patch.object(layout, "format_complete_proof_sentences", observe_format), \
+         patch.object(representative, "project_owned_representative_alias", lambda rows, model, owners: (rows, owners, ())):
         response = client.get(LEMMA)
     assert response.status_code == 200
     record, = seen
@@ -206,7 +208,7 @@ def test_candidate_real_dom(case):
     record, candidate_page = case
     app = create_app()
     app.config.update(TESTING=True)
-    with app.test_client() as client:
+    with app.test_client() as client, patch.object(representative, "project_owned_representative_alias", lambda rows, model, owners: (rows, owners, ())):
         with patch.object(candidate, "project_owned_bracket_alias", lambda rows, model, owners: (rows, owners, ())):
             old = client.get(LEMMA)
         actual = client.get(LEMMA)

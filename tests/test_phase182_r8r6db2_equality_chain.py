@@ -158,10 +158,11 @@ def test_sign_and_substitution_reasons_require_actual_premises(live):
     assert text.count('符号を解消して, ') == 2
     assert text.count('2倍が零なので, ') == 0
     from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED as R6B2, LEMMA
+    from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
     for i in (1, 3):
         before, after, _, _ = R6B2[LEMMA][i]
         assert all(row not in text.splitlines() for row in before)
-        assert text.splitlines().count(after) == 1
+        assert text.splitlines().count(expected_r6b10b_sentence(after)) == 1
     assert text.count('単射性より, ') >= 2
     from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
     assert text.splitlines().count(EXPECTED[LEMMA_ROUTE][-1][1]) == 1
