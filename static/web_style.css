@@ -27,3 +27,30 @@
   margin-top: 0.15rem;
   margin-bottom: 0.15rem;
 }
+
+/* Keep statement formulas close to their conclusion numbers. */
+#statement-proof > .statement-hypothesis,
+#statement-proof > .statement-conclusion,
+#statement-proof > .statement-numbered-conclusion {
+  max-width: 52rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+#statement-proof .statement-hypothesis,
+#statement-proof .statement-conclusion {
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
+}
+
+#statement-proof .statement-hypothesis .katex-display,
+#statement-proof .statement-conclusion .katex-display {
+  margin-top: 0;
+  margin-bottom: 0;
+  text-align: left;
+}
+
+#statement-proof .statement-hypothesis .katex-display > .katex,
+#statement-proof .statement-conclusion .katex-display > .katex {
+  text-align: left;
+}
