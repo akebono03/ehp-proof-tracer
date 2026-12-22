@@ -167,9 +167,10 @@ def test_live_lemma52_four_checked_merges():
         from tests.test_phase183_r6b5_primary_membership_narrative import expected_r6b5_format
         from tests.test_phase183_r6b6_hopf_narrative import expected_r6b6_format
         from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
-        assert real(lines, model, **kwargs) == expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(
+        from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
+        assert real(lines, model, **kwargs) == expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(
             expected_r6b2_format(expected_r6b1_format(layout.split_completed_proof_sentences(
-                expected_r5b3c_format(lines, owners, plan, reasons)))))))))
+                expected_r5b3c_format(lines, owners, plan, reasons))))))))))
         assert kwargs['equation_owners'] == owners
         recorded.append(model)
         return real(lines, model, **kwargs)
@@ -183,7 +184,7 @@ def test_live_lemma52_four_checked_merges():
     assert len(model.steps) == 223 and len(model.citations) == 13
     parsed = ProofDOM(response.get_data(as_text=True), 'statement-proof-rendered-lines')
     assert len(parsed.rows) == 73 and _reference_boundary(parsed.rows) == (26, 27)
-    assert len(parsed.math) == 197 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert len(parsed.math) == 198 and len(parsed.ids) == len(set(parsed.ids)) == 117
     assert sum('仮定' in _row_text(row) for row in parsed.rows[:26]) == 7
     assert sum(_row_text(row).count('仮定') for row in parsed.rows[:26]) == 9
     assert sum('(1) の証明で得た' in _row_text(row) for row in parsed.rows[:26]) == 2

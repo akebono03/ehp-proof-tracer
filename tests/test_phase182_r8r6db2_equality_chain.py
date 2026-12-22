@@ -63,7 +63,8 @@ def test_live_quantified_chain_preserves_binding_and_citations(live):
     assert keys == (78,79) and sentence == before[0] and final == keys[0]
     from tests.test_phase183_r6b4_indeterminacy_narrative import EXPECTED as R6B4
     assert R6B4[0][0][1] == after and R6B4[0][2] == (73, 78, 79)
-    assert text.splitlines().count(R6B4[0][1]) == 1
+    from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_sentence
+    assert text.splitlines().count(expected_r6b10a_sentence(R6B4[0][1])) == 1
     assert after not in text.splitlines() and sentence not in text.splitlines()
     assert all('$' + body[i].statement_latex + '$' not in text for i in hidden)
     for line in body.values():
@@ -77,7 +78,7 @@ def test_live_quantified_chain_preserves_binding_and_citations(live):
                 public = next(row for _, row, keys, _ in R6B4 if index in keys)
                 assert f'任意の ${binding}$ に対し' in public
                 assert f'${relation}$' in public
-                assert text.splitlines().count(public) == 1
+                assert text.splitlines().count(expected_r6b10a_sentence(public)) == 1
             else:
                 assert body[index].statement_latex in text
     assert len(model.steps) == 223 and len(model.citations) == 13
