@@ -54,13 +54,23 @@ def test_live_definition_source_is_bound_to_actual_specializations(live):
     assert isinstance(chain.conclusion.lhs.expression, Multiple)
     prose = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
     tag = f'[R{eta[0]}]'
-    assert f'{tag}より, ${body[visible[0]].statement_latex}$.' in prose
+    from tests.test_phase183_r6b6_hopf_narrative import EXPECTED as R6B6, expected_r6b6_previous_body
+    from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_previous_body
+    from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_previous_body
+    from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_previous_body
+    previous = expected_r6b6_previous_body(expected_r6b7_previous_body(expected_r6b10a_previous_body(expected_r6b10b_previous_body(prose))))
+    assert f'{tag}より, ${body[visible[0]].statement_latex}$.' in previous
+    assert visible[0] in R6B6[0][2] and f'${body[visible[0]].statement_latex}$' in R6B6[0][1]
+    assert prose.splitlines().count(R6B6[0][1]) == 1 and tag in R6B6[0][1]
     from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED, LEMMA
     before, after, keys, _ = EXPECTED[LEMMA][0]
     assert carried[0] == keys[0]
     assert before[0] == f'{tag}の定義と既に示した零等式より, {chains[carried[0]]}'
-    assert prose.splitlines().count(after) == 1
-    assert prose.count(tag) == 2
+    assert previous.splitlines().count(after) == 1
+    assert R6B6[1][0][-1] == after and R6B6[1][2][-2:] == keys
+    assert prose.splitlines().count(R6B6[1][1]) == 1 and after not in prose.splitlines()
+    assert tag in R6B6[1][1] and chains[carried[0]].split("$")[1] in R6B6[1][1]
+    assert prose.count(tag) == previous.count(tag) == 2
     for i in model.root_indices:
         assert_root_display(prose, i, body[i].statement_latex)
 
@@ -99,4 +109,12 @@ def test_order_reason_requires_the_actual_cyclic_generator(live):
         rel = step.conclusion
         wrong = replace(rel, lhs=Multiple(rel.lhs.coefficient + 1, rel.lhs.expression))
         assert project_generator_order_reason(replace(step, conclusion=wrong)) is None
-        assert f'生成元の位数より, ${body[i].statement_latex}$.' in prose
+        sentence = f'生成元の位数より, ${body[i].statement_latex}$.'
+        from tests.test_phase183_r6b6_hopf_narrative import EXPECTED as R6B6
+        if i in R6B6[1][2]:
+            assert sentence in R6B6[1][0]
+            assert prose.splitlines().count(R6B6[1][1]) == 1
+            assert sentence not in prose.splitlines()
+            assert body[i].statement_latex in R6B6[1][1]
+        else:
+            assert sentence in prose

@@ -80,8 +80,12 @@ def test_live_statement_headings_are_only_owned_insertions():
         from tests.test_phase183_r6b3_case_representative_narrative import expected_r6b3_format
         from tests.test_phase183_r6b4_indeterminacy_narrative import expected_r6b4_format
         from tests.test_phase183_r6b5_primary_membership_narrative import expected_r6b5_format
-        assert output == expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(expected_r6b2_format(
-            expected_r6b1_format(projection.split_completed_proof_sentences(expected))))))
+        from tests.test_phase183_r6b6_hopf_narrative import expected_r6b6_format
+        from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
+        from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
+        from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
+        assert output == expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(expected_r6b2_format(
+            expected_r6b1_format(projection.split_completed_proof_sentences(expected))))))))))
         assert kwargs['equation_owners'] == owners
         observed.append((model, plan))
         return output
@@ -96,10 +100,10 @@ def test_live_statement_headings_are_only_owned_insertions():
     html = response.get_data(as_text=True)
     parsed = ProofDOM(html, 'statement-proof-rendered-lines')
     separator, heading = _reference_boundary(parsed.rows)
-    assert (len(parsed.rows), separator, heading) == (91, 44, 45)
+    assert (len(parsed.rows), separator, heading) == (73, 26, 27)
     sections = [(i, _row_text(row)) for i, row in enumerate(parsed.rows)
                 if row[0][:2] == ('start', 'h4') and i < separator]
-    assert sections == [(0, '(1) の証明'), (20, '(2) の証明'),
-                        (36, '(3) の証明'), (40, '(4) の証明')]
+    assert sections == [(0, '(1) の証明'), (6, '(2) の証明'),
+                        (18, '(3) の証明'), (22, '(4) の証明')]
     assert _row_text(parsed.rows[separator - 1]) == '□'
     assert len(parsed.math) == 199 and len(parsed.ids) == len(set(parsed.ids)) == 117

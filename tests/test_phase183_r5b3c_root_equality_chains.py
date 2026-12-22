@@ -40,7 +40,11 @@ def assert_root_display(markdown, index, latex):
     if index == 88:
         from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED, LEMMA
         final = EXPECTED[LEMMA][-1][1]
-        if final in markdown.splitlines():
+        from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
+        abbreviated = expected_r6b10b_sentence(final)
+        if abbreviated in markdown.splitlines():
+            sentence = abbreviated
+        elif final in markdown.splitlines():
             sentence = final
     if index == 222:
         from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE

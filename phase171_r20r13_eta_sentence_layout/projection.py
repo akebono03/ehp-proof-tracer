@@ -394,11 +394,23 @@ def _project_final_owned_exactness(lines, model, owners):
 
     from phase183_r6b5_primary_membership_narrative import project_owned_primary_membership_narrative
 
+    from phase183_r6b6_hopf_narrative import project_owned_hopf_narrative
+
+    from phase183_r6b7_bracket_narrative import project_owned_bracket_narrative
+
+    from phase183_r6b10a_bracket_alias import project_owned_bracket_alias
+
+    from phase183_r6b10b_representative_alias import project_owned_representative_alias
+
     rows, updated, _ = project_owned_exactness_narrative(lines, model, owners)
     rows, updated, _ = project_owned_direct_consequence_narrative(rows, model, updated)
     rows, updated, _ = project_owned_case_representative_narrative(rows, model, updated)
     rows, updated, _ = project_owned_indeterminacy_narrative(rows, model, updated)
-    rows, _, _ = project_owned_primary_membership_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_primary_membership_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_hopf_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_bracket_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_bracket_alias(rows, model, updated)
+    rows, _, _ = project_owned_representative_alias(rows, model, updated)
     return rows
 
 
