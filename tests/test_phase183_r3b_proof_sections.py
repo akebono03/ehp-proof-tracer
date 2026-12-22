@@ -84,8 +84,9 @@ def test_live_statement_headings_are_only_owned_insertions():
         from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
         from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
         from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
-        assert output == expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(expected_r6b2_format(
-            expected_r6b1_format(projection.split_completed_proof_sentences(expected))))))))))
+        from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_format
+        assert output == expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(expected_r6b2_format(
+            expected_r6b1_format(projection.split_completed_proof_sentences(expected)))))))))))
         assert kwargs['equation_owners'] == owners
         observed.append((model, plan))
         return output
@@ -106,4 +107,4 @@ def test_live_statement_headings_are_only_owned_insertions():
     assert sections == [(0, '(1) の証明'), (6, '(2) の証明'),
                         (18, '(3) の証明'), (22, '(4) の証明')]
     assert _row_text(parsed.rows[separator - 1]) == '□'
-    assert len(parsed.math) == 199 and len(parsed.ids) == len(set(parsed.ids)) == 117
+    assert len(parsed.math) == 206 and len(parsed.ids) == len(set(parsed.ids)) == 117

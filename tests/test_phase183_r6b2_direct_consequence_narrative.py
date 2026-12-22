@@ -119,7 +119,7 @@ DOM_COUNTS = {'/?n=2&k=1': (25, 23, 34, 14),
  '/?n=6&k=5': (28, 25, 34, 13),
  '/?n=6&k=6': (23, 24, 34, 13),
  '/?n=7&k=6': (23, 24, 34, 13),
- '/statements?chapter=5&statement=lemma-5-2': (73, 199, 117, 26)}
+ '/statements?chapter=5&statement=lemma-5-2': (73, 206, 117, 26)}
 ROUTES = tuple(EXPECTED)
 
 
@@ -195,7 +195,8 @@ def cases():
             from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
             from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
             from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
-            assert public[0] == expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(output)))))))
+            from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_format
+            assert public[0] == expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(expected_r6b3_format(output))))))))
         else:
             assert public[0] is output
         assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(wanted)
@@ -216,7 +217,8 @@ def cases():
                 sentence = R6B4[0][1]
             from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_sentence
             from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
-            formulae = expected_r6b10b_sentence(expected_r6b10a_sentence(sentence)).split("$")[1::2]
+            from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_sentence
+            formulae = expected_r6b11a_sentence(expected_r6b10b_sentence(expected_r6b10a_sentence(sentence))).split("$")[1::2]
             matched = [row for row in dom.rows[:sep] if [
                 dict(event[2])["data-latex"] for event in row
                 if event[0] == "start" and "data-latex" in dict(event[2])

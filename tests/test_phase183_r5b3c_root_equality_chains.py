@@ -42,7 +42,11 @@ def assert_root_display(markdown, index, latex):
         final = EXPECTED[LEMMA][-1][1]
         from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
         abbreviated = expected_r6b10b_sentence(final)
-        if abbreviated in markdown.splitlines():
+        from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_sentence
+        verified = expected_r6b11a_sentence(abbreviated)
+        if verified in markdown.splitlines():
+            sentence = verified
+        elif abbreviated in markdown.splitlines():
             sentence = abbreviated
         elif final in markdown.splitlines():
             sentence = final
