@@ -33,7 +33,7 @@ EXPECTED = ((('[R4]より, $E:\\pi_{i + 2}(S^{3})\\to \\pi_{i + 3}(S^{4})$ は�
   '$\\left|\\eta_{3}\\circ\\left(-\\{2\\iota_{4}, Eα, 2\\iota_{i + 1}\\}_{1}\\right)\\right|=1$.',
   (80, 81),
   (132, 134)))
-DOM_COUNTS = (73, 206, 117, 26)
+DOM_COUNTS = (73, 207, 117, 26)
 
 def expected_r6b4_format(rows):
     """Apply only independent reviewed R6B4 intervals to R6B3 rows."""
@@ -103,7 +103,8 @@ def case():
     from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
     from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
     from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_format
-    assert len(public) == 1 and public[0] == expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(output))))))
+    from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_format
+    assert len(public) == 1 and public[0] == expected_r6b11b_format(expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(output)))))))
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b4_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")

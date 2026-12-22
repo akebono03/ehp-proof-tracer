@@ -162,7 +162,9 @@ def test_live_prose_cites_only_owned_or_direct_sources_and_preserves_scope():
     from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_math_counter
     expected = expected_r6b10b_math_counter(expected, with_citations=True)
     from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_math_counter
+    from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_math_counter
     expected = expected_r6b11a_math_counter(expected, with_citations=True)
+    expected = expected_r6b11b_math_counter(expected, with_citations=True)
     actual = Counter()
     for sentence in body.splitlines():
         if '$' not in sentence:

@@ -32,6 +32,14 @@ def expected_r5b3c_format(lines, owners, plan, reasons):
 
 def assert_root_display(markdown, index, latex):
     """For the two audited terminal chains check exact math and endpoints."""
+    if index == 35:
+        from tests.test_phase183_r6b11b_hopf_conclusion_reason import EXPECTED as hopf
+        if hopf["after"] in markdown.splitlines():
+            assert markdown.splitlines().count(hopf["after"]) == 1
+            terms = hopf["after"].split("$")[-2].split(" = ")
+            assert len(terms) == 3 and len(set(terms)) == 3
+            assert latex == " = ".join((terms[0], terms[-1]))
+            return
     changed = {88: AFTER[0], 222: AFTER[1]}
     if index not in changed:
         assert latex in markdown

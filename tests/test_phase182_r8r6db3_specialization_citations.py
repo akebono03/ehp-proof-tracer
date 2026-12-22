@@ -59,7 +59,8 @@ def test_live_definition_source_is_bound_to_actual_specializations(live):
     from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_previous_body
     from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_previous_body
     from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_previous_body
-    previous = expected_r6b6_previous_body(expected_r6b7_previous_body(expected_r6b10a_previous_body(expected_r6b10b_previous_body(expected_r6b11a_previous_body(prose)))))
+    from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_previous_body
+    previous = expected_r6b6_previous_body(expected_r6b7_previous_body(expected_r6b10a_previous_body(expected_r6b10b_previous_body(expected_r6b11a_previous_body(expected_r6b11b_previous_body(prose))))))
     assert f'{tag}より, ${body[visible[0]].statement_latex}$.' in previous
     assert visible[0] in R6B6[0][2] and f'${body[visible[0]].statement_latex}$' in R6B6[0][1]
     assert prose.splitlines().count(R6B6[0][1]) == 1 and tag in R6B6[0][1]

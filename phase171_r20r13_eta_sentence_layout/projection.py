@@ -404,6 +404,8 @@ def _project_final_owned_exactness(lines, model, owners):
 
     from phase183_r6b11a_representative_conclusion_reason import project_owned_representative_conclusion_reason
 
+    from phase183_r6b11b_hopf_conclusion_reason import project_owned_hopf_conclusion_reason
+
     rows, updated, _ = project_owned_exactness_narrative(lines, model, owners)
     rows, updated, _ = project_owned_direct_consequence_narrative(rows, model, updated)
     rows, updated, _ = project_owned_case_representative_narrative(rows, model, updated)
@@ -413,7 +415,8 @@ def _project_final_owned_exactness(lines, model, owners):
     rows, updated, _ = project_owned_bracket_narrative(rows, model, updated)
     rows, updated, _ = project_owned_bracket_alias(rows, model, updated)
     rows, updated, alias_edits = project_owned_representative_alias(rows, model, updated)
-    rows, _, _ = project_owned_representative_conclusion_reason(rows, model, updated, alias_edits)
+    rows, updated, _ = project_owned_representative_conclusion_reason(rows, model, updated, alias_edits)
+    rows, _, _ = project_owned_hopf_conclusion_reason(rows, model, updated)
     return rows
 
 
