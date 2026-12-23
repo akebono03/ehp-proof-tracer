@@ -167,4 +167,9 @@ def test_sign_and_substitution_reasons_require_actual_premises(live):
         assert text.splitlines().count(expected_r6b11b_sentence(expected_r6b11a_sentence(expected_r6b10b_sentence(after)))) == 1
     assert text.count('単射性より, ') >= 2
     from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
-    assert text.splitlines().count(EXPECTED[LEMMA_ROUTE][-1][1]) == 1
+    from tests.test_phase183_r6b11d_exactness_conclusion_narrative import EDIT as exactness
+    assert tuple(edit[1] for edit in EXPECTED[LEMMA_ROUTE]) == exactness["before"]
+    assert all(row not in text.splitlines() for row in exactness["before"])
+    assert text.splitlines().count(exactness["after"]) == 1
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
+    assert_root_display(text, 222, body[222].statement_latex)

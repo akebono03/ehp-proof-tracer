@@ -10,6 +10,7 @@ from phase178_r17r3_common_renderer.projection import MergedEmissionOwner, group
 import phase183_r6b7_bracket_narrative as candidate
 import phase183_r6b10a_bracket_alias as alias
 import phase183_r6b11b_hopf_conclusion_reason as hopf_reason
+import phase183_r6b11d_exactness_conclusion_narrative as exactness_conclusion
 from web_app import create_app
 
 LEMMA = "/statements?chapter=5&statement=lemma-5-2"
@@ -102,7 +103,7 @@ def case():
         output = real_format(*args, **kwargs)
         public.append(output)
         return output
-    with patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
+    with patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
          patch.object(previous, "project_owned_hopf_narrative", observe_previous), \
          patch.object(candidate, "project_owned_bracket_narrative", observe_candidate), \
          patch.object(layout, "format_complete_proof_sentences", observe_format), \
@@ -229,7 +230,7 @@ def test_actual_candidate_dom(case):
     app.config.update(TESTING=True)
     client = app.test_client()
     # Isolate the R6B7 public boundary from the later R6B10A display-only pass.
-    with patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
+    with patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
          patch.object(alias, "project_owned_bracket_alias", lambda rows, model, owners: (rows, owners, ())):
         with patch.object(candidate, "project_owned_bracket_narrative", lambda rows, model, owners: (rows, owners, ())):
             before_response = client.get(LEMMA)

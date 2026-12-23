@@ -104,10 +104,15 @@ def cases():
         assert (len(dom.rows), len(dom.math), len(dom.ids), sep) == {
             "/?n=5&k=3": (29, 35, 34, 10),
             "/?n=9&k=7": (26, 29, 34, 9),
-            LEMMA_ROUTE: (73, 208, 117, 26),
+            LEMMA_ROUTE: (72, 209, 117, 25),
         }[route]
         # The actual HTML must contain each approved row's complete math.
-        for _, sentence, _, _ in wanted:
+        sentences = [sentence for _, sentence, _, _ in wanted]
+        if route == LEMMA_ROUTE:
+            from tests.test_phase183_r6b11d_exactness_conclusion_narrative import EDIT
+            assert tuple(sentences) == EDIT["before"]
+            sentences = [EDIT["after"]]
+        for sentence in sentences:
             formulae = sentence.split("$")[1::2]
             matched = [row for row in dom.rows[:sep] if [
                 dict(event[2])["data-latex"] for event in row

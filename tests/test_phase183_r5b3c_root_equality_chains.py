@@ -61,7 +61,11 @@ def assert_root_display(markdown, index, latex):
     if index == 222:
         from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
         final = EXPECTED[LEMMA_ROUTE][-1][1]
-        if final in markdown.splitlines():
+        from tests.test_phase183_r6b11d_exactness_conclusion_narrative import EDIT as exactness
+        if exactness["after"] in markdown.splitlines():
+            assert all(row not in markdown.splitlines() for row in exactness["before"])
+            sentence = exactness["after"]
+        elif final in markdown.splitlines():
             sentence = final
     assert markdown.splitlines().count(sentence) == 1
     math = sentence.split('$')[-2]

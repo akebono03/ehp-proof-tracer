@@ -408,6 +408,8 @@ def _project_final_owned_exactness(lines, model, owners):
 
     from phase183_r6b11c_projected_coset_reason import project_owned_projected_coset_reason
 
+    from phase183_r6b11d_exactness_conclusion_narrative import project_owned_exactness_conclusion_narrative
+
     rows, updated, _ = project_owned_exactness_narrative(lines, model, owners)
     rows, updated, _ = project_owned_direct_consequence_narrative(rows, model, updated)
     rows, updated, _ = project_owned_case_representative_narrative(rows, model, updated)
@@ -419,7 +421,8 @@ def _project_final_owned_exactness(lines, model, owners):
     rows, updated, alias_edits = project_owned_representative_alias(rows, model, updated)
     rows, updated, _ = project_owned_representative_conclusion_reason(rows, model, updated, alias_edits)
     rows, updated, _ = project_owned_hopf_conclusion_reason(rows, model, updated)
-    rows, _, _ = project_owned_projected_coset_reason(rows, model, updated)
+    rows, updated, _ = project_owned_projected_coset_reason(rows, model, updated)
+    rows, _, _ = project_owned_exactness_conclusion_narrative(rows, model, updated)
     return rows
 
 
