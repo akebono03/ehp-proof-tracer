@@ -155,14 +155,21 @@ def test_sign_and_substitution_reasons_require_actual_premises(live):
             assert project_equality_reason(replace(step, premises=())) is None
             assert project_equality_reason(replace(step, rule=ProofRule.GIVEN)) is None
     text = render_model_backed_narrative_markdown(result, model).split('\n証明\n', 1)[1]
-    assert text.count('符号を解消して, ') == 2
+    assert text.count('符号を解消して, ') == 0
     assert text.count('2倍が零なので, ') == 0
     from tests.test_phase183_r6b2_direct_consequence_narrative import EXPECTED as R6B2, LEMMA
     from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
+    from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_sentence
+    from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_sentence
     for i in (1, 3):
         before, after, _, _ = R6B2[LEMMA][i]
         assert all(row not in text.splitlines() for row in before)
-        assert text.splitlines().count(expected_r6b10b_sentence(after)) == 1
+        assert text.splitlines().count(expected_r6b11b_sentence(expected_r6b11a_sentence(expected_r6b10b_sentence(after)))) == 1
     assert text.count('単射性より, ') >= 2
     from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
-    assert text.splitlines().count(EXPECTED[LEMMA_ROUTE][-1][1]) == 1
+    from tests.test_phase183_r6b11d_exactness_conclusion_narrative import EDIT as exactness
+    assert tuple(edit[1] for edit in EXPECTED[LEMMA_ROUTE]) == exactness["before"]
+    assert all(row not in text.splitlines() for row in exactness["before"])
+    assert text.splitlines().count(exactness["after"]) == 1
+    from tests.test_phase183_r5b3c_root_equality_chains import assert_root_display
+    assert_root_display(text, 222, body[222].statement_latex)

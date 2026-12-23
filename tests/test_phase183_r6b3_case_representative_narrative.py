@@ -45,7 +45,7 @@ EXPECTED = ((('$\\{2\\iota_{4}, Eα, 2\\iota_{i + 1}\\}_{1}\\ne\\varnothing$.',
   '2\\iota_{i + 1}\\}_{1}\\right)$.',
   (69, 70),
   (134, 136)))
-DOM_COUNTS = (73, 199, 117, 26)
+DOM_COUNTS = (71, 208, 117, 24)
 
 def expected_r6b3_format(rows):
     """Apply only independent reviewed R6B3 intervals to R6B2 rows."""
@@ -115,7 +115,12 @@ def case():
     from tests.test_phase183_r6b7_bracket_narrative import expected_r6b7_format
     from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_format
     from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_format
-    assert len(public) == 1 and public[0] == expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(output))))))
+    from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_format
+    from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_format
+    from tests.test_phase183_r6b11c_projected_coset_reason import expected_r6b11c_format
+    from tests.test_phase183_r6b11d_exactness_conclusion_narrative import expected_r6b11d_format
+    from tests.test_phase183_r6b12a_low_dimensional_case_narrative import expected_r6b12a_format
+    assert len(public) == 1 and public[0] == expected_r6b12a_format(expected_r6b11d_format(expected_r6b11c_format(expected_r6b11b_format(expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(expected_r6b6_format(expected_r6b5_format(expected_r6b4_format(output)))))))))))
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b3_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")
@@ -124,7 +129,12 @@ def case():
     for _, sentence, _, _ in EXPECTED:
         from tests.test_phase183_r6b10a_bracket_alias import expected_r6b10a_sentence
         from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
-        formulae = expected_r6b10b_sentence(expected_r6b10a_sentence(sentence)).split("$")[1::2]
+        from tests.test_phase183_r6b12a_low_dimensional_case_narrative import EDIT as low_case
+        visible = expected_r6b10b_sentence(expected_r6b10a_sentence(sentence))
+        if visible in low_case["before"]:
+            assert low_case["after"] in public[0] and visible not in public[0]
+            visible = low_case["after"]
+        formulae = visible.split("$")[1::2]
         matched = [row for row in dom.rows[:sep] if [
             dict(event[2])["data-latex"] for event in row
             if event[0] == "start" and "data-latex" in dict(event[2])

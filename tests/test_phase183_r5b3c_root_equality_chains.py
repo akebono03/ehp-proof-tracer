@@ -32,6 +32,14 @@ def expected_r5b3c_format(lines, owners, plan, reasons):
 
 def assert_root_display(markdown, index, latex):
     """For the two audited terminal chains check exact math and endpoints."""
+    if index == 35:
+        from tests.test_phase183_r6b11b_hopf_conclusion_reason import EXPECTED as hopf
+        if hopf["after"] in markdown.splitlines():
+            assert markdown.splitlines().count(hopf["after"]) == 1
+            terms = hopf["after"].split("$")[-2].split(" = ")
+            assert len(terms) == 3 and len(set(terms)) == 3
+            assert latex == " = ".join((terms[0], terms[-1]))
+            return
     changed = {88: AFTER[0], 222: AFTER[1]}
     if index not in changed:
         assert latex in markdown
@@ -42,14 +50,22 @@ def assert_root_display(markdown, index, latex):
         final = EXPECTED[LEMMA][-1][1]
         from tests.test_phase183_r6b10b_representative_alias import expected_r6b10b_sentence
         abbreviated = expected_r6b10b_sentence(final)
-        if abbreviated in markdown.splitlines():
+        from tests.test_phase183_r6b11a_representative_conclusion_reason import expected_r6b11a_sentence
+        verified = expected_r6b11a_sentence(abbreviated)
+        if verified in markdown.splitlines():
+            sentence = verified
+        elif abbreviated in markdown.splitlines():
             sentence = abbreviated
         elif final in markdown.splitlines():
             sentence = final
     if index == 222:
         from tests.test_phase183_r6b1_exactness_narrative import EXPECTED, LEMMA_ROUTE
         final = EXPECTED[LEMMA_ROUTE][-1][1]
-        if final in markdown.splitlines():
+        from tests.test_phase183_r6b11d_exactness_conclusion_narrative import EDIT as exactness
+        if exactness["after"] in markdown.splitlines():
+            assert all(row not in markdown.splitlines() for row in exactness["before"])
+            sentence = exactness["after"]
+        elif final in markdown.splitlines():
             sentence = final
     assert markdown.splitlines().count(sentence) == 1
     math = sentence.split('$')[-2]

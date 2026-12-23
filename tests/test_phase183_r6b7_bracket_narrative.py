@@ -9,6 +9,9 @@ from phase165_r52_partial_proof import ProofSearchStatus
 from phase178_r17r3_common_renderer.projection import MergedEmissionOwner, group_emission_owners
 import phase183_r6b7_bracket_narrative as candidate
 import phase183_r6b10a_bracket_alias as alias
+import phase183_r6b11b_hopf_conclusion_reason as hopf_reason
+import phase183_r6b12a_low_dimensional_case_narrative as low_case
+import phase183_r6b11d_exactness_conclusion_narrative as exactness_conclusion
 from web_app import create_app
 
 LEMMA = "/statements?chapter=5&statement=lemma-5-2"
@@ -101,7 +104,8 @@ def case():
         output = real_format(*args, **kwargs)
         public.append(output)
         return output
-    with patch.object(previous, "project_owned_hopf_narrative", observe_previous), \
+    with patch.object(low_case, "project_owned_low_dimensional_case_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
+         patch.object(previous, "project_owned_hopf_narrative", observe_previous), \
          patch.object(candidate, "project_owned_bracket_narrative", observe_candidate), \
          patch.object(layout, "format_complete_proof_sentences", observe_format), \
          patch.object(alias, "project_owned_bracket_alias", lambda rows, model, owners: (rows, owners, ())):
@@ -227,7 +231,8 @@ def test_actual_candidate_dom(case):
     app.config.update(TESTING=True)
     client = app.test_client()
     # Isolate the R6B7 public boundary from the later R6B10A display-only pass.
-    with patch.object(alias, "project_owned_bracket_alias", lambda rows, model, owners: (rows, owners, ())):
+    with patch.object(low_case, "project_owned_low_dimensional_case_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
+         patch.object(alias, "project_owned_bracket_alias", lambda rows, model, owners: (rows, owners, ())):
         with patch.object(candidate, "project_owned_bracket_narrative", lambda rows, model, owners: (rows, owners, ())):
             before_response = client.get(LEMMA)
         after_response = client.get(LEMMA)
