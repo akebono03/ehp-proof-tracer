@@ -156,8 +156,9 @@ def build_standard_web_statement_proof_view(entry):
     model = build_linked_proof_narrative_model(result, bridge)
     if frozenset(key for c in model.citations for key in c.assertion_ids) != _EXPECTED_SOURCES:
         raise ValueError('shared model source identities differ from R7 measured proof')
-    markdown = render_model_backed_narrative_markdown(result, model)
-    rendered_lines = _build_group_proof_rendered_lines(markdown)
+    coset_layouts = []
+    markdown = render_model_backed_narrative_markdown(result, model, coset_layouts=coset_layouts)
+    rendered_lines = _build_group_proof_rendered_lines(markdown, coset_layouts=tuple(coset_layouts))
     if not rendered_lines:
         raise ValueError('shared renderer returned no proof lines')
     nodes, rows, roots, distinct = _project_verified_forest(result, bridge, scope, model, count, givens)

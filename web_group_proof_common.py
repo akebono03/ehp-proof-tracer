@@ -809,6 +809,7 @@ def _build_group_proof_inline_segments(
 
 def _build_group_proof_rendered_lines(
   markdown: str,
+  *, coset_layouts=(),
 ) -> tuple[
   WebGroupProofRenderedLineView,
   ...,
@@ -822,7 +823,24 @@ def _build_group_proof_rendered_lines(
   from phase173_r4_r15r13_unified_presentation.layout import (
     canonicalize_proof_layout,
   )
-  for raw_line in canonicalize_proof_layout(markdown).splitlines():
+  canonical = canonicalize_proof_layout(markdown).splitlines()
+  # Only a typed final-owner hint may request the presentation change. The
+  # raw position and unique canonical proof row are checked as a veto.
+  coset_layout = None
+  if isinstance(coset_layouts, tuple) and len(coset_layouts) == 1:
+    from phase183_r6b13a_projected_coset_equation_layout import ProjectedCosetEquationLayout
+    hint, = coset_layouts
+    raw = markdown.splitlines()
+    if (type(hint) is ProjectedCosetEquationLayout
+        and type(hint.markdown_position) is int and 0 <= hint.markdown_position < len(raw)
+        and raw[hint.markdown_position] == hint.original_row
+        and raw.count(hint.original_row) == canonical.count(hint.original_row) == 1
+        and canonical.count("---") == 1
+        and canonical.index("---") < canonical.index(hint.original_row)
+        and hint.original_row ==
+            f"{hint.prefix}${hint.subject}$ は部分群 ${hint.subgroup}$ の剰余類である."):
+      coset_layout = hint
+  for raw_line in canonical:
     stripped = raw_line.lstrip(" ")
     indent_level = (len(raw_line) - len(stripped)) // 2
 
@@ -869,6 +887,21 @@ def _build_group_proof_rendered_lines(
     if stripped == r"\[":
       display_math_lines = []
       display_math_indent_level = indent_level
+      continue
+
+    if coset_layout is not None and raw_line == coset_layout.original_row:
+      hint = coset_layout
+      suffix = " は次の部分群の剰余類である."
+      lines.append(WebGroupProofRenderedLineView(
+        kind="text", indent_level=indent_level, prefix=hint.prefix,
+        statement_latex=hint.subject, suffix=suffix,
+        segments=(
+          WebGroupProofInlineSegmentView(kind="text", value=hint.prefix),
+          WebGroupProofInlineSegmentView(kind="inline_math", value=hint.subject),
+          WebGroupProofInlineSegmentView(kind="text", value=suffix),
+          WebGroupProofInlineSegmentView(kind="display_math", value=hint.subgroup),
+        ),
+      ))
       continue
 
     prefix, statement_latex, suffix = _split_group_proof_rendered_line(stripped)
