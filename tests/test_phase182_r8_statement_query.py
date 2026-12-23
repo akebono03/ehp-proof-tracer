@@ -118,9 +118,9 @@ def test_real_flask_request_runs_current_search_and_verification(monkeypatch):
     verifier = web.verify_statement_proof
     renderer = web.render_model_backed_narrative_markdown
     searches, verified, rendered = [], [], []
-    def render(result, model):
+    def render(result, model, **kwargs):
         rendered.append((result, model))
-        return renderer(result, model)
+        return renderer(result, model, **kwargs)
     def search(bridge, *, scope):
         searches.append(scope)
         return original(bridge, scope=scope)

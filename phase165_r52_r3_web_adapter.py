@@ -84,6 +84,7 @@ def build_partial_web_group_proof_view(
     if mode == "trace":
         rendered_lines = ()
     else:
+        coset_layouts = []
         if narrative_model is None:
             # Preserve the existing legacy/compatibility narrative route.
             markdown = render_partial_proof_markdown(result)
@@ -95,8 +96,8 @@ def build_partial_web_group_proof_view(
                 markdown = markdown.rstrip() + "\n\n" + abstract_markdown + "\n"
         else:
             from phase168_r3_5_model_renderer import render_model_backed_narrative_markdown
-            markdown = render_model_backed_narrative_markdown(result, narrative_model)
-        rendered_lines = _build_group_proof_rendered_lines(markdown)
+            markdown = render_model_backed_narrative_markdown(result, narrative_model, coset_layouts=coset_layouts)
+        rendered_lines = _build_group_proof_rendered_lines(markdown, coset_layouts=tuple(coset_layouts))
 
     return WebGroupProofView(
         n=n,

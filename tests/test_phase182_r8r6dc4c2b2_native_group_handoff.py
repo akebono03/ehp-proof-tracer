@@ -64,10 +64,10 @@ def test_real_native_publication_preserves_search_result_and_context(n, k, mode,
         adapted.append(result)
         return real_adapter(result, **kwargs)
 
-    def render(result, model):
+    def render(result, model, **kwargs):
         assert result is adapted[-1] and model is modeled[-1][1]
         rendered.append(result)
-        return real_renderer(result, model)
+        return real_renderer(result, model, **kwargs)
 
     monkeypatch.setattr(results.PartialProofResult, '__init__', forbidden)
     monkeypatch.setattr(selector, 'search_group_from_registered_goal', search)

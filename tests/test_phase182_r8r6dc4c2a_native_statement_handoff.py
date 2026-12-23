@@ -87,10 +87,10 @@ def test_real_web_statement_handoff_never_constructs_legacy_result(monkeypatch):
         modeled.append((result, model))
         return model
 
-    def render(result, model):
+    def render(result, model, **kwargs):
         assert modeled[-1][0] is result and modeled[-1][1] is model
         rendered.append((result, model))
-        return original_render(result, model)
+        return original_render(result, model, **kwargs)
 
     monkeypatch.setattr(statements.StatementProof, '__init__', forbid_legacy)
     monkeypatch.setattr(closure, '_build_statement_proof_candidate', produce)

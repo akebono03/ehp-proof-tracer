@@ -67,6 +67,7 @@ def project_typed_open_goal_displays(
 
 def render_model_backed_narrative_markdown(
     result: PartialProofResult | StatementProof | ProofResult, model: ProofNarrativeModel,
+    *, coset_layouts=None,
 ) -> str:
     """Render typed Proof Tree steps; preserve incomplete search state from model."""
     from proof import ProofRule, Relation, RelationType
@@ -960,5 +961,6 @@ def render_model_backed_narrative_markdown(
         lines = format_complete_proof_sentences(
             lines, model, cited_bindings_projected=True, source_citations_emitted=True,
             equation_owners=quotient_order_owners, equation_protected=unavailable,
+            coset_layouts=coset_layouts,
         )
     return "\n".join(lines).rstrip() + "\n"

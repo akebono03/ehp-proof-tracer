@@ -380,7 +380,7 @@ def _format_single_root_proof_sentences(lines, model, *, index_two_projected, ci
     return rows
 
 
-def _project_final_owned_exactness(lines, model, owners):
+def _project_final_owned_exactness(lines, model, owners, *, coset_layouts=None):
     """The final owner-aware boundary, after all old compatibility checks."""
     if owners is None:
         return lines
@@ -422,13 +422,16 @@ def _project_final_owned_exactness(lines, model, owners):
     rows, updated, alias_edits = project_owned_representative_alias(rows, model, updated)
     rows, updated, _ = project_owned_representative_conclusion_reason(rows, model, updated, alias_edits)
     rows, updated, _ = project_owned_hopf_conclusion_reason(rows, model, updated)
-    rows, updated, _ = project_owned_projected_coset_reason(rows, model, updated)
+    rows, updated, coset_edits = project_owned_projected_coset_reason(rows, model, updated)
     rows, updated, _ = project_owned_exactness_conclusion_narrative(rows, model, updated)
-    rows, _, _ = project_owned_low_dimensional_case_narrative(rows, model, updated)
+    rows, updated, _ = project_owned_low_dimensional_case_narrative(rows, model, updated)
+    if coset_layouts is not None:
+        from phase183_r6b13a_projected_coset_equation_layout import bind_projected_coset_equation_layout
+        coset_layouts.extend(bind_projected_coset_equation_layout(rows, model, updated, coset_edits))
     return rows
 
 
-def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False, cited_bindings_projected=False, source_citations_emitted=False, equation_owners=None, equation_protected=()) -> list[str]:
+def format_complete_proof_sentences(lines: list[str], model, *, index_two_projected=False, cited_bindings_projected=False, source_citations_emitted=False, equation_owners=None, equation_protected=(), coset_layouts=None) -> list[str]:
     """Use the common owned equality pipeline before proof-shape presentation."""
     from phase165_r52_partial_proof import ProofSearchStatus
 
@@ -450,7 +453,7 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
         result, final_owners = _split_tracked_or_legacy_with_owners(
             sectioned, section_owners, section_rows, section_rows, model=model,
         )
-        return _project_final_owned_exactness(result, model, final_owners)
+        return _project_final_owned_exactness(result, model, final_owners, coset_layouts=coset_layouts)
     kwargs = dict(index_two_projected=index_two_projected,
                   cited_bindings_projected=cited_bindings_projected,
                   source_citations_emitted=source_citations_emitted,
@@ -475,4 +478,4 @@ def format_complete_proof_sentences(lines: list[str], model, *, index_two_projec
                 result, final_owners = _format_single_root_proof_sentences_with_owners(
                     lines, model, equation_owners=equation_owners, **kwargs,
                 )
-    return _project_final_owned_exactness(result, model, final_owners)
+    return _project_final_owned_exactness(result, model, final_owners, coset_layouts=coset_layouts)
