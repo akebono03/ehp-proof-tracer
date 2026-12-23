@@ -53,7 +53,7 @@ EXPECTED = ((('[R2]より, $E\\eta_{2} = \\eta_{3}$.',
   '$\\Delta^{-1}(2\\eta_{2})=\\{\\varepsilon \\iota_{5}\\},\\quad\\varepsilon\\in\\{1,-1\\}$.',
   (26, 27, 28, 29, 30, 31),
   (88, 90, 92, 94, 96, 98)))
-DOM_COUNTS = (72, 209, 117, 25)
+DOM_COUNTS = (71, 208, 117, 24)
 
 def expected_r6b6_format(rows):
     """Apply only independent reviewed R6B6 intervals to R6B5 rows."""
@@ -134,7 +134,8 @@ def case():
     from tests.test_phase183_r6b11b_hopf_conclusion_reason import expected_r6b11b_format
     from tests.test_phase183_r6b11c_projected_coset_reason import expected_r6b11c_format
     from tests.test_phase183_r6b11d_exactness_conclusion_narrative import expected_r6b11d_format
-    assert len(public) == 1 and public[0] == expected_r6b11d_format(expected_r6b11c_format(expected_r6b11b_format(expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(output)))))))
+    from tests.test_phase183_r6b12a_low_dimensional_case_narrative import expected_r6b12a_format
+    assert len(public) == 1 and public[0] == expected_r6b12a_format(expected_r6b11d_format(expected_r6b11c_format(expected_r6b11b_format(expected_r6b11a_format(expected_r6b10b_format(expected_r6b10a_format(expected_r6b7_format(output))))))))
     assert [(tuple(rows[p] for p in e.positions), e.text, e.keys, e.positions) for e in edits] == list(EXPECTED)
     assert output == expected_r6b6_format(rows)
     dom = ProofDOM(response.get_data(as_text=True), "statement-proof-rendered-lines")

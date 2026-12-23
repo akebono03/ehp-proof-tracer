@@ -7,6 +7,7 @@ import pytest
 
 from tests.test_phase183_r6b11a_representative_conclusion_reason import model_snapshot
 import phase183_r6b11c_projected_coset_reason as candidate
+import phase183_r6b12a_low_dimensional_case_narrative as low_case
 import phase183_r6b11d_exactness_conclusion_narrative as exactness_conclusion
 from phase178_r17r3_common_renderer.projection import group_emission_owners
 from tests.test_phase183_r2_web_layout import ProofDOM
@@ -78,7 +79,7 @@ def capture_route(client, route, *, trial=False):
         final.append(output)
         return output
 
-    with patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(previous, "project_owned_hopf_conclusion_reason", observe_previous), \
+    with patch.object(low_case, "project_owned_low_dimensional_case_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(previous, "project_owned_hopf_conclusion_reason", observe_previous), \
          patch.object(candidate, "project_owned_projected_coset_reason", observe_candidate), \
          patch.object(layout, "format_complete_proof_sentences", observe_format):
         response = client.get(route)
@@ -92,7 +93,7 @@ def capture_route(client, route, *, trial=False):
 def actual():
     app = create_app()
     app.config.update(TESTING=True)
-    with app.test_client() as client, patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())):
+    with app.test_client() as client, patch.object(low_case, "project_owned_low_dimensional_case_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())):
         baseline, before = capture_route(client, LEMMA)
         trial, after = capture_route(client, LEMMA, trial=True)
         public = client.get(LEMMA)

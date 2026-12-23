@@ -11,6 +11,7 @@ import phase183_r6b10a_bracket_alias as candidate
 import phase183_r6b10b_representative_alias as representative
 import phase183_r6b11b_hopf_conclusion_reason as hopf_reason
 import phase183_r6b11c_projected_coset_reason as coset_reason
+import phase183_r6b12a_low_dimensional_case_narrative as low_case
 import phase183_r6b11d_exactness_conclusion_narrative as exactness_conclusion
 from web_app import create_app
 
@@ -137,7 +138,7 @@ def capture_actual(client):
         final.append(output)
         return output
 
-    with patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
+    with patch.object(low_case, "project_owned_low_dimensional_case_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), \
          patch.object(previous, "project_owned_bracket_narrative", observe_previous), \
          patch.object(candidate, "project_owned_bracket_alias", observe_alias), \
          patch.object(layout, "format_complete_proof_sentences", observe_format), \
@@ -212,7 +213,7 @@ def test_candidate_real_dom(case):
     record, candidate_page = case
     app = create_app()
     app.config.update(TESTING=True)
-    with app.test_client() as client, patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(representative, "project_owned_representative_alias", lambda rows, model, owners: (rows, owners, ())):
+    with app.test_client() as client, patch.object(low_case, "project_owned_low_dimensional_case_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(exactness_conclusion, "project_owned_exactness_conclusion_narrative", lambda rows, model, owners: (rows, owners, ())), patch.object(coset_reason, "project_owned_projected_coset_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(hopf_reason, "project_owned_hopf_conclusion_reason", lambda rows, model, owners: (rows, owners, ())), patch.object(representative, "project_owned_representative_alias", lambda rows, model, owners: (rows, owners, ())):
         with patch.object(candidate, "project_owned_bracket_alias", lambda rows, model, owners: (rows, owners, ())):
             old = client.get(LEMMA)
         actual = client.get(LEMMA)

@@ -151,6 +151,8 @@ def test_live_prose_and_trace_share_the_same_representatives():
     expected = expected_r6b11c_math_counter(expected)
     from tests.test_phase183_r6b11d_exactness_conclusion_narrative import expected_r6b11d_math_counter
     expected = expected_r6b11d_math_counter(expected)
+    from tests.test_phase183_r6b12a_low_dimensional_case_narrative import expected_r6b12a_math_counter
+    expected = expected_r6b12a_math_counter(expected)
     actual = Counter(line[line.index('$'):] for line in body.splitlines() if '$' in line)
     assert actual == expected
     for line in lines:

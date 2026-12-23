@@ -104,7 +104,7 @@ def cases():
         assert (len(dom.rows), len(dom.math), len(dom.ids), sep) == {
             "/?n=5&k=3": (29, 35, 34, 10),
             "/?n=9&k=7": (26, 29, 34, 9),
-            LEMMA_ROUTE: (72, 209, 117, 25),
+            LEMMA_ROUTE: (71, 208, 117, 24),
         }[route]
         # The actual HTML must contain each approved row's complete math.
         sentences = [sentence for _, sentence, _, _ in wanted]
